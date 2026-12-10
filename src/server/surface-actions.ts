@@ -1,11 +1,9 @@
 'use server';
 
-import { Liveblocks } from '@liveblocks/node';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { roomOf } from '@/lib/rooms';
 import { isTemplate, TEMPLATE_NAMES } from '@/lib/templates';
-import { liveEnabled } from './live';
+import { deleteRoom } from './sync';
 import { getViewer, requireMember } from './session';
 import { copySurface, createSurface, deleteSurface, leaveSurface, pinSurface, renameSurface } from './surfaces';
 
@@ -47,9 +45,7 @@ export async function duplicate(surfaceId: string): Promise<string | null> {
 export async function removeSurface(surfaceId: string) {
   const viewer = await requireMember('/');
   if (!(await deleteSurface(surfaceId, viewer.id))) return;
-  if (liveEnabled()) {
-    // The room holds the surface's content; without the surface nobody can reach it, so it goes too.
-    await new Liveblocks({ secret: process.env.LIVEBLOCKS_SECRET_KEY! }).deleteRoom(roomOf(surfaceId)).catch(() => {});
-  }
+  // The room holds the surface's content; without the surface nobody can reach it, so it goes too.
+  await deleteRoom(surfaceId);
   revalidatePath('/');
 }

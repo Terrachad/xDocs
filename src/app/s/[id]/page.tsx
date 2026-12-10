@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Surface } from '@/features/surface/Surface';
-import { liveEnabled } from '@/server/live';
+import { syncEnabled } from '@/server/sync';
 import { accessTo } from '@/server/surfaces';
 import { getViewer, requireViewer } from '@/server/session';
 
@@ -28,11 +28,10 @@ export default async function SurfacePage({ params, searchParams }: Props) {
       id={id}
       title={surface.title}
       template={surface.template}
-      live={liveEnabled()}
+      live={syncEnabled()}
       readOnly={surface.access === 'view' || surface.access === 'comment'}
       canShare={surface.access === 'owner'}
       canComment={surface.access !== 'view'}
-      viewerId={viewer.id}
       copyFrom={copyFrom}
     />
   );

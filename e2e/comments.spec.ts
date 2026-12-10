@@ -120,8 +120,6 @@ test('a pin on a board: the comment tool drops it, and it opens its thread', asy
 });
 
 test('someone who can comment comments but cannot write; a viewer can do neither', async ({ browser }) => {
-  // Without live sync each browser keeps its own copy of a surface, so these checks stay on the board;
-  // comments on page words by someone who can only comment are checked on Liveblocks.
   const owner = await account(browser, 'Owner');
   await owner.getByRole('button', { name: 'New surface' }).click();
   await ready(owner);

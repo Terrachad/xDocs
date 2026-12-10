@@ -1,7 +1,8 @@
-// Where a surface's records live. The engine talks to this interface only, so the same board runs
-// on Liveblocks for live editing or on this browser's storage when no live-sync key is set.
+// Where a surface's records live. The engine talks to this interface only, so the same board runs on
+// a shared Yjs document kept in step by the sync server, or on this browser's storage when there is none.
 
-import { LiveMap, LiveText, type LsonObject, type Room, type StorageUpdate } from '@liveblocks/client';
+import type { Awareness } from 'y-protocols/awareness';
+import * as Y from 'yjs';
 import { applyChanges, diff, invert, type Change, type Json, type Records } from './records';
 import { applyRichEdit, asRich, formatRich, insertRich, richText, sameRich, type Attrs, type Rich } from './rich';
 
@@ -64,6 +65,8 @@ export interface SurfaceStore {
   formatText(key: string, index: number, length: number, patch: Attrs): void;
   /** Forgets a text whose block is gone. Undo brings it back with the block. */
   dropText(key: string): void;
+  /** Makes empty texts for new blocks, outside undo, so the first words typed in them never race. */
+  ensureTexts(keys: string[]): void;
   /** A new surface's first texts, outside undo. */
   seedTexts(texts: Record<string, string | Rich>): void;
   /** Every text with its styles, by key: what a copy of the surface starts from. */
@@ -82,29 +85,8 @@ export interface SurfaceStore {
 }
 
 const HISTORY_DEPTH = 120;
-const SEED_PART_BYTES = 300_000;
-
-/** Changes in runs of about a set size, so no single message to the room is too large. */
-export function inParts(changes: Change[], limit = SEED_PART_BYTES): Change[][] {
-  const parts: Change[][] = [];
-  let part: Change[] = [];
-  let size = 0;
-  for (const change of changes) {
-    const bytes = JSON.stringify(change.after ?? null).length + change.key.length;
-    if (part.length && size + bytes > limit) {
-      parts.push(part);
-      part = [];
-      size = 0;
-    }
-    part.push(change);
-    size += bytes;
-  }
-  if (part.length) parts.push(part);
-  return parts;
-}
 /** Typing that stops for this long ends one step of undo. */
 const TYPING_STEP_MS = 800;
-
 type TextStep = { key: string; before: Rich; after: Rich };
 type Step = { records: Change[]; texts: TextStep[] };
 
@@ -294,6 +276,8 @@ export function localStore(surfaceId: string): SurfaceStore {
       texts.delete(textId);
       saveTexts();
     },
+    // One screen at a time writes here: nothing can race.
+    ensureTexts() {},
     seedTexts(seed) {
       for (const [textId, text] of Object.entries(seed)) texts.set(textId, asRich(text));
       saveTexts();
@@ -328,143 +312,133 @@ export function localStore(surfaceId: string): SurfaceStore {
   };
 }
 
-type RecordMap = LiveMap<string, Json>;
-type TextMap = LiveMap<string, LiveText>;
-// room.subscribe's overloads are too deep for the type checker with a plain LiveMap; this is the one we use.
-type SubscribeDeep = <Node>(node: Node, callback: (updates: StorageUpdate[]) => void, options: { isDeep: true }) => () => void;
+/** Edits made here, on this screen. Everything else (other people, undo and redo) is drawn on arrival. */
+const LOCAL = Symbol('local');
+/** A new surface's first content: written once, never undone. */
+const SEED = Symbol('seed');
+/** Pointers move often; the room hears about them at most this often. */
+const CURSOR_EVERY_MS = 60;
 
-/** Records and words in a Liveblocks room: everyone in the room sees each change as it lands. */
-export async function liveStore(room: Room): Promise<SurfaceStore> {
-  const { root } = await room.getStorage();
-  let map = root.get('records') as RecordMap | undefined;
-  if (!map) {
-    map = new LiveMap<string, Json>();
-    root.set('records', map as unknown as LsonObject[string]);
-  }
-  const shared: RecordMap = map;
-  let textMap = root.get('texts') as TextMap | undefined;
-  if (!textMap) {
-    textMap = new LiveMap<string, LiveText>();
-    root.set('texts', textMap as unknown as LsonObject[string]);
-  }
-  const texts = textMap;
-  const textListeners = new Set<TextListener>();
+type Delta = { insert?: unknown; retain?: number; delete?: number; attributes?: Attrs }[];
+
+/** Words with their styles from a shared text. */
+const richFromText = (text: Y.Text): Rich =>
+  asRich((text.toDelta() as Delta).filter((op) => typeof op.insert === 'string').map((op) => (op.attributes ? [op.insert, op.attributes] : [op.insert])));
+
+/** Yjs gives new text the styles of the text before it unless told otherwise, so it is always told. */
+const exactly = (attrs: Attrs | undefined): Attrs => Object.fromEntries(Object.entries(attrs ?? {}).filter(([, value]) => value !== null && value !== false && value !== undefined));
+
+/**
+ * Records and words in a Yjs document kept in step by the sync server. `records` is a map of the
+ * surface's records; `texts` a map of shared texts with inline styles. Undo and redo are this person's
+ * own, and a run of typing is one step.
+ */
+export function yjsStore(doc: Y.Doc, awareness: Awareness): SurfaceStore {
+  const shared = doc.getMap<Json>('records');
+  const texts = doc.getMap<Y.Text>('texts');
+  const undoManager = new Y.UndoManager([shared, texts], { trackedOrigins: new Set([LOCAL]), captureTimeout: TYPING_STEP_MS });
   const listeners = new Set<(changes: Change[]) => void>();
+  const textListeners = new Set<TextListener>();
   let grouping = false;
-  let typingTimer = 0;
-  let commentsTick = 0;
-  // While someone types, the room's history holds the keystrokes back and lands them as one step.
-  const endTyping = () => {
-    if (!typingTimer) return;
-    window.clearTimeout(typingTimer);
-    typingTimer = 0;
-    room.history.resume();
+  // Steps other than typing stand on their own: no merging with the typing before or after them.
+  const ownStep = (edit: () => void) => {
+    if (grouping) {
+      edit();
+      return;
+    }
+    undoManager.stopCapturing();
+    doc.transact(edit, LOCAL);
+    undoManager.stopCapturing();
   };
-  const keepTyping = () => {
-    if (grouping) return;
-    if (!typingTimer) room.history.pause();
-    window.clearTimeout(typingTimer);
-    typingTimer = window.setTimeout(endTyping, TYPING_STEP_MS);
-  };
-  const write = (changes: Change[]) =>
-    room.batch(() => {
-      for (const change of changes) {
-        if (change.after === undefined) shared.delete(change.key);
-        else shared.set(change.key, change.after);
-      }
-    });
   const textNode = (textId: string) => {
     let node = texts.get(textId);
     if (!node) {
-      node = new LiveText('');
+      node = new Y.Text();
       texts.set(textId, node);
     }
     return node;
   };
-  // Styles switched off travel as null in a patch; new text simply goes in without them.
-  const styles = (attrs: Attrs | undefined) => {
-    const on = Object.entries(attrs ?? {}).filter(([, value]) => value !== null && value !== false && value !== undefined);
-    return on.length ? Object.fromEntries(on) : undefined;
+  const write = (changes: Change[]) => {
+    for (const change of changes) {
+      if (change.after === undefined) shared.delete(change.key);
+      else shared.set(change.key, change.after);
+    }
   };
 
-  const subscribeDeep = room.subscribe.bind(room) as unknown as SubscribeDeep;
-  const unsubscribe = subscribeDeep(
-    shared,
-    (updates) => {
-      const changes: Change[] = [];
-      for (const update of updates) {
-        // Our own edits are already on screen; undo and redo are ours too but come back from here.
-        if (update.type !== 'LiveMap' || (update.source.origin === 'local' && update.source.via === 'edit')) continue;
-        for (const [recordKey, delta] of Object.entries(update.updates)) {
-          changes.push({
-            key: recordKey,
-            before: delta.type === 'delete' ? (delta.deletedItem as Json) : undefined,
-            after: delta.type === 'delete' ? undefined : (shared.get(recordKey) as Json),
-          });
-        }
-      }
-      if (changes.length) listeners.forEach((listener) => listener(changes));
-    },
-    { isDeep: true },
-  );
+  // What this screen wrote itself (its edits, and a new surface's first content) is already on its screen.
+  const ownWriting = (transaction: Y.Transaction) => transaction.origin === LOCAL || transaction.origin === SEED;
+  const onRecords = (event: Y.YMapEvent<Json>, transaction: Y.Transaction) => {
+    if (ownWriting(transaction)) return;
+    const changes: Change[] = [];
+    event.changes.keys.forEach((change, key) => {
+      changes.push({
+        key,
+        before: change.action === 'add' ? undefined : (change.oldValue as Json),
+        after: change.action === 'delete' ? undefined : (shared.get(key) as Json),
+      });
+    });
+    if (changes.length) listeners.forEach((listener) => listener(changes));
+  };
+  shared.observe(onRecords);
 
-  const unsubscribeTexts = subscribeDeep(
-    texts,
-    (updates) => {
-      for (const update of updates) {
-        if (update.source.origin === 'local' && update.source.via === 'edit') continue;
-        if (update.type === 'LiveText') {
-          const textId = [...texts.entries()].find(([, node]) => node === update.node)?.[0];
-          if (!textId) continue;
-          // Style changes move no text, so they come through as an empty list of edits.
-          const changes: TextChange[] = [];
-          for (const change of update.updates) {
-            if (change.type === 'insert') changes.push({ index: change.index, remove: 0, insert: change.text });
-            else if (change.type === 'delete') changes.push({ index: change.index, remove: change.length, insert: '' });
-          }
-          textListeners.forEach((listener) => listener(textId, update.node.toString(), changes));
-        } else if (update.type === 'LiveMap') {
-          for (const textId of Object.keys(update.updates)) {
-            textListeners.forEach((listener) => listener(textId, texts.get(textId)?.toString() ?? '', null));
-          }
+  const onTexts = (events: Y.YEvent<Y.AbstractType<unknown>>[], transaction: Y.Transaction) => {
+    if (ownWriting(transaction)) return;
+    for (const event of events) {
+      if (event.target === texts) {
+        for (const textId of (event as Y.YMapEvent<Y.Text>).keysChanged) {
+          textListeners.forEach((listener) => listener(textId, texts.get(textId)?.toString() ?? '', null));
         }
+        continue;
       }
-    },
-    { isDeep: true },
-  );
+      const textId = event.path[0];
+      if (typeof textId !== 'string' || !(event.target instanceof Y.Text)) continue;
+      // Style changes move no text, so they come through as an empty list of edits.
+      const changes: TextChange[] = [];
+      let index = 0;
+      for (const op of event.delta as Delta) {
+        if (op.retain) index += op.retain;
+        else if (typeof op.insert === 'string') {
+          changes.push({ index, remove: 0, insert: op.insert });
+          index += op.insert.length;
+        } else if (op.delete) changes.push({ index, remove: op.delete, insert: '' });
+      }
+      textListeners.forEach((listener) => listener(textId, event.target.toString(), changes));
+    }
+  };
+  texts.observeDeep(onTexts);
+
+  let cursorTimer: ReturnType<typeof setTimeout> | null = null;
+  let nextCursor: Cursor | null = null;
+  let commentsTick = 0;
 
   return {
     live: true,
-    records: () => new Map([...shared.entries()].map(([recordKey, value]) => [recordKey, value as Json])),
+    records: () => new Map(shared.entries()),
     apply(changes) {
-      endTyping();
-      write(changes);
+      if (changes.length) ownStep(() => write(changes));
     },
     seed(changes) {
-      // A copy of a surface with images can be megabytes: it goes in a few hundred kilobytes at a time.
-      for (const part of inParts(changes)) write(part);
-      room.history.clear();
+      doc.transact(() => write(changes), SEED);
     },
     group(edit) {
       if (grouping) {
         edit();
         return;
       }
-      endTyping();
+      undoManager.stopCapturing();
       grouping = true;
       try {
-        room.batch(edit);
+        doc.transact(edit, LOCAL);
       } finally {
         grouping = false;
+        undoManager.stopCapturing();
       }
     },
-    undo() {
-      endTyping();
-      room.history.undo();
+    undo: () => {
+      undoManager.undo();
     },
-    redo() {
-      endTyping();
-      room.history.redo();
+    redo: () => {
+      undoManager.redo();
     },
     subscribe(listener) {
       listeners.add(listener);
@@ -473,83 +447,105 @@ export async function liveStore(room: Room): Promise<SurfaceStore> {
     readText: (textId) => texts.get(textId)?.toString() ?? '',
     readRich: (textId) => {
       const node = texts.get(textId);
-      return node ? asRich(node.toJSON()) : [];
+      return node ? richFromText(node) : [];
     },
     editText(textId, change, attrs) {
-      keepTyping();
-      room.batch(() => textNode(textId).replace(change.index, change.remove, change.insert, styles(attrs)));
+      // Typing in a run stays one step: no stop around it.
+      doc.transact(() => {
+        const node = textNode(textId);
+        if (change.remove) node.delete(change.index, change.remove);
+        if (change.insert) node.insert(change.index, change.insert, exactly(attrs));
+      }, LOCAL);
     },
     insertRich(textId, index, rich) {
-      endTyping();
-      room.batch(() => {
+      ownStep(() => {
         const node = textNode(textId);
         let at = Math.min(index, node.length);
         for (const [text, attrs] of rich) {
-          node.insert(at, text, styles(attrs));
+          node.insert(at, text, exactly(attrs));
           at += text.length;
         }
       });
     },
     formatText(textId, index, length, patch) {
-      if (length <= 0) return;
-      endTyping();
-      room.batch(() => textNode(textId).format(index, length, patch));
+      if (length > 0) ownStep(() => textNode(textId).format(index, length, patch));
     },
     dropText(textId) {
-      if (!texts.has(textId)) return;
-      endTyping();
-      room.batch(() => texts.delete(textId));
+      if (texts.has(textId)) ownStep(() => texts.delete(textId));
     },
-    allTexts: () => Object.fromEntries([...texts.entries()].map(([textId, node]) => [textId, asRich(node.toJSON())])),
+    ensureTexts(keys) {
+      const missing = keys.filter((textId) => !texts.has(textId));
+      // Made by whoever makes the block, so two people's first keystrokes never each make their own.
+      if (missing.length) doc.transact(() => missing.forEach((textId) => texts.set(textId, new Y.Text())), SEED);
+    },
     seedTexts(seed) {
-      room.batch(() => {
-        for (const [textId, text] of Object.entries(seed)) texts.set(textId, new LiveText(typeof text === 'string' ? text : asRich(text)));
-      });
-      room.history.clear();
+      doc.transact(() => {
+        for (const [textId, text] of Object.entries(seed)) {
+          const node = new Y.Text();
+          texts.set(textId, node);
+          let at = 0;
+          for (const [words, attrs] of asRich(text)) {
+            node.insert(at, words, exactly(attrs));
+            at += words.length;
+          }
+        }
+      }, SEED);
+      undoManager.clear();
     },
+    allTexts: () => Object.fromEntries([...texts.entries()].map(([textId, node]) => [textId, richFromText(node)])),
     onText(listener) {
       textListeners.add(listener);
       return () => textListeners.delete(listener);
     },
     setCursor(cursor) {
-      room.updatePresence({ cursor });
+      nextCursor = cursor;
+      if (cursorTimer) return;
+      awareness.setLocalStateField('cursor', nextCursor);
+      cursorTimer = setTimeout(() => {
+        cursorTimer = null;
+        if (JSON.stringify(awareness.getLocalState()?.cursor ?? null) !== JSON.stringify(nextCursor)) awareness.setLocalStateField('cursor', nextCursor);
+      }, CURSOR_EVERY_MS);
     },
     onPeers(listener) {
       const send = () =>
         listener(
-          room.getOthers().map((other) => ({
-            key: String(other.connectionId),
-            name: (other.info as { name?: string } | undefined)?.name ?? 'Someone',
-            colour: colourFor(other.id ?? String(other.connectionId)),
-            cursor: ((other.presence as { cursor?: Cursor | null }).cursor ?? null) as Cursor | null,
-          })),
+          [...awareness.getStates()]
+            .filter(([client, state]) => client !== doc.clientID && state && (state as { user?: unknown }).user)
+            .map(([client, state]) => {
+              const { user, cursor } = state as { user: { id: string; name: string }; cursor?: Cursor | null };
+              return { key: String(client), name: user.name || 'Someone', colour: colourFor(user.id), cursor: cursor ?? null };
+            }),
         );
       send();
-      return room.subscribe('others', send);
+      awareness.on('change', send);
+      return () => awareness.off('change', send);
     },
-    // A count in presence rather than a broadcast: people who may only comment can always write presence.
+    // A count in presence: everyone who can open the surface may write presence, commenters included.
     signalComments() {
       commentsTick += 1;
-      room.updatePresence({ comments: commentsTick });
+      awareness.setLocalStateField('comments', commentsTick);
     },
     onComments(listener) {
       const seen = new Map<number, number>();
       const check = () => {
         let changed = false;
-        for (const other of room.getOthers()) {
-          const tick = (other.presence as { comments?: number }).comments;
+        for (const [client, state] of awareness.getStates()) {
+          if (client === doc.clientID) continue;
+          const tick = (state as { comments?: number } | null)?.comments;
           if (typeof tick !== 'number') continue;
-          if (seen.get(other.connectionId) !== tick) changed = true;
-          seen.set(other.connectionId, tick);
+          if (seen.get(client) !== tick) changed = true;
+          seen.set(client, tick);
         }
         if (changed) listener();
       };
-      return room.subscribe('others', check);
+      awareness.on('change', check);
+      return () => awareness.off('change', check);
     },
     destroy() {
-      endTyping();
-      unsubscribe();
-      unsubscribeTexts();
+      if (cursorTimer) clearTimeout(cursorTimer);
+      shared.unobserve(onRecords);
+      texts.unobserveDeep(onTexts);
+      undoManager.destroy();
       listeners.clear();
       textListeners.clear();
     },

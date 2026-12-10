@@ -84,7 +84,7 @@ export type Role = 'edit' | 'comment' | 'view';
 /** What a new surface starts from, when not from nothing (see lib/templates.ts). */
 export type { Template };
 
-/** A surface holds pages and boards. Its live content lives in the Liveblocks room of the same id. */
+/** A surface holds pages and boards. Its live content lives in the sync server's room of the same id. */
 export const surface = pgTable(
   'surface',
   {
@@ -171,4 +171,24 @@ export const comment = pgTable(
   (table) => [index('comment_thread_idx').on(table.threadId)],
 );
 
-export const schema = { user, session, account, verification, rateLimit, surface, member, shareLink, thread, comment };
+/**
+ * Images placed on a surface's boards, kept with the surface (base64, so every database driver reads them
+ * the same). The board carries only their address. The id is the image's SHA-256, so the same image
+ * twice is stored once.
+ */
+export const image = pgTable(
+  'image',
+  {
+    surfaceId: text('surface_id')
+      .notNull()
+      .references(() => surface.id, { onDelete: 'cascade' }),
+    id: text('id').notNull(),
+    type: text('type').notNull(),
+    data: text('data').notNull(),
+    bytes: integer('bytes').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [primaryKey({ columns: [table.surfaceId, table.id] })],
+);
+
+export const schema = { user, session, account, verification, rateLimit, surface, member, shareLink, thread, comment, image };

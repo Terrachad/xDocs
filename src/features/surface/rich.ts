@@ -1,4 +1,4 @@
-// Words with inline styles, in the shape Liveblocks keeps them: a run of segments, each a piece of
+// Words with inline styles, in the shape the shared texts keep them: a run of segments, each a piece of
 // text with the styles it carries. These helpers never change their input.
 
 export type Attrs = { [style: string]: string | number | boolean | null };

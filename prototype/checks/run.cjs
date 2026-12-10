@@ -13,7 +13,11 @@ const args = process.argv.slice(2);
 const inApp = args.includes('--app');
 const only = args.filter((arg) => !arg.startsWith('--'));
 
-/** Makes a fresh account on the app's test server, opens a sample surface and keeps the session. */
+/**
+ * Makes a fresh account on the app's test server and keeps the session. Each suite then gets a sample
+ * surface of its own: the app keeps surfaces on its sync server, so what one suite changes would
+ * otherwise still be there for the next.
+ */
 async function appSession() {
   const { chromium } = require('playwright');
   const browser = await chromium.launch({ headless: true, executablePath: executablePath() });
@@ -26,21 +30,24 @@ async function appSession() {
   await page.waitForURL(`${APP}/`);
   const storageState = path.join(outDir('app'), 'session.json');
   await page.context().storageState({ path: storageState });
-  await page.getByRole('button', { name: /^Portfolio/ }).click();
-  await page.waitForURL(/\/s\/\w+$/);
-  const surface = page.url();
-  await browser.close();
-  return { SURFACE_URL: surface, STORAGE_STATE: storageState };
+  const newSample = async () => {
+    await page.goto(`${APP}/`);
+    await page.getByRole('button', { name: /^Portfolio/ }).click();
+    await page.waitForURL(/\/s\/\w+$/);
+    return page.url();
+  };
+  return { env: { STORAGE_STATE: storageState }, newSample, close: () => browser.close() };
 }
 
 (async () => {
-  const env = { ...process.env, ...(inApp ? await appSession() : {}) };
-  if (inApp) console.log(`On ${env.SURFACE_URL}\n`);
+  const session = inApp ? await appSession() : null;
+  const env = { ...process.env, ...(session ? session.env : {}) };
   let passed = 0;
   let failed = 0;
   // Sharing by copy belongs to the prototype; the app shares with roles instead.
   const suites = only.length ? only : SUITES.filter((suite) => !(inApp && suite === 'share'));
   for (const suite of suites) {
+    if (session) env.SURFACE_URL = await session.newSample();
     const run = spawnSync(process.execPath, [path.join(__dirname, `${suite}.cjs`)], { encoding: 'utf8', env });
     const lines = (run.stdout || '').split('\n').filter(Boolean);
     const pass = lines.filter((line) => line.startsWith('PASS')).length;
@@ -52,6 +59,7 @@ async function appSession() {
     if (run.status !== 0) console.log((run.stderr || '').trim().split('\n').slice(0, 6).map((line) => `  ${line}`).join('\n'));
   }
   console.log(`\n${passed} passed, ${failed} failed`);
+  if (session) await session.close();
   if (fs.existsSync(env.STORAGE_STATE || '')) fs.rmSync(env.STORAGE_STATE);
   process.exit(failed ? 1 : 0);
 })().catch((error) => {

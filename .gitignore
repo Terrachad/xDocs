@@ -24,3 +24,7 @@ captures/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Cloudflare: local state and secrets for the sync server
+.wrangler/
+.dev.vars

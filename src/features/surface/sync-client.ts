@@ -1,0 +1,70 @@
+// Opening a surface's live room on the sync server: a note from the app first, then the standard Yjs
+// connection, which reconnects by itself. When the server ends a note, a new one is fetched; when the
+// surface is gone or access was taken away, the surface is told.
+
+import { WebsocketProvider } from 'y-websocket';
+import * as Y from 'yjs';
+import { yjsStore, type SurfaceStore } from './store';
+
+/** Codes the sync server closes with (sync/room.ts). */
+const CLOSE_EXPIRED = 4401;
+const CLOSE_GONE = 4404;
+/** How long the first sync may take before the surface says it could not connect. */
+const FIRST_SYNC_MS = 20_000;
+
+export type Lost = 'deleted' | 'no-access';
+
+async function note(surfaceId: string): Promise<{ url: string; token: string }> {
+  const response = await fetch(`/api/surfaces/${encodeURIComponent(surfaceId)}/sync`, { cache: 'no-store' });
+  if (response.status === 403 || response.status === 401) throw Object.assign(new Error('no access'), { lost: 'no-access' as Lost });
+  if (!response.ok) throw new Error('offline');
+  return response.json();
+}
+
+export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = () => {}): Promise<{ store: SurfaceStore; leave: () => void }> {
+  const first = await note(surfaceId);
+  const doc = new Y.Doc();
+  // Tabs in one browser meet on the server like anyone else, so what is tested is what people get.
+  const provider = new WebsocketProvider(`${first.url}/rooms`, surfaceId, doc, { params: { token: first.token }, disableBc: true });
+  let left = false;
+  provider.on('closed', (event: { code: number }) => {
+    if (left) return;
+    if (event.code === CLOSE_GONE) {
+      onLost('deleted');
+      return;
+    }
+    if (event.code !== CLOSE_EXPIRED) return;
+    note(surfaceId).then(
+      (next) => {
+        if (left) return;
+        provider.params.token = next.token;
+        provider.connect();
+      },
+      (error: { lost?: Lost }) => {
+        if (error.lost) onLost(error.lost);
+        // Offline for now: try again shortly.
+        else setTimeout(() => !left && provider.connect(), 3000);
+      },
+    );
+  });
+  const leave = () => {
+    left = true;
+    provider.destroy();
+    doc.destroy();
+  };
+  await new Promise<void>((resolve, reject) => {
+    if (provider.synced) {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(() => reject(new Error('the room did not answer')), FIRST_SYNC_MS);
+    provider.once('sync', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  }).catch((error) => {
+    leave();
+    throw error;
+  });
+  return { store: yjsStore(doc, provider.awareness), leave };
+}

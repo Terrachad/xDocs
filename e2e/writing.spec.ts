@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { writeIntoRoom } from './sync-helpers';
 
 async function signUp(page: Page) {
   await page.goto('/sign-in?mode=create');
@@ -259,20 +260,19 @@ test('pages written before lists and tables were blocks still show their lists a
   await signUp(page);
   await page.getByRole('button', { name: 'New surface' }).click();
   await ready(page);
-  const surface = new URL(page.url()).pathname.split('/')[2];
+  const surface = new URL(page.url()).pathname.split('/')[2]!;
   // An older page: a numbered list and readings kept inside their blocks, as the first sample wrote them.
-  await page.evaluate((id) => {
-    const records = [
-      ['space/root', { id: 'root', title: 'Old surface' }],
+  await writeIntoRoom(
+    surface,
+    [
       ['page/old', { id: 'old', title: 'Older page', meta: '2024', z: 1 }],
       ['block/old/b1', { id: 'b1', kind: 'h', z: 1 }],
       ['block/old/b2', { id: 'b2', kind: 'list', items: ['One', 'Two'], z: 2 }],
       ['block/old/b3', { id: 'b3', kind: 'rows', rows: [['Calls', 'WebRTC']], z: 3 }],
       ['card/old', { x: 100, y: 400 }],
-    ];
-    localStorage.setItem(`xdocs-surface-${id}`, JSON.stringify(records));
-    localStorage.setItem(`xdocs-surface-${id}-text`, JSON.stringify({ 'old/title': 'Older page', 'old/b1': 'Readings' }));
-  }, surface);
+    ],
+    { 'old/title': 'Older page', 'old/b1': 'Readings' },
+  );
   await page.reload();
   await ready(page);
   await page.locator('.card').click();

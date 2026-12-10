@@ -3,6 +3,7 @@ import { and, desc, eq, or } from 'drizzle-orm';
 import type { Preview } from '@/lib/preview';
 import { randomId } from '@/lib/ids';
 import { getDb } from './db';
+import { copyImages } from './images';
 import { member, surface, type Role, type Template } from './db/schema';
 
 export type Access = 'owner' | Role;
@@ -129,6 +130,7 @@ export async function copySurface(surfaceId: string, userId: string): Promise<st
   const id = randomId();
   const name = `${access.title} copy`.slice(0, MAX_TITLE);
   await db.insert(surface).values({ id, title: name, ownerId: userId, template: null, preview: source?.preview ?? null });
+  await copyImages(surfaceId, id);
   return id;
 }
 

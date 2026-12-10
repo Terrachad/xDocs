@@ -22,12 +22,13 @@ import { caretOnEdgeLine, caretRect, offsetAtPoint, offsetsIn, pointAt, renderRi
  *   readOnly?: boolean,
  *   canComment?: boolean,
  *   surfaceId?: string | null,
+ *   uploadImage?: ((image: Blob) => Promise<string | null>) | null,
  *   canRename?: boolean,
  *   onRename?: (name: string) => Promise<string | null>,
  *   onChange?: (doc: object) => void,
  * }} options
  */
-export function mountSurface(host, { pages: seedPages, board: seedBoard = null, title, markup, store, readOnly = false, canComment = false, surfaceId = null, canRename = false, onRename = async () => null, onChange = () => {} }) {
+export function mountSurface(host, { pages: seedPages, board: seedBoard = null, title, markup, store, readOnly = false, canComment = false, surfaceId = null, uploadImage = null, canRename = false, onRename = async () => null, onChange = () => {} }) {
 let pages = [];
 let destroyed = false;
 const cleanups = [];
@@ -907,8 +908,27 @@ function commit() {
   if (!changes.length || viewOnly) return;
   applyChanges(storeRecords, changes);
   store.apply(changes);
+  const fresh = newTextKeys(changes);
+  if (fresh.length) store.ensureTexts(fresh);
   onChange(recordsDoc(doc));
   if (remoteDirty) scheduleSync();
+}
+
+/** The texts that new pages, blocks, rows and columns need, so they exist before anyone types in them. */
+function newTextKeys(changes) {
+  const keys = [];
+  for (const change of changes) {
+    if (change.before !== undefined || change.after === undefined) continue;
+    const [type, pageId, blockId] = change.key.split('/');
+    const page = pages.find((entry) => entry.slug === pageId);
+    if (!page) continue;
+    if (type === 'page') keys.push(textKey(page, 'title'));
+    else if (type === 'block' || type === 'row' || type === 'col') {
+      const block = page.blocks.find((entry) => entry.id === blockId);
+      if (block) keys.push(...blockTextKeys(page, block));
+    }
+  }
+  return keys;
 }
 
 function onStoreChanges(changes) {
@@ -3538,7 +3558,11 @@ function readImage(file) {
       canvas.height = Math.round(img.naturalHeight * scale);
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
-      resolve({ src: canvas.toDataURL('image/webp', BOARD.imageQuality), w: canvas.width, h: canvas.height });
+      canvas.toBlob(
+        (blob) => (blob ? resolve({ blob, canvas, w: canvas.width, h: canvas.height }) : reject(new Error('unreadable image'))),
+        'image/webp',
+        BOARD.imageQuality,
+      );
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
@@ -3556,7 +3580,10 @@ async function placeImages(files, screenPoint) {
   const placed = [];
   for (const [k, file] of images.entries()) {
     try {
-      const { src, w, h } = await readImage(file);
+      const { blob, canvas, w, h } = await readImage(file);
+      // Images live with the surface on the server, so the shared board carries only their address.
+      // Without a server to take them they stay inside the board.
+      const src = (uploadImage && (await uploadImage(blob))) || canvas.toDataURL('image/webp', BOARD.imageQuality);
       const width = Math.min(layout.W * BOARD.imageWidth, w);
       const height = (width / w) * h;
       const item = { id: newId('g'), type: 'image', x: at.x - width / 2 + k * step, y: at.y - height / 2 + k * step, w: width, h: height, src };

@@ -1,23 +1,35 @@
 'use client';
 
-import { createClient, LiveMap } from '@liveblocks/client';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { buildPreview } from '@/lib/preview';
-import { roomOf } from '@/lib/rooms';
-import { diff } from './records';
+import { diff, type Json } from './records';
 import { rename } from '@/server/surface-actions';
 import { mountSurface } from './engine';
 import { surfaceMarkup } from './markup';
 import { ShareDialog } from './ShareDialog';
 import { TEMPLATES } from './templates';
 import type { Template } from '@/lib/templates';
-import { liveStore, localStore, type SurfaceStore } from './store';
+import { localStore, type SurfaceStore } from './store';
+import { openRoom, type Lost } from './sync-client';
 import './surface.css';
 
 // Shown on the html element from the first frame, so the page never flashes the home screen's colours.
 const SURFACE_CLASSES = ['is-surface', 'is-board', 'is-loading'];
 // The home screen's miniature is written at most this often while someone works.
 const PREVIEW_EVERY_MS = 4000;
+const FAILURES: Record<'offline' | Lost, string> = {
+  offline: 'This surface could not connect. Check your connection, then reload the page.',
+  deleted: 'This surface was deleted.',
+  'no-access': 'You no longer have access to this surface.',
+};
+
+/** Puts an image with its surface on the server, and gives the address it is served from. */
+async function uploadImage(surfaceId: string, image: Blob): Promise<string | null> {
+  const response = await fetch(`/api/surfaces/${surfaceId}/images`, { method: 'POST', body: image, headers: { 'content-type': image.type } }).catch(() => null);
+  if (!response || !response.ok) return null;
+  return ((await response.json()) as { src?: string }).src ?? null;
+}
 
 type SurfaceProps = {
   id: string;
@@ -29,38 +41,17 @@ type SurfaceProps = {
   canShare: boolean;
   /** Whether this person may leave comments: everyone but those who can only view. */
   canComment: boolean;
-  /** Who is signed in: the live connection belongs to them. */
-  viewerId: string;
   /** A surface this one is a fresh copy of: its content is copied in before the board opens. */
   copyFrom?: string | null;
 };
 
-let client: ReturnType<typeof createClient> | null = null;
-let clientFor: string | null = null;
-
 /**
- * One Liveblocks client for the page and the person signed in. Mounting the surface twice (as React does
- * in development) then shares one connection to the room, so a new room's storage is made once. Someone
- * else signing in in the same tab gets a client of their own: the old one's tokens go with it.
- */
-function liveClient(viewerId: string) {
-  if (client && clientFor !== viewerId) {
-    client.logout();
-    client = null;
-  }
-  // The free plan's badge sits bottom left, clear of the tools and the zoom; the row of people starts after it.
-  client ??= createClient({ authEndpoint: '/api/liveblocks-auth', throttle: 16, badgeLocation: 'bottom-left' });
-  clientFor = viewerId;
-  return client;
-}
-
-/**
- * Opens the surface's store (its Liveblocks room when live sync is set up, this browser otherwise),
+ * Opens the surface's store (its room on the sync server when live sync is set up, this browser otherwise),
  * then mounts the engine on it. Leaving takes both down again.
  */
-export function Surface({ id, title, template, live, readOnly, canShare, canComment, viewerId, copyFrom = null }: SurfaceProps) {
+export function Surface({ id, title, template, live, readOnly, canShare, canComment, copyFrom = null }: SurfaceProps) {
   const host = useRef<HTMLDivElement>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<false | 'offline' | Lost>(false);
   const [sharing, setSharing] = useState(false);
 
   useEffect(() => {
@@ -84,16 +75,9 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
     window.addEventListener('pagehide', sendPreview);
 
     (async () => {
-      const client = live ? liveClient(viewerId) : null;
       const open = async (surfaceId: string) => {
-        if (!client) return { store: localStore(surfaceId), leave: () => {} };
-        // A new room starts with its two maps, made once by Liveblocks: two screens opening it at the same
-        // moment would otherwise each make their own, and one screen's writes would land in a lost map.
-        const entered = client.enterRoom(roomOf(surfaceId), {
-          initialPresence: { cursor: null },
-          initialStorage: () => ({ records: new LiveMap(), texts: new LiveMap() }),
-        });
-        return { store: await liveStore(entered.room), leave: entered.leave };
+        if (!live) return { store: localStore(surfaceId), leave: () => {} };
+        return openRoom(surfaceId, (why) => !cancelled && setFailed(why));
       };
       const opened = await open(id);
       if (cancelled) {
@@ -106,7 +90,9 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
       if (copyFrom && !store.records().size) {
         // A fresh copy: everything on the original goes in as this surface's first content, under its new name.
         const source = await open(copyFrom);
-        const records = source.store.records();
+        // Images live with their surface: the copy points at its own copies of them (made by the server).
+        const images = new RegExp(`/api/surfaces/${copyFrom}/images/`, 'g');
+        const records = new Map([...source.store.records()].map(([key, value]) => [key, JSON.parse(JSON.stringify(value).replace(images, `/api/surfaces/${id}/images/`)) as Json]));
         const board = records.get('space/root');
         if (board && typeof board === 'object' && !Array.isArray(board)) records.set('space/root', { ...board, title });
         store.seed(diff(new Map(), records));
@@ -124,6 +110,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
         markup: surfaceMarkup({ title, intro: seed ? seed.intro : undefined, canShare, readOnly, canComment }),
         surfaceId: id,
         canComment,
+        uploadImage: (image: Blob) => uploadImage(id, image),
         store,
         readOnly,
         canRename: canShare,
@@ -135,8 +122,8 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
         },
       });
       host.current.querySelector('.share-button')?.addEventListener('click', () => setSharing(true));
-    })().catch(() => {
-      if (!cancelled) setFailed(true);
+    })().catch((error: { lost?: Lost }) => {
+      if (!cancelled) setFailed(error.lost ?? 'offline');
     });
 
     return () => {
@@ -148,12 +135,12 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
       leave();
       html.classList.remove(...SURFACE_CLASSES);
     };
-  }, [id, title, template, live, readOnly, canShare, canComment, viewerId, copyFrom]);
+  }, [id, title, template, live, readOnly, canShare, canComment, copyFrom]);
 
   if (failed) {
     return (
       <p className="surface-failed" role="alert">
-        This surface could not connect. Check your connection, then reload the page.
+        {FAILURES[failed]} <Link href="/">Back to your surfaces</Link>
       </p>
     );
   }

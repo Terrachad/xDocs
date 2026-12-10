@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev --port 3200",
+    "dev": "node scripts/dev.mjs",
+    "dev:app": "next dev --port 3200",
     "build": "next build",
     "start": "next start --port 3200",
     "lint": "eslint .",
@@ -12,9 +13,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "check": "tsc --noEmit && eslint . && vitest run",
+    "check": "tsc --noEmit && tsc -p sync/tsconfig.json && eslint . && vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "sync:dev": "wrangler dev --config sync/wrangler.toml --port 3210 --persist-to .data/sync",
+    "sync:deploy": "wrangler deploy --config sync/wrangler.toml",
     "prototype": "node prototype/serve.cjs",
     "prototype:check": "node prototype/checks/run.cjs"
   },
@@ -23,18 +26,20 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.3",
-    "@liveblocks/client": "3.25.2",
-    "@liveblocks/node": "3.25.2",
-    "@liveblocks/react": "3.25.2",
     "@neondatabase/serverless": "1.2.2",
     "better-auth": "1.7.30",
     "drizzle-orm": "0.45.4",
+    "lib0": "0.2.120",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "server-only": "0.0.1"
+    "server-only": "0.0.1",
+    "y-protocols": "1.0.7",
+    "y-websocket": "3.1.0",
+    "yjs": "13.6.33"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "5.20261209.1",
     "@next/env": "16.5.1",
     "@playwright/test": "1.65.2",
     "@testing-library/jest-dom": "8.0.0",
@@ -43,12 +48,15 @@
     "@types/node": "24.19.4",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@types/ws": "8.18.2",
     "@vitejs/plugin-react": "6.3.1",
     "drizzle-kit": "0.31.11",
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.1",
     "jsdom": "31.0.1",
     "typescript": "6.0.3",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "wrangler": "4.173.0",
+    "ws": "8.23.2"
   }
 }

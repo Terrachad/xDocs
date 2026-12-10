@@ -910,6 +910,7 @@ html.is-reading-page.kind-desktop .toolbar {
 }
 
 /* On a phone the tools sit in one row above the bottom edge, and scroll sideways when they do not fit. */
+/* On a phone the tools sit above the row of who is here. */
 html.kind-phone .toolbar {
   bottom: 64px;
   max-width: calc(100vw - 2 * var(--side));
@@ -1997,9 +1998,8 @@ html.kind-phone .view-only-note {
 
 .here {
   position: fixed;
-  left: max(var(--side), 140px);
-  /* Centred on the badge beside it. */
-  bottom: 17px;
+  left: var(--side);
+  bottom: 22px;
   z-index: 6;
   display: flex;
   gap: 6px;
@@ -3549,4 +3549,10 @@ html.is-view-only.can-comment:not(.is-reading-page) .toolbar {
 
 html.kind-phone .format-bar [data-bar="comment"] span {
   display: none;
+}
+
+.surface-failed a {
+  margin-left: 0.4em;
+  color: inherit;
+  text-underline-offset: 3px;
 }
