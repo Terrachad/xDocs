@@ -53,6 +53,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
   const host = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState<false | 'offline' | Lost>(false);
   const [sharing, setSharing] = useState(false);
+  const [cutOff, setCutOff] = useState(false);
 
   useEffect(() => {
     const html = document.documentElement;
@@ -61,6 +62,8 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
     let engine: { destroy: () => void } | null = null;
     let store: SurfaceStore | null = null;
     let leave = () => {};
+    let stopListening = () => {};
+    let cutOffTimer = 0;
     let previewTimer = 0;
     let latest: unknown = null;
     // keepalive lets the request finish even when the page is unloading.
@@ -76,7 +79,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
 
     (async () => {
       const open = async (surfaceId: string) => {
-        if (!live) return { store: localStore(surfaceId), leave: () => {} };
+        if (!live) return { store: localStore(surfaceId), leave: () => {}, onConnection: () => () => {} };
         return openRoom(surfaceId, (why) => !cancelled && setFailed(why));
       };
       const opened = await open(id);
@@ -87,6 +90,12 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
       }
       store = opened.store;
       leave = opened.leave;
+      // A short drop (a note being renewed, a network hiccup) passes unseen; a longer one is said.
+      stopListening = opened.onConnection((connected) => {
+        window.clearTimeout(cutOffTimer);
+        if (connected) setCutOff(false);
+        else cutOffTimer = window.setTimeout(() => !cancelled && setCutOff(true), 2500);
+      });
       if (copyFrom && !store.records().size) {
         // A fresh copy: everything on the original goes in as this surface's first content, under its new name.
         const source = await open(copyFrom);
@@ -128,6 +137,8 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
 
     return () => {
       cancelled = true;
+      stopListening();
+      window.clearTimeout(cutOffTimer);
       sendPreview();
       window.removeEventListener('pagehide', sendPreview);
       engine?.destroy();
@@ -136,6 +147,14 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
       html.classList.remove(...SURFACE_CLASSES);
     };
   }, [id, title, template, live, readOnly, canShare, canComment, copyFrom]);
+
+  // Edits made while cut off live only in this tab until the connection is back: leaving would lose them.
+  useEffect(() => {
+    if (!cutOff) return;
+    const hold = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', hold);
+    return () => window.removeEventListener('beforeunload', hold);
+  }, [cutOff]);
 
   if (failed) {
     return (
@@ -147,6 +166,11 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
   return (
     <>
       <div ref={host} className="surface-host" />
+      {cutOff && (
+        <p className="surface-offline" role="status">
+          Connection lost. Keep this tab open: your changes go through when it is back.
+        </p>
+      )}
       {canShare && <ShareDialog surfaceId={id} open={sharing} onClose={() => setSharing(false)} />}
     </>
   );

@@ -23,13 +23,24 @@ async function note(surfaceId: string): Promise<{ url: string; token: string }> 
   return response.json();
 }
 
-export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = () => {}): Promise<{ store: SurfaceStore; leave: () => void }> {
+export type Room = {
+  store: SurfaceStore;
+  leave: () => void;
+  /** Hears whether the connection to the sync server is up; edits made meanwhile wait in this tab. */
+  onConnection: (listener: (connected: boolean) => void) => () => void;
+};
+
+export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = () => {}): Promise<Room> {
   const first = await note(surfaceId);
   const doc = new Y.Doc();
   // Tabs in one browser meet on the server like anyone else, so what is tested is what people get.
   // The note goes as a WebSocket subprotocol, so it never shows in an address or a request log.
   const provider = new WebsocketProvider(`${first.url}/rooms`, surfaceId, doc, { protocols: [PROTOCOL, first.token], disableBc: true });
   let left = false;
+  const connectionListeners = new Set<(connected: boolean) => void>();
+  provider.on('status', ({ status }: { status: 'connected' | 'disconnected' | 'connecting' }) => {
+    for (const listener of connectionListeners) listener(status === 'connected');
+  });
   provider.on('closed', (event: { code: number }) => {
     if (left) return;
     if (event.code === CLOSE_GONE) {
@@ -69,5 +80,12 @@ export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = 
     leave();
     throw error;
   });
-  return { store: yjsStore(doc, provider.awareness), leave };
+  return {
+    store: yjsStore(doc, provider.awareness),
+    leave,
+    onConnection: (listener) => {
+      connectionListeners.add(listener);
+      return () => connectionListeners.delete(listener);
+    },
+  };
 }
