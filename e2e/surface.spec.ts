@@ -94,6 +94,8 @@ test('a new page appears on the board and in the other tab, and deleting it take
   // Escape waits until the page has finished opening.
   await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
   await page.waitForTimeout(900);
+  // The first Escape stops typing in the untitled title; the second leaves the page.
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(page).not.toHaveURL(/#\/p/);
   await page.waitForTimeout(1200);
@@ -108,4 +110,47 @@ test('a new page appears on the board and in the other tab, and deleting it take
   await page.keyboard.press('Delete');
   await expect(page.locator('.card')).toHaveCount(0);
   await expect(other.locator('.card')).toHaveCount(0);
+});
+
+test('two tabs write on one page together: titles, new paragraphs and words in the same paragraph', async ({ context, page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await expect(page).toHaveURL(/\/s\//);
+  await ready(page);
+  await page.keyboard.press('n');
+  await page.locator('.card').click();
+  await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
+  await page.waitForTimeout(900);
+  const sheet = page.locator('.sheet').first();
+
+  // The title of a new page is ready to be typed over.
+  await page.keyboard.type('Field notes');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('First line');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Second line');
+  await expect(sheet.locator('h1')).toHaveText('Field notes');
+  await expect(sheet.locator(':scope > p:not(.meta)')).toHaveText(['First line', 'Second line']);
+
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await ready(other);
+  await other.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
+  const otherSheet = other.locator('.sheet').first();
+  await expect(otherSheet.locator('h1')).toHaveText('Field notes');
+  await expect(otherSheet.locator(':scope > p:not(.meta)')).toHaveText(['First line', 'Second line']);
+
+  // The other tab adds to the first paragraph while the first tab keeps typing in the second.
+  const firstLine = otherSheet.locator(':scope > p:not(.meta)').first();
+  await firstLine.click();
+  await other.keyboard.press('End');
+  await other.keyboard.type(' and more');
+  await page.keyboard.type(' too');
+  await expect(sheet.locator(':scope > p:not(.meta)')).toHaveText(['First line and more', 'Second line too']);
+  await expect(otherSheet.locator(':scope > p:not(.meta)')).toHaveText(['First line and more', 'Second line too']);
+
+  await page.reload();
+  await ready(page);
+  await expect(page.locator('.sheet').first().locator(':scope > p:not(.meta)')).toHaveText(['First line and more', 'Second line too']);
+  await expect(page.locator('.label .t')).toHaveText('Field notes');
 });

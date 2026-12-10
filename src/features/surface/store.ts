@@ -1,7 +1,7 @@
 // Where a surface's records live. The engine talks to this interface only, so the same board runs
 // on Liveblocks for live editing or on this browser's storage when no live-sync key is set.
 
-import { LiveMap, type LsonObject, type Room, type StorageUpdate } from '@liveblocks/client';
+import { LiveMap, LiveText, type LsonObject, type Room, type StorageUpdate } from '@liveblocks/client';
 import { applyChanges, diff, invert, type Change, type Json, type Records } from './records';
 
 /** A pointer on a board, in the store's canonical units. */
@@ -18,6 +18,23 @@ export function colourFor(id: string): string {
   return PEER_COLOURS[Math.abs(hash) % PEER_COLOURS.length]!;
 }
 
+/** One edit to a text: at `index`, remove so many characters and insert these. */
+export type TextChange = { index: number; remove: number; insert: string };
+
+/** The smallest single edit that turns one text into another. */
+export function textChange(before: string, after: string): TextChange | null {
+  if (before === after) return null;
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start += 1;
+  let end = 0;
+  while (end < before.length - start && end < after.length - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end += 1;
+  return { index: start, remove: before.length - start - end, insert: after.slice(start, after.length - end) };
+}
+
+export const applyText = (text: string, change: TextChange) => text.slice(0, change.index) + change.insert + text.slice(change.index + change.remove);
+
+type TextListener = (key: string, text: string, changes: TextChange[] | null) => void;
+
 export interface SurfaceStore {
   /** Is this shared with other people as they edit? */
   readonly live: boolean;
@@ -31,6 +48,14 @@ export interface SurfaceStore {
   redo(): void;
   /** Changes that did not come from apply(): someone else, another tab, or undo and redo. */
   subscribe(listener: (changes: Change[]) => void): () => void;
+  /** The words of a page title or paragraph, by `page/block`. */
+  readText(key: string): string;
+  /** One edit to a text, made here. */
+  editText(key: string, change: TextChange): void;
+  /** A new surface's first texts, outside undo. */
+  seedTexts(texts: Record<string, string>): void;
+  /** Texts edited elsewhere, with the edits when known (null: take the whole text). */
+  onText(listener: TextListener): () => void;
   /** Where this person's pointer is, for the others to see. */
   setCursor(cursor: Cursor | null): void;
   /** Everyone else here, now and whenever that changes. */
@@ -51,6 +76,23 @@ export function localStore(surfaceId: string): SurfaceStore {
     }
   };
   let records = read();
+  const textKey = `${key}-text`;
+  const readTexts = (): Map<string, string> => {
+    try {
+      return new Map(Object.entries(JSON.parse(localStorage.getItem(textKey) ?? '{}') as Record<string, string>));
+    } catch {
+      return new Map();
+    }
+  };
+  let texts = readTexts();
+  const textListeners = new Set<TextListener>();
+  const saveTexts = () => {
+    try {
+      localStorage.setItem(textKey, JSON.stringify(Object.fromEntries(texts)));
+    } catch {
+      // As with the records: the words then last for this visit.
+    }
+  };
   const undoStack: Change[][] = [];
   const redoStack: Change[][] = [];
   const listeners = new Set<(changes: Change[]) => void>();
@@ -64,6 +106,15 @@ export function localStore(surfaceId: string): SurfaceStore {
   };
   const emit = (changes: Change[]) => changes.length && listeners.forEach((listener) => listener(changes));
   const onStorage = (event: StorageEvent) => {
+    if (event.key === textKey) {
+      const next = readTexts();
+      for (const [textId, text] of next) {
+        const change = textChange(texts.get(textId) ?? '', text);
+        if (change) textListeners.forEach((listener) => listener(textId, text, [change]));
+      }
+      texts = next;
+      return;
+    }
     if (event.key !== key) return;
     const next = read();
     const changes = diff(records, next);
@@ -108,12 +159,26 @@ export function localStore(surfaceId: string): SurfaceStore {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    readText: (textId) => texts.get(textId) ?? '',
+    editText(textId, change) {
+      texts.set(textId, applyText(texts.get(textId) ?? '', change));
+      saveTexts();
+    },
+    seedTexts(seed) {
+      for (const [textId, text] of Object.entries(seed)) texts.set(textId, text);
+      saveTexts();
+    },
+    onText(listener) {
+      textListeners.add(listener);
+      return () => textListeners.delete(listener);
+    },
     // Nobody else can be here without live sync.
     setCursor() {},
     onPeers: () => () => {},
     destroy() {
       window.removeEventListener('storage', onStorage);
       listeners.clear();
+      textListeners.clear();
     },
   };
 }
@@ -131,6 +196,13 @@ export async function liveStore(room: Room): Promise<SurfaceStore> {
     root.set('records', map as unknown as LsonObject[string]);
   }
   const shared: RecordMap = map;
+  let textMap = root.get('texts') as LiveMap<string, LiveText> | undefined;
+  if (!textMap) {
+    textMap = new LiveMap<string, LiveText>();
+    root.set('texts', textMap as unknown as LsonObject[string]);
+  }
+  const texts = textMap;
+  const textListeners = new Set<TextListener>();
   const listeners = new Set<(changes: Change[]) => void>();
   const write = (changes: Change[]) =>
     room.batch(() => {
@@ -161,6 +233,35 @@ export async function liveStore(room: Room): Promise<SurfaceStore> {
     { isDeep: true },
   );
 
+  const subscribeTexts = room.subscribe.bind(room) as unknown as (
+    node: LiveMap<string, LiveText>,
+    callback: (updates: StorageUpdate[]) => void,
+    options: { isDeep: true },
+  ) => () => void;
+  const unsubscribeTexts = subscribeTexts(
+    texts,
+    (updates) => {
+      for (const update of updates) {
+        if (update.source.origin === 'local' && update.source.via === 'edit') continue;
+        if (update.type === 'LiveText') {
+          const textId = [...texts.entries()].find(([, node]) => node === update.node)?.[0];
+          if (!textId) continue;
+          const changes: TextChange[] = [];
+          for (const change of update.updates) {
+            if (change.type === 'insert') changes.push({ index: change.index, remove: 0, insert: change.text });
+            else if (change.type === 'delete') changes.push({ index: change.index, remove: change.length, insert: '' });
+          }
+          if (changes.length) textListeners.forEach((listener) => listener(textId, update.node.toString(), changes));
+        } else if (update.type === 'LiveMap') {
+          for (const textId of Object.keys(update.updates)) {
+            textListeners.forEach((listener) => listener(textId, texts.get(textId)?.toString() ?? '', null));
+          }
+        }
+      }
+    },
+    { isDeep: true },
+  );
+
   return {
     live: true,
     records: () => new Map([...shared.entries()].map(([recordKey, value]) => [recordKey, value as Json])),
@@ -174,6 +275,27 @@ export async function liveStore(room: Room): Promise<SurfaceStore> {
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    readText: (textId) => texts.get(textId)?.toString() ?? '',
+    editText(textId, change) {
+      room.batch(() => {
+        let node = texts.get(textId);
+        if (!node) {
+          node = new LiveText('');
+          texts.set(textId, node);
+        }
+        node.replace(change.index, change.remove, change.insert);
+      });
+    },
+    seedTexts(seed) {
+      room.batch(() => {
+        for (const [textId, text] of Object.entries(seed)) texts.set(textId, new LiveText(text));
+      });
+      room.history.clear();
+    },
+    onText(listener) {
+      textListeners.add(listener);
+      return () => textListeners.delete(listener);
     },
     setCursor(cursor) {
       room.updatePresence({ cursor });
@@ -193,7 +315,9 @@ export async function liveStore(room: Room): Promise<SurfaceStore> {
     },
     destroy() {
       unsubscribe();
+      unsubscribeTexts();
       listeners.clear();
+      textListeners.clear();
     },
   };
 }

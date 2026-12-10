@@ -1,7 +1,7 @@
 import { applyChanges, diff, flatten, invert, isKnown, unflatten, type SurfaceDoc } from './records';
 
 const doc = (): SurfaceDoc => ({
-  pages: [{ id: 'meetsphere', title: 'MeetSphere', meta: '2025', blocks: [{ h: 'The brief' }] }],
+  pages: [{ id: 'meetsphere', title: 'MeetSphere', meta: '2025', blocks: [{ id: 'b1', kind: 'h' }, { id: 'b2', kind: 'p' }] }],
   spaces: {
     root: {
       id: 'root',
@@ -136,5 +136,18 @@ describe('pages', () => {
     const records = flatten(doc());
     applyChanges(records, changes);
     expect(unflatten(records).pages!.map((page) => page.id)).toEqual(['p2', 'meetsphere']);
+  });
+});
+
+describe('blocks', () => {
+  it('are records of their own, so a new paragraph writes only itself', () => {
+    const base = flatten(doc());
+    const next = doc();
+    next.pages![0]!.blocks!.splice(1, 0, { id: 'b9', kind: 'p' });
+    const changes = diff(base, flatten(next, base));
+    expect(changes.map((c) => c.key)).toEqual(['block/meetsphere/b9']);
+    const records = flatten(doc());
+    applyChanges(records, changes);
+    expect(unflatten(records).pages![0]!.blocks!.map((block) => block.id)).toEqual(['b1', 'b9', 'b2']);
   });
 });

@@ -7,8 +7,11 @@ type JsonObject = { [key: string]: Json };
 export type Item = JsonObject & { id: string };
 export type Space = { id: string; title: string; items: Item[] } & JsonObject;
 export type PageMarks = { ink: Item[]; stickies: Item[]; blocks: Item[] };
-/** A page: its title, a line under it, and its blocks of text, in board order. */
-export type PageEntry = Item & { title: string };
+/**
+ * A page: its title, a line under it, and its blocks in reading order. Each block is a record of
+ * its own (its kind and place); the words in it live in the store's shared text.
+ */
+export type PageEntry = Item & { title: string; blocks?: Item[] };
 export type SurfaceDoc = {
   pages?: PageEntry[];
   spaces: Record<string, Space>;
@@ -24,7 +27,7 @@ const MARK_KINDS = ['ink', 'stickies', 'blocks'] as const;
 // Order inside a space or a page's marks is drawing order; it travels as `z`.
 const ORDER = 'z';
 const SEP = '/';
-const KNOWN = new Set(['page', 'space', 'item', 'card', 'mark']);
+const KNOWN = new Set(['page', 'block', 'space', 'item', 'card', 'mark']);
 
 const key = (...parts: string[]) => parts.join(SEP);
 
@@ -85,7 +88,13 @@ export function flatten(doc: SurfaceDoc, previous?: Records): Records {
   const pages = doc.pages ?? [];
   const pageKey = (id: string) => key('page', id);
   const pageOrders = ordersFor(pages.map((page) => page.id), pageKey, previous);
-  pages.forEach((page, i) => records.set(pageKey(page.id), { ...page, [ORDER]: pageOrders[i]! }));
+  pages.forEach((page, i) => {
+    const { blocks = [], ...meta } = page;
+    records.set(pageKey(page.id), { ...meta, [ORDER]: pageOrders[i]! });
+    const blockKey = (id: string) => key('block', page.id, id);
+    const blockOrders = ordersFor(blocks.map((block) => block.id), blockKey, previous);
+    blocks.forEach((block, j) => records.set(blockKey(block.id), { ...block, [ORDER]: blockOrders[j]! }));
+  });
   for (const space of Object.values(doc.spaces)) {
     const { items, ...meta } = space;
     records.set(key('space', space.id), meta);
@@ -115,17 +124,21 @@ function withoutOrder(record: Item): Item {
 export function unflatten(records: Records): SurfaceDoc {
   const doc: SurfaceDoc = { pages: [], spaces: {}, cards: {}, pageMarks: {} };
   const pages: Item[] = [];
+  const blocks = new Map<string, Item[]>();
   const items = new Map<string, Item[]>();
   const marks = new Map<string, Item[]>();
   for (const [recordKey, value] of records) {
     const [type, ...rest] = recordKey.split(SEP);
     if (type === 'page') pages.push(value as Item);
+    else if (type === 'block') blocks.set(rest[0]!, [...(blocks.get(rest[0]!) ?? []), value as Item]);
     else if (type === 'space') doc.spaces[rest[0]!] = { ...(value as JsonObject), items: [] } as unknown as Space;
     else if (type === 'item') items.set(rest[0]!, [...(items.get(rest[0]!) ?? []), value as Item]);
     else if (type === 'card') doc.cards[rest[0]!] = value as { x: number; y: number };
     else if (type === 'mark') marks.set(key(rest[0]!, rest[1]!), [...(marks.get(key(rest[0]!, rest[1]!)) ?? []), value as Item]);
   }
-  doc.pages = pages.sort(byOrder).map(withoutOrder) as PageEntry[];
+  doc.pages = pages
+    .sort(byOrder)
+    .map((page) => ({ ...withoutOrder(page), blocks: (blocks.get(page.id) ?? []).sort(byOrder).map(withoutOrder) })) as PageEntry[];
   for (const [spaceId, list] of items) {
     // An item whose space was deleted by someone else at the same moment has nowhere to go.
     if (doc.spaces[spaceId]) doc.spaces[spaceId].items = list.sort(byOrder).map(withoutOrder);

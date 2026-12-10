@@ -2000,3 +2000,23 @@ html:not(.is-vivid) .here-tag {
   filter: grayscale(1);
 }
 
+
+/* Writing on a page. */
+.sheet [contenteditable] {
+  outline: none;
+  caret-color: var(--ink);
+}
+
+.sheet [data-placeholder]:empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted-on-paper);
+  pointer-events: none;
+}
+
+.sheet:focus {
+  outline: none;
+}
+
+.sheet > .meta:empty {
+  display: none;
+}

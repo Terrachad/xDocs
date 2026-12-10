@@ -4,6 +4,7 @@
 
 import { randomId } from '@/lib/ids';
 import { applyChanges, diff, flatten, isKnown, unflatten } from './records';
+import { textChange } from './store';
 
 export function mountSurface(host, { pages: seedPages, title, markup, store, readOnly = false }) {
 let pages = [];
@@ -321,39 +322,68 @@ function isEditing() {
   return Boolean(active && (active.isContentEditable || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA'));
 }
 
-function buildSheet(page) {
-  const sheet = element('article', 'sheet');
-  let index = 0;
-  const add = (node) => {
-    node.dataset.block = String(index);
-    index += 1;
-    sheet.append(node);
+// A page's words: its title and each heading and paragraph are shared texts, keyed `page/block`.
+const textKey = (page, blockId) => `${page.slug}/${blockId}`;
+let seededTexts = {};
+const wordsOf = (key) => store.readText(key) || seededTexts[key] || '';
+const titleOf = (page) => wordsOf(textKey(page, 'title')) || page.title;
+const EDITABLE_KINDS = new Set(['h', 'p']);
+
+function blockElements(page) {
+  const nodes = [];
+  const add = (node, id) => {
+    node.dataset.block = id;
+    nodes.push(node);
   };
-  const title = element('h1', '', page.title);
-  title.tabIndex = -1;
-  add(title);
-  add(element('p', 'meta', page.meta));
+  add(element('h1', '', titleOf(page)), 'title');
+  add(element('p', 'meta', page.meta), 'meta');
   for (const block of page.blocks) {
-    if (block.h) add(element('h2', '', block.h));
-    if (block.p) add(element('p', '', block.p));
-    if (block.list) {
+    if (block.kind === 'h' || block.kind === 'p') {
+      add(element(block.kind === 'h' ? 'h2' : 'p', '', wordsOf(textKey(page, block.id))), block.id);
+    } else if (block.kind === 'list') {
       const list = element('ol');
-      for (const item of block.list) list.append(element('li', '', item));
-      add(list);
-    }
-    if (block.rows) {
+      for (const item of block.items || []) list.append(element('li', '', item));
+      add(list, block.id);
+    } else if (block.kind === 'rows') {
       const rows = element('dl', 'rows is-readings');
-      for (const [term, detail] of block.rows) {
+      for (const [term, detail] of block.rows || []) {
         const row = element('div');
         row.append(element('dt', '', term), element('dd', '', detail));
         rows.append(row);
       }
-      add(rows);
+      add(rows, block.id);
     }
   }
+  return nodes;
+}
+
+function buildSheet(page) {
+  const sheet = element('article', 'sheet');
+  sheet.tabIndex = -1;
+  sheet.append(...blockElements(page));
   const marks = svgElement('svg', { class: 'page-marks', width: '1', height: '1', 'aria-hidden': 'true' });
   sheet.append(marks);
   return sheet;
+}
+
+/** Draws a page's blocks again after its structure changed, keeping the caret where it was. */
+function fillSheet(i) {
+  const sheet = sheetEls[i];
+  const active = sheet.contains(document.activeElement) ? document.activeElement.dataset.block : null;
+  const caret = active ? caretIn(document.activeElement) : null;
+  for (const el of sheet.querySelectorAll(':scope > [data-block]')) el.remove();
+  sheet.prepend(...blockElements(pages[i]));
+  labelEls[i].firstChild.textContent = titleOf(pages[i]);
+  if (mode === 'reading' && focus === i) {
+    setWritable(i, true);
+    buildOutline(i);
+  }
+  renderPageMarks(i);
+  const again = active && sheet.querySelector(`:scope > [data-block="${active}"]`);
+  if (again) {
+    again.focus({ preventScroll: true });
+    placeCaret(again, caret ?? 0);
+  }
 }
 
 function buildCards() {
@@ -371,7 +401,7 @@ function buildCards() {
 
     const label = element('div', 'label');
     label.setAttribute('aria-hidden', 'true');
-    label.append(element('span', 't', page.title), element('span', 'm', page.meta));
+    label.append(element('span', 't', titleOf(page)), element('span', 'm', page.meta));
 
     card.addEventListener('click', (event) => {
       event.preventDefault();
@@ -540,12 +570,30 @@ function recordsDoc(source) {
       }
     }
   }
-  const pageEntries = pages.map((page) => ({ id: page.slug, title: page.title, meta: page.meta || '', blocks: page.blocks || [] }));
+  const pageEntries = pages.map((page) => ({ id: page.slug, title: page.title, meta: page.meta || '', blocks: page.blocks }));
   return { pages: pageEntries, spaces: data.spaces, cards, pageMarks: data.pageMarks };
 }
 
 const pagesFrom = (entries = []) =>
   entries.map((entry) => ({ slug: entry.id, title: entry.title || '', meta: entry.meta || '', blocks: entry.blocks || [] }));
+
+/** The sample's pages as records, and the words that go with them. */
+function sampleSeed(sample) {
+  const texts = {};
+  const entries = sample.map((page) => {
+    texts[`${page.slug}/title`] = page.title;
+    const blocks = page.blocks.map((block, n) => {
+      const id = `b${n + 1}`;
+      if (block.h || block.p) texts[`${page.slug}/${id}`] = block.h || block.p;
+      if (block.h) return { id, kind: 'h' };
+      if (block.p) return { id, kind: 'p' };
+      if (block.list) return { id, kind: 'list', items: block.list };
+      return { id, kind: 'rows', rows: block.rows };
+    });
+    return { id: page.slug, title: page.title, meta: page.meta, blocks };
+  });
+  return { entries, texts };
+}
 
 /** Swaps the page cards for a new set of pages, keeping every page that stays where the others point to it. */
 function rebuildPages(next) {
@@ -584,11 +632,15 @@ function createPage() {
   const centre = toWorld(ROOT, layout.vw / 2, layout.vh / 2);
   const k = CANON / layout.W;
   editPages((next) => {
-    next.pages.push({ id, title: NEW_PAGE_TITLE, meta: '', blocks: [] });
+    next.pages.push({ id, title: NEW_PAGE_TITLE, meta: '', blocks: [{ id: newId('b'), kind: 'p' }] });
     next.cards[id] = { x: toThousandths((centre.x - layout.W / 2) * k), y: toThousandths((centre.y - layout.clipHeight / 2) * k) };
   });
+  store.editText(`${id}/title`, { index: 0, remove: 0, insert: NEW_PAGE_TITLE });
   const i = pages.findIndex((page) => page.slug === id);
-  if (i >= 0) select(ROOT, [`card:${i}`]);
+  if (i >= 0) {
+    fillSheet(i);
+    select(ROOT, [`card:${i}`]);
+  }
 }
 
 function deletePages(indexes) {
@@ -670,7 +722,10 @@ function onStoreChanges(changes) {
 }
 
 // Someone else's change waits while this person is mid-gesture or typing, then lands whole.
-const busy = () => Boolean(gesture || zoomGesture || (touch && touch.started) || mode === 'travel' || mode === 'zoom' || isEditing());
+// Writing on a page does not hold back other people's changes: the page redraws around the caret.
+const writingOnPage = () => Boolean(document.activeElement && document.activeElement.closest && document.activeElement.closest('.sheet'));
+const busy = () =>
+  Boolean(gesture || zoomGesture || (touch && touch.started) || mode === 'travel' || mode === 'zoom' || (isEditing() && !writingOnPage()));
 
 function scheduleSync() {
   if (syncTimer) return;
@@ -683,7 +738,8 @@ function scheduleSync() {
     }
     const shared = unflatten(storeRecords);
     const nextPages = pagesFrom(shared.pages);
-    const pagesChanged = JSON.stringify(nextPages) !== JSON.stringify(pages);
+    const outline = (list) => JSON.stringify(list.map((page) => [page.slug, page.meta]));
+    const pagesChanged = outline(nextPages) !== outline(pages);
     // A page changing under someone who is reading waits until they are back on the board.
     if (pagesChanged && mode !== 'board') {
       scheduleSync();
@@ -692,6 +748,13 @@ function scheduleSync() {
     remoteDirty = false;
     syncedRecords = new Map(storeRecords);
     if (pagesChanged) rebuildPages(nextPages);
+    else {
+      nextPages.forEach((page, i) => {
+        const changed = JSON.stringify(page.blocks) !== JSON.stringify(pages[i].blocks) || page.title !== pages[i].title;
+        pages[i] = page;
+        if (changed) fillSheet(i);
+      });
+    }
     restore(engineDoc(shared));
   }, MOTION.remoteSyncMs);
 }
@@ -1357,6 +1420,8 @@ function enterReading() {
   rootWorld.classList.add('is-reading');
   runtime(ROOT).camera = pageCamera(i, 0);
   applyCamera(ROOT);
+  // Writable before it is measured, so the page's height is the height it will have.
+  setWritable(i, true);
   measurePage(i);
   document.body.style.height = `${layout.pageTop + heights[i] + layout.L.pageBottom}px`;
   sheetEls[i].style.height = 'auto';
@@ -1372,7 +1437,14 @@ function enterReading() {
   renderPageMarks(i);
   window.scrollTo(0, restoreScroll);
   updateOutlineSpy();
-  sheetEls[i].querySelector('h1').focus({ preventScroll: true });
+  const title = sheetEls[i].querySelector(':scope > h1');
+  if (!viewOnly && title.textContent === NEW_PAGE_TITLE) {
+    // A page that has never been named opens with its title ready to be typed over.
+    title.focus({ preventScroll: true });
+    window.getSelection().selectAllChildren(title);
+  } else {
+    sheetEls[i].focus({ preventScroll: true });
+  }
 }
 
 function leaveReading() {
@@ -1385,6 +1457,7 @@ function leaveReading() {
   root.classList.add('is-board');
   document.body.style.height = '';
   window.scrollTo(0, 0);
+  setWritable(i, false);
   sheetEls[i].setAttribute('aria-hidden', 'true');
   cardEls[i].href = navHash(`#/${pages[i].slug}`);
   cardEls[i].setAttribute('aria-label', `Open ${pages[i].title}`);
@@ -2029,6 +2102,8 @@ function setTool(next) {
   if (next === tool && next === 'shape') shapeKind = SHAPE_KINDS[(SHAPE_KINDS.indexOf(shapeKind) + 1) % SHAPE_KINDS.length];
   if (next === tool && next === 'connector') connectorStyle = CONNECTOR_STYLES[(CONNECTOR_STYLES.indexOf(connectorStyle) + 1) % CONNECTOR_STYLES.length];
   tool = next;
+  // Words can be written with Select; the pen, highlighter and stickies draw over them instead.
+  if (mode === 'reading' && focus >= 0) setWritable(focus, next === 'select');
   for (const name of ['select', 'sticky', 'shape', 'connector', 'text', 'section', 'pen', 'marker', 'board', 'sticker']) root.classList.remove(`tool-${name}`);
   root.classList.add(`tool-${next}`);
   buildToolbar(set);
@@ -3265,7 +3340,7 @@ function searchMatches(query) {
   const found = [];
   if (activeId === ROOT) {
     pages.forEach((page, i) => {
-      const words = `${page.title} ${page.meta} ${page.blocks.map((b) => b.p || b.h || '').join(' ')}`;
+      const words = `${titleOf(page)} ${page.meta} ${page.blocks.map((b) => (EDITABLE_KINDS.has(b.kind) ? wordsOf(textKey(page, b.id)) : '')).join(' ')}`;
       if (words.toLocaleLowerCase().includes(needle)) found.push({ label: page.title, kind: 'Page', rect: cardRect(i) });
     });
   }
@@ -3496,6 +3571,185 @@ viewport.addEventListener('auxclick', (event) => {
   if (event.button === 1) event.preventDefault();
 });
 
+const writable = (el) => el && el.dataset && (el.dataset.block === 'title' || el.tagName === 'H2' || (el.tagName === 'P' && !el.classList.contains('meta')));
+
+function setWritable(i, on) {
+  for (const el of sheetEls[i].querySelectorAll(':scope > [data-block]')) {
+    if (!writable(el)) continue;
+    if (on && !viewOnly) {
+      el.contentEditable = 'plaintext-only';
+      el.spellcheck = true;
+      if (el.dataset.block !== 'title') el.dataset.placeholder = 'Write here';
+    } else {
+      el.removeAttribute('contenteditable');
+      delete el.dataset.placeholder;
+    }
+  }
+}
+
+function caretIn(el) {
+  const selected = window.getSelection();
+  if (!selected || !selected.rangeCount) return null;
+  const range = selected.getRangeAt(0);
+  if (!el.contains(range.startContainer)) return null;
+  const before = range.cloneRange();
+  before.selectNodeContents(el);
+  before.setEnd(range.startContainer, range.startOffset);
+  return before.toString().length;
+}
+
+function placeCaret(el, offset) {
+  const text = el.firstChild && el.firstChild.nodeType === Node.TEXT_NODE ? el.firstChild : null;
+  const range = document.createRange();
+  if (text) range.setStart(text, Math.min(offset, text.length));
+  else range.setStart(el, 0);
+  range.collapse(true);
+  const selected = window.getSelection();
+  selected.removeAllRanges();
+  selected.addRange(range);
+}
+
+/** Where a caret ends up after someone else's edits: it moves with the text before it. */
+function shiftCaret(caret, changes) {
+  let at = caret;
+  for (const change of changes) {
+    if (change.index + change.remove <= at && !(change.remove === 0 && change.index === at)) at += change.insert.length - change.remove;
+    else if (change.index < at) at = change.index + change.insert.length;
+  }
+  return at;
+}
+
+function afterWriting(i) {
+  renderPageMarks(i);
+  if (mode === 'reading' && focus === i) buildOutline(i);
+}
+
+listen(host, 'input', (event) => {
+  const el = event.target;
+  const i = sheetEls.indexOf(el.parentElement);
+  if (i < 0 || !writable(el) || viewOnly) return;
+  const page = pages[i];
+  const key = textKey(page, el.dataset.block);
+  const text = el.textContent;
+  // '# ' at the start of a paragraph makes it a heading.
+  if (el.tagName === 'P' && text.startsWith('# ')) {
+    const block = page.blocks.find((b) => b.id === el.dataset.block);
+    store.editText(key, textChange(store.readText(key), text.slice(2)));
+    block.kind = 'h';
+    commit();
+    fillSheet(i);
+    placeCaret(sheetEls[i].querySelector(`:scope > [data-block="${block.id}"]`), 0);
+    return;
+  }
+  const change = textChange(store.readText(key), text);
+  if (change) store.editText(key, change);
+  if (el.dataset.block === 'title') {
+    page.title = text;
+    labelEls[i].firstChild.textContent = text;
+  }
+  afterWriting(i);
+});
+
+listen(host, 'focusout', (event) => {
+  // A page's title in the records follows its shared text, for lists and search elsewhere.
+  if (event.target.dataset && event.target.dataset.block === 'title' && sheetEls.includes(event.target.parentElement)) commit();
+});
+
+listen(
+  host,
+  'keydown',
+  (event) => {
+    const el = event.target;
+    const i = sheetEls.indexOf(el.parentElement);
+    if (i < 0 || !writable(el) || viewOnly || event.isComposing) return;
+    const page = pages[i];
+    const caret = caretIn(el);
+    if (event.key === 'Enter' && !event.shiftKey && el.dataset.block === 'title') {
+      // Enter in the title goes on to the first paragraph, making one if the page has none.
+      event.preventDefault();
+      event.stopPropagation();
+      const first = page.blocks.find((block) => EDITABLE_KINDS.has(block.kind));
+      if (!first) {
+        page.blocks.unshift({ id: newId('b'), kind: 'p' });
+        commit();
+        fillSheet(i);
+      }
+      const target = sheetEls[i].querySelector(`:scope > [data-block="${(first || page.blocks[0]).id}"]`);
+      target.focus();
+      placeCaret(target, 0);
+    } else if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      const id = newId('b');
+      const at = el.dataset.block === 'title' ? -1 : page.blocks.findIndex((b) => b.id === el.dataset.block);
+      if (el.dataset.block !== 'title') {
+        const key = textKey(page, el.dataset.block);
+        const text = store.readText(key);
+        const tail = text.slice(caret ?? text.length);
+        if (tail) {
+          store.editText(key, { index: text.length - tail.length, remove: tail.length, insert: '' });
+          store.editText(textKey(page, id), { index: 0, remove: 0, insert: tail });
+        }
+      }
+      page.blocks.splice(at + 1, 0, { id, kind: 'p' });
+      commit();
+      fillSheet(i);
+      const next = sheetEls[i].querySelector(`:scope > [data-block="${id}"]`);
+      next.focus();
+      placeCaret(next, 0);
+    } else if (event.key === 'Backspace' && caret === 0 && el.dataset.block !== 'title' && window.getSelection().isCollapsed) {
+      const at = page.blocks.findIndex((b) => b.id === el.dataset.block);
+      const block = page.blocks[at];
+      if (block.kind === 'h') {
+        // Backspace at the start of a heading turns it back into a paragraph.
+        event.preventDefault();
+        block.kind = 'p';
+        commit();
+        fillSheet(i);
+        return;
+      }
+      const previous = page.blocks.slice(0, at).reverse().find((b) => EDITABLE_KINDS.has(b.kind));
+      if (!previous) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const text = store.readText(textKey(page, block.id));
+      const joinAt = store.readText(textKey(page, previous.id)).length;
+      if (text) store.editText(textKey(page, previous.id), { index: joinAt, remove: 0, insert: text });
+      page.blocks.splice(at, 1);
+      // Marks on the paragraph that went move to the one it joined.
+      const marks = pageMarks(i);
+      for (const mark of [...marks.ink, ...marks.stickies]) if (String(mark.block) === block.id) mark.block = previous.id;
+      for (const board of marks.blocks) if (String(board.after) === block.id) board.after = previous.id;
+      commit();
+      fillSheet(i);
+      const joined = sheetEls[i].querySelector(`:scope > [data-block="${previous.id}"]`);
+      joined.focus();
+      placeCaret(joined, joinAt);
+    }
+  },
+  true,
+);
+
+const unsubscribeTexts = store.onText((key, text, changes) => {
+  const cut = key.indexOf('/');
+  const i = pages.findIndex((page) => page.slug === key.slice(0, cut));
+  if (i < 0) return;
+  const blockId = key.slice(cut + 1);
+  const el = sheetEls[i].querySelector(`:scope > [data-block="${blockId}"]`);
+  if (!el) return;
+  if (el.textContent !== text) {
+    const caret = document.activeElement === el ? caretIn(el) : null;
+    el.textContent = text;
+    if (caret !== null) placeCaret(el, changes ? shiftCaret(caret, changes) : Math.min(caret, text.length));
+  }
+  if (blockId === 'title') {
+    pages[i].title = text;
+    labelEls[i].firstChild.textContent = text;
+  }
+  afterWriting(i);
+});
+cleanups.push(unsubscribeTexts);
+
 function contentBlocks(i) {
   return [...sheetEls[i].querySelectorAll(':scope > [data-block]')];
 }
@@ -3520,7 +3774,7 @@ function renderPageMarks(i) {
   const sheet = sheetEls[i];
   const marks = pageMarks(i);
   const svg = sheet.querySelector('.page-marks');
-  const blocksByIndex = new Map(contentBlocks(i).map((el) => [Number(el.dataset.block), el]));
+  const blocksById = new Map(contentBlocks(i).map((el) => [el.dataset.block, el]));
   for (const block of marks.blocks) {
     let el = sheet.querySelector(`.board-block[data-id="${block.id}"]`);
     if (!el) {
@@ -3532,10 +3786,11 @@ function renderPageMarks(i) {
       thumb.tabIndex = 0;
       thumb.setAttribute('role', 'button');
       el.append(thumb, caption);
-      const after = blocksByIndex.get(block.after);
-      if (after) after.after(el);
-      else sheet.append(el);
     }
+    // Placed after its paragraph every time, as paragraphs come and go above it.
+    const after = blocksById.get(String(block.after));
+    if (after && after.nextElementSibling !== el) after.after(el);
+    else if (!after && el.parentElement !== sheet) sheet.append(el);
     setEditableText(el.querySelector('.board-block-title'), block.title);
     el.querySelector(':scope > .thumb').setAttribute('aria-label', block.title ? `Open the board ${block.title}` : 'Open this board');
     el.classList.toggle('is-selected', isMarkSelected(i, block.id));
@@ -3546,7 +3801,7 @@ function renderPageMarks(i) {
   measurePage(i);
   svg.replaceChildren();
   for (const stroke of marks.ink) {
-    const anchor = blocksByIndex.get(stroke.block);
+    const anchor = blocksById.get(String(stroke.block));
     if (!anchor) continue;
     const points = stroke.points.map(([x, y]) => [anchor.offsetLeft + x, anchor.offsetTop + y]);
     const g = svgElement('g', { class: stroke.kind === 'marker' ? 'page-ink is-marker' : 'page-ink', 'data-mark': stroke.id });
@@ -3560,7 +3815,7 @@ function renderPageMarks(i) {
     if (!marks.stickies.some((s) => s.id === el.dataset.id)) el.remove();
   }
   for (const sticky of marks.stickies) {
-    const anchor = blocksByIndex.get(sticky.block);
+    const anchor = blocksById.get(String(sticky.block));
     if (!anchor) continue;
     let el = sheet.querySelector(`.page-sticky[data-id="${sticky.id}"]`);
     if (!el) {
@@ -3635,11 +3890,12 @@ function addBoardBlock() {
   const line = window.scrollY + window.innerHeight * 0.45 - layout.pageTop;
   let anchor = blockAnchor(i, line);
   if (anchor.tagName === 'H1' || anchor.tagName === 'H2' || anchor.classList.contains('meta')) {
-    anchor = contentBlocks(i).find((el) => Number(el.dataset.block) > Number(anchor.dataset.block) && el.tagName !== 'H2') || anchor;
+    const blocks = contentBlocks(i);
+    anchor = blocks.slice(blocks.indexOf(anchor) + 1).find((el) => el.tagName !== 'H2') || anchor;
   }
   const space = newId('b');
   doc.spaces[space] = { id: space, title: '', items: [] };
-  const block = { id: newId('o'), after: Number(anchor.dataset.block), space, title: '' };
+  const block = { id: newId('o'), after: anchor.dataset.block, space, title: '' };
   pageMarks(i).blocks.push(block);
   renderPageMarks(i);
   mount(space, blockHost(i, block.id), 1);
@@ -3660,7 +3916,7 @@ function onPagePointerDown(event) {
     }
     return;
   }
-  if (event.target.closest('[contenteditable="true"]')) return;
+  if (tool === 'select' && event.target.closest('[contenteditable]:not([contenteditable="false"])')) return;
   if (isEditing()) document.activeElement.blur();
   const at = sheetPoint(i, event);
   const block = event.target.closest('.board-block');
@@ -3736,13 +3992,13 @@ function onPagePointerUp(event) {
   } else if (g.type === 'page-ink') {
     const anchor = g.anchor;
     const points = simplify(g.points, BOARD.inkSimplifyPx).map(([x, y]) => [Math.round((x - anchor.offsetLeft) * 10) / 10, Math.round((y - anchor.offsetTop) * 10) / 10]);
-    if (points.length >= 2) marks.ink.push({ id: newId('k'), kind: g.kind, block: Number(anchor.dataset.block), points, color: toolColours[g.kind] });
+    if (points.length >= 2) marks.ink.push({ id: newId('k'), kind: g.kind, block: anchor.dataset.block, points, color: toolColours[g.kind] });
     renderPageMarks(i);
     commit();
   } else if (g.type === 'page-sticky-place') {
     const size = layout.W * PAGE_MARKS.stickySize;
     const anchor = blockAnchor(i, g.at.y);
-    const sticky = { id: newId('s'), block: Number(anchor.dataset.block), dx: g.at.x - size / 2 - anchor.offsetLeft, dy: g.at.y - size / 2 - anchor.offsetTop, text: '', color: toolColours.sticky };
+    const sticky = { id: newId('s'), block: anchor.dataset.block, dx: g.at.x - size / 2 - anchor.offsetLeft, dy: g.at.y - size / 2 - anchor.offsetTop, text: '', color: toolColours.sticky };
     marks.stickies.push(sticky);
     renderPageMarks(i);
     setTool('select');
@@ -4100,7 +4356,11 @@ async function start() {
   vivid = loadMode();
   applyMode();
   storeRecords = store.records();
-  pages = storeRecords.size ? pagesFrom(unflatten(storeRecords).pages) : pagesFrom(seedPages.map((page) => ({ ...page, id: page.slug })));
+  const sample = storeRecords.size ? null : sampleSeed(seedPages);
+  pages = sample ? pagesFrom(sample.entries) : pagesFrom(unflatten(storeRecords).pages);
+  // The sample's words go in before its pages are drawn; a viewer, who cannot write, reads them from here.
+  if (sample && !viewOnly) store.seedTexts(sample.texts);
+  seededTexts = sample ? sample.texts : {};
   buildCards();
   await Promise.all(FACES_TO_MEASURE.map((face) => document.fonts.load(face)));
   await document.fonts.ready;
