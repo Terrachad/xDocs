@@ -192,3 +192,94 @@ test('a table from the block menu: Tab moves on, new rows and columns, kept afte
   await page.locator('.table-menu').getByRole('menuitem', { name: 'Delete row' }).click();
   await expect(again.locator('tr')).toHaveCount(3);
 });
+
+test('arrows walk between blocks, Delete joins them, and code keeps its own Enter and Tab', async ({ page }) => {
+  const sheet = await openNewPage(page);
+  const paragraphs = sheet.locator(':scope > p:not(.meta)');
+  await page.keyboard.type('First line');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Second line');
+  // Up from the second block lands in the first; Down comes back.
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.type('!');
+  await expect(paragraphs.first()).toHaveText(/!/);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('End');
+  await page.keyboard.type('?');
+  await expect(paragraphs).toHaveText([/First.*!|!.*First/, 'Second line?']);
+  // Delete at the end of the first block brings the second up into it.
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Delete');
+  await expect(paragraphs).toHaveCount(1);
+  await expect(paragraphs.first()).toContainText('Second line?');
+
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('```');
+  await page.keyboard.type('if (ready) {');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('go();');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('}');
+  const code = sheet.locator('pre code');
+  await expect(code).toHaveText('if (ready) {\n  go();\n}');
+  // Enter on an empty last line leaves the code for a paragraph.
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('After the code');
+  await expect(code).toHaveText('if (ready) {\n  go();\n}');
+  await expect(paragraphs.last()).toHaveText('After the code');
+});
+
+test('dragging the line between two columns trades their widths, and keeps them', async ({ page }) => {
+  await openNewPage(page);
+  await page.keyboard.type('/table');
+  await page.keyboard.press('Enter');
+  const table = page.locator('.card.is-open .table-block');
+  const widths = () => table.locator('col').evaluateAll((cols) => cols.map((col) => parseFloat((col as HTMLElement).style.width)));
+  const before = await widths();
+  const grip = (await table.locator('.col-grip').first().boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2 + 120, grip.y + 20, { steps: 6 });
+  await page.mouse.up();
+  const after = await widths();
+  expect(after[0]).toBeGreaterThan(before[0]! + 5);
+  expect(after[1]).toBeLessThan(before[1]! - 5);
+  expect(after[2]).toBeCloseTo(before[2]!, 0);
+  await page.reload();
+  await ready(page);
+  await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
+  expect((await widths())[0]).toBeCloseTo(after[0]!, 0);
+});
+
+test('pages written before lists and tables were blocks still show their lists and readings', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await ready(page);
+  const surface = new URL(page.url()).pathname.split('/')[2];
+  // An older page: a numbered list and readings kept inside their blocks, as the first sample wrote them.
+  await page.evaluate((id) => {
+    const records = [
+      ['space/root', { id: 'root', title: 'Old surface' }],
+      ['page/old', { id: 'old', title: 'Older page', meta: '2024', z: 1 }],
+      ['block/old/b1', { id: 'b1', kind: 'h', z: 1 }],
+      ['block/old/b2', { id: 'b2', kind: 'list', items: ['One', 'Two'], z: 2 }],
+      ['block/old/b3', { id: 'b3', kind: 'rows', rows: [['Calls', 'WebRTC']], z: 3 }],
+      ['card/old', { x: 100, y: 400 }],
+    ];
+    localStorage.setItem(`xdocs-surface-${id}`, JSON.stringify(records));
+    localStorage.setItem(`xdocs-surface-${id}-text`, JSON.stringify({ 'old/title': 'Older page', 'old/b1': 'Readings' }));
+  }, surface);
+  await page.reload();
+  await ready(page);
+  await page.locator('.card').click();
+  await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
+  const sheet = page.locator('.card.is-open .sheet');
+  await expect(sheet.locator('h2')).toHaveText('Readings');
+  await expect(sheet.locator('ol li')).toHaveText(['One', 'Two']);
+  await expect(sheet.locator('.rows dt')).toHaveText('Calls');
+  await expect(sheet.locator('.rows dd')).toHaveText('WebRTC');
+});

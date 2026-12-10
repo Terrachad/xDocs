@@ -56,6 +56,9 @@ export function richNodes(rich) {
       fragment.append(node);
     }
   }
+  // A text ending in a new line shows that last, empty line only with a break after it; the break holds no text.
+  const last = normalise(rich).at(-1);
+  if (last && last[0].endsWith('\n')) fragment.append(document.createElement('br'));
   return fragment;
 }
 
