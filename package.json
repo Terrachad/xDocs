@@ -15,7 +15,9 @@
     "check": "tsc --noEmit && eslint . && vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "live": "liveblocks dev"
+    "live": "liveblocks dev",
+    "prototype": "node prototype/serve.cjs",
+    "prototype:check": "node prototype/checks/run.cjs"
   },
   "engines": {
     "node": ">=22"

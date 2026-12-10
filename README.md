@@ -12,10 +12,10 @@ The prototypes set the design; the app is being built from them.
 Run both from the repository root:
 
 ```
-python -m http.server 8947 --bind 127.0.0.1 --directory prototype
+npm run prototype
 ```
 
-Then open http://127.0.0.1:8947/seed-a/ or http://127.0.0.1:8947/surface/.
+Then open http://127.0.0.1:8947/seed-a/ or http://127.0.0.1:8947/surface/. With it running, `npm run prototype:check` drives the surface prototype through its checks in a headless browser.
 
 ## The app
 
