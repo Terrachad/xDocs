@@ -283,3 +283,34 @@ test('pages written before lists and tables were blocks still show their lists a
   await expect(sheet.locator('.rows dt')).toHaveText('Calls');
   await expect(sheet.locator('.rows dd')).toHaveText('WebRTC');
 });
+
+test('the + beside a block opens the grouped chooser, inserts after that block, and one undo takes it out', async ({ page }) => {
+  await openNewPage(page);
+  await page.keyboard.type('First line');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Second line');
+  await page.keyboard.press('Escape');
+  const first = page.locator('.sheet').first().locator(':scope > [data-block]').filter({ hasText: 'First line' });
+  const box = (await first.boundingBox())!;
+  await page.mouse.move(box.x + 30, box.y + 8);
+  const plus = page.getByRole('button', { name: 'Add a block below' });
+  await expect(plus).toBeVisible();
+  await plus.click();
+  const chooser = page.getByRole('listbox', { name: 'Insert a block' });
+  await expect(chooser.getByRole('group')).toHaveCount(4);
+  await chooser.getByRole('option', { name: 'To-do list' }).click();
+  await expect(chooser).toBeHidden();
+  await page.keyboard.insertText('Ticked');
+  await expect.poll(() => blocks(page)).toEqual(['p:First line', 'div.li.is-todo:Ticked', 'p:Second line']);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => blocks(page)).toEqual(['p:First line', 'p:Second line']);
+
+  // From the page tools with nothing written in: Escape closes the chooser and the page stays open.
+  await page.getByRole('toolbar', { name: 'Page tools' }).getByRole('button', { name: 'Insert a block (/)' }).click();
+  await expect(chooser).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(chooser).toBeHidden();
+  await expect(page.locator('html')).toHaveClass(/is-reading-page/);
+});

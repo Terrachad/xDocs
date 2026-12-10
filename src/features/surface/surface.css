@@ -2758,6 +2758,131 @@ html.is-view-only .sheet a[href] {
   color: rgba(255, 255, 255, 0.64);
 }
 
+/* The block chooser: choices in named groups, each with a line on what it is. */
+.block-chooser {
+  width: 300px;
+  max-height: min(440px, 60vh);
+  padding: 6px;
+}
+
+.block-chooser .choice-group {
+  display: grid;
+}
+
+.block-chooser .choice-group + .choice-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.block-chooser .group-label {
+  margin: 0;
+  padding: 8px 10px 4px;
+  color: rgba(255, 255, 255, 0.52);
+  font: 500 12px/1.2 var(--text);
+}
+
+.block-chooser .choice {
+  min-height: 48px;
+}
+
+.block-chooser .words {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.block-chooser .about {
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.56);
+  font: 400 12.5px/1.25 var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Markdown shortcuts are typed on a keyboard; a touch screen leaves them out. */
+@media (pointer: coarse) {
+  .block-chooser kbd {
+    display: none;
+  }
+}
+
+/* On a phone the chooser is a sheet along the bottom of what is visible, with room for a thumb. */
+.block-chooser.is-sheet {
+  width: calc(100vw - 16px);
+  padding: 8px;
+  border-radius: 20px;
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.28);
+}
+
+.block-chooser.is-sheet .choice {
+  min-height: 56px;
+  grid-template-columns: 40px 1fr auto;
+}
+
+.block-chooser.is-sheet .glyph {
+  width: 40px;
+  height: 40px;
+}
+
+.block-chooser.is-sheet .name {
+  font-size: 15.5px;
+}
+
+.block-chooser.is-sheet .about {
+  font-size: 13.5px;
+}
+
+/* The + beside a page's block, in its left margin: the block chooser without knowing about /. */
+.block-add {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted-on-paper);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--hover-ms) var(--hover-curve), color var(--hover-ms) var(--hover-curve);
+}
+
+.block-add[hidden],
+.card:not(.is-open) .block-add,
+html:not(.is-reading-page) .block-add {
+  display: none;
+}
+
+.block-add svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--stroke);
+  stroke-linecap: round;
+}
+
+.block-add:hover,
+.block-add[aria-expanded="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.block-add:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media print {
+  .block-add {
+    display: none !important;
+  }
+}
+
 .link-editor {
   display: flex;
   align-items: center;

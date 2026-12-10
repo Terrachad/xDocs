@@ -160,6 +160,7 @@ const ROOT_TOOLS = [...SPACE_TOOLS, { tool: 'page', key: 'n', label: 'New page',
 
 const PAGE_TOOLS = [
   { tool: 'select', key: 'v', label: 'Read and select' },
+  { tool: 'insert', key: '/', label: 'Insert a block', action: true },
   { tool: 'pen', key: 'p', label: 'Pen on the page' },
   { tool: 'marker', key: 'h', label: 'Highlighter on the page' },
   { tool: 'sticky', key: 's', label: 'Sticky note on the page' },
@@ -169,6 +170,7 @@ const PAGE_TOOLS = [
 const ICONS = {
   page: '<path d="M5.5 3.5h8.2a4.8 4.8 0 0 1 4.8 4.8v12.2h-13z"/><path d="M9 10h6M9 14h4"/>',
   select: '<path d="M6.5 3.5v15.2l4.1-3.9 2.9 6.2 2.6-1.2-2.9-6.1h5.6z"/>',
+  insert: '<path d="M12 5v14M5 12h14"/>',
   sticky: '<rect x="4.5" y="4.5" width="15" height="15" rx="3.75"/><path d="M8 10h8M8 14h5"/>',
   'shape-rect': '<rect x="3.5" y="6" width="17" height="12" rx="1.5"/>',
   'shape-ellipse': '<ellipse cx="12" cy="12" rx="8.5" ry="6.5"/>',
@@ -278,6 +280,9 @@ let selection = null;
 let gesture = null;
 let zoomGesture = null;
 let touch = null;
+// The + beside a page's block (made on first use) and the block the pointer is over.
+let insertButton = null;
+let hoverBlock = null;
 let ignoreNextPop = false;
 let rafId = 0;
 let outlineHeadings = [];
@@ -493,6 +498,7 @@ function fillSheet(i) {
     again.focus({ preventScroll: true });
     selectIn(again, range ? range.start : 0, range ? range.end : 0);
   }
+  if (i === focus) syncInsertButton();
 }
 
 function buildCards() {
@@ -1511,6 +1517,7 @@ function focusProgress(z) {
 
 function updateChrome() {
   buildSelectionBar();
+  syncInsertButton();
   zoomControl.hidden = mode === 'reading';
   const inBoard = activeId !== ROOT;
   const reading = mode === 'reading';
@@ -2340,6 +2347,7 @@ function setTool(next) {
   if (!entry) return;
   if (entry.action) {
     if (next === 'board' && mode === 'reading') addBoardBlock();
+    if (next === 'insert' && mode === 'reading') openInsertMenu(insertTarget(), toolbar.querySelector('[data-tool="insert"]').getBoundingClientRect(), 'tools');
     if (next === 'image' && mode === 'board') imagePicker.click();
     if (next === 'page' && mode === 'board' && activeId === ROOT) createPage();
     return;
@@ -2352,6 +2360,7 @@ function setTool(next) {
   for (const name of ['select', 'sticky', 'shape', 'connector', 'text', 'section', 'pen', 'marker', 'board', 'sticker', 'comment']) root.classList.remove(`tool-${name}`);
   root.classList.add(`tool-${next}`);
   buildToolbar(set);
+  syncInsertButton();
 }
 
 toolbar.addEventListener('click', (event) => {
@@ -4317,20 +4326,21 @@ function linkRun(rich, offset) {
 // ---- Floating controls: the format bar, the link editor and the block menu ----
 
 const BLOCK_CHOICES = [
-  { id: 'p', label: 'Text', hint: '', glyph: 'Aa', shape: { kind: 'p' }, words: 'text paragraph plain' },
-  { id: 'h1', label: 'Heading 1', hint: '#', glyph: 'H1', shape: { kind: 'h', level: 1 }, words: 'heading title h1 big' },
-  { id: 'h2', label: 'Heading 2', hint: '##', glyph: 'H2', shape: { kind: 'h', level: 2 }, words: 'heading subtitle h2' },
-  { id: 'h3', label: 'Heading 3', hint: '###', glyph: 'H3', shape: { kind: 'h', level: 3 }, words: 'heading small h3' },
-  { id: 'bullet', label: 'Bulleted list', hint: '-', glyph: '', shape: { kind: 'bullet' }, words: 'bullet list unordered ul' },
-  { id: 'number', label: 'Numbered list', hint: '1.', glyph: '1.', shape: { kind: 'number' }, words: 'numbered list ordered ol' },
-  { id: 'todo', label: 'To-do list', hint: '[]', glyph: '', shape: { kind: 'todo' }, words: 'todo to-do task check checkbox' },
-  { id: 'quote', label: 'Quote', hint: '>', glyph: '“', shape: { kind: 'quote' }, words: 'quote blockquote citation' },
-  { id: 'code', label: 'Code', hint: '```', glyph: '{}', shape: { kind: 'code' }, words: 'code snippet pre' },
-  { id: 'callout', label: 'Callout', hint: '', glyph: '', shape: { kind: 'callout' }, words: 'callout note aside info' },
-  { id: 'table', label: 'Table', hint: '', glyph: '', shape: { kind: 'table' }, words: 'table grid rows columns spreadsheet', insert: true },
-  { id: 'divider', label: 'Divider', hint: '---', glyph: '', shape: { kind: 'divider' }, words: 'divider line rule hr separator', insert: true },
-  { id: 'board', label: 'Board', hint: '', glyph: '', shape: { kind: 'board' }, words: 'board canvas sketch whiteboard', insert: true },
+  { id: 'p', group: 'Text', label: 'Text', about: 'Plain writing', hint: '', glyph: 'Aa', shape: { kind: 'p' }, words: 'text paragraph plain' },
+  { id: 'h1', group: 'Text', label: 'Heading 1', about: 'A big section title', hint: '#', glyph: 'H1', shape: { kind: 'h', level: 1 }, words: 'heading title h1 big' },
+  { id: 'h2', group: 'Text', label: 'Heading 2', about: 'A section title', hint: '##', glyph: 'H2', shape: { kind: 'h', level: 2 }, words: 'heading subtitle h2' },
+  { id: 'h3', group: 'Text', label: 'Heading 3', about: 'A small section title', hint: '###', glyph: 'H3', shape: { kind: 'h', level: 3 }, words: 'heading small h3' },
+  { id: 'bullet', group: 'Lists', label: 'Bulleted list', about: 'Points in any order', hint: '-', glyph: '', shape: { kind: 'bullet' }, words: 'bullet list unordered ul' },
+  { id: 'number', group: 'Lists', label: 'Numbered list', about: 'Steps in order', hint: '1.', glyph: '1.', shape: { kind: 'number' }, words: 'numbered list ordered ol' },
+  { id: 'todo', group: 'Lists', label: 'To-do list', about: 'Tasks to tick off', hint: '[]', glyph: '', shape: { kind: 'todo' }, words: 'todo to-do task check checkbox' },
+  { id: 'quote', group: 'Blocks', label: 'Quote', about: 'Words worth quoting', hint: '>', glyph: '“', shape: { kind: 'quote' }, words: 'quote blockquote citation' },
+  { id: 'code', group: 'Blocks', label: 'Code', about: 'Kept exactly as typed', hint: '```', glyph: '{}', shape: { kind: 'code' }, words: 'code snippet pre' },
+  { id: 'callout', group: 'Blocks', label: 'Callout', about: 'A note that stands out', hint: '', glyph: '', shape: { kind: 'callout' }, words: 'callout note aside info' },
+  { id: 'table', group: 'Insert', label: 'Table', about: 'Rows and columns', hint: '', glyph: '', shape: { kind: 'table' }, words: 'table grid rows columns spreadsheet', insert: true },
+  { id: 'divider', group: 'Insert', label: 'Divider', about: 'A line between parts', hint: '---', glyph: '', shape: { kind: 'divider' }, words: 'divider line rule hr separator', insert: true },
+  { id: 'board', group: 'Insert', label: 'Board', about: 'Draw and pin things here', hint: '', glyph: '', shape: { kind: 'board' }, words: 'board canvas sketch whiteboard drawing', insert: true },
 ];
+const BLOCK_GROUPS = ['Text', 'Lists', 'Blocks', 'Insert'];
 
 const formatBar = element('div', 'format-bar');
 formatBar.setAttribute('role', 'toolbar');
@@ -4339,7 +4349,7 @@ formatBar.hidden = true;
 // The format bar or a menu over a page: on a touch screen the page tools step aside (they run after every menu exists).
 const markFormatting = () => root.classList.toggle('is-formatting', !formatBar.hidden || !blockMenu.hidden || !tableMenu.hidden);
 new MutationObserver(markFormatting).observe(formatBar, { attributes: true, attributeFilter: ['hidden'] });
-const blockMenu = element('div', 'block-menu');
+const blockMenu = element('div', 'block-menu block-chooser');
 new MutationObserver(markFormatting).observe(blockMenu, { attributes: true, attributeFilter: ['hidden'] });
 blockMenu.setAttribute('role', 'listbox');
 blockMenu.hidden = true;
@@ -4423,10 +4433,15 @@ function placeOver(panel, box, below = false) {
   const gap = 10;
   const w = panel.offsetWidth;
   const h = panel.offsetHeight;
-  const under = below || matchMedia('(pointer: coarse)').matches || box.top - h - gap < 64;
+  // What is visible: a phone keyboard shrinks the visual viewport but not the window a fixed panel is placed in.
+  const view = window.visualViewport;
+  const viewTop = view ? view.offsetTop : 0;
+  const viewBottom = viewTop + (view ? view.height : window.innerHeight);
+  const roomBelow = viewBottom - box.bottom - gap - 8;
+  const under = (below || matchMedia('(pointer: coarse)').matches || box.top - h - gap < viewTop + 64) && (roomBelow >= h || box.top - viewTop < h + gap);
   const top = under ? box.bottom + gap : box.top - h - gap;
   const left = clamp(box.left + box.width / 2 - w / 2, 8, window.innerWidth - w - 8);
-  panel.style.transform = `translate(${Math.round(left)}px, ${Math.round(clamp(top, 8, window.innerHeight - h - 8))}px)`;
+  panel.style.transform = `translate(${Math.round(left)}px, ${Math.round(clamp(top, viewTop + 8, Math.max(viewTop + 8, viewBottom - h - 8)))}px)`;
 }
 
 formatBar.addEventListener('pointerdown', (event) => event.preventDefault());
@@ -4550,6 +4565,23 @@ function menuChoices() {
   return choices.filter((choice) => choice.label.toLowerCase().includes(query) || choice.words.includes(query));
 }
 
+function choiceOption(choice, k) {
+  const option = element('button', 'choice');
+  option.type = 'button';
+  option.setAttribute('role', 'option');
+  option.setAttribute('aria-selected', String(k === menu.index));
+  option.setAttribute('aria-label', choice.label);
+  option.setAttribute('aria-description', choice.about);
+  option.dataset.choice = choice.id;
+  const glyph = element('span', `glyph is-${choice.id}`, choice.glyph);
+  glyph.setAttribute('aria-hidden', 'true');
+  const words = element('span', 'words');
+  words.append(element('span', 'name', choice.label), element('span', 'about', choice.about));
+  option.append(glyph, words);
+  if (choice.hint) option.append(element('kbd', '', choice.hint));
+  return option;
+}
+
 function renderBlockMenu() {
   if (!menu) return;
   const choices = menuChoices();
@@ -4557,41 +4589,212 @@ function renderBlockMenu() {
     blockMenu.replaceChildren(element('p', 'empty', 'No block by that name'));
   } else {
     menu.index = clamp(menu.index, 0, choices.length - 1);
-    blockMenu.replaceChildren(
-      ...choices.map((choice, k) => {
-        const option = element('button', 'choice');
-        option.type = 'button';
-        option.setAttribute('role', 'option');
-        option.setAttribute('aria-selected', String(k === menu.index));
-        option.dataset.choice = choice.id;
-        const glyph = element('span', `glyph is-${choice.id}`, choice.glyph);
-        glyph.setAttribute('aria-hidden', 'true');
-        option.append(glyph, element('span', 'name', choice.label));
-        if (choice.hint) option.append(element('kbd', '', choice.hint));
-        return option;
-      }),
-    );
+    if (menu.query.trim()) {
+      blockMenu.replaceChildren(...choices.map((choice, k) => choiceOption(choice, k)));
+    } else {
+      // Nothing typed yet: the choices in their groups, each under its name.
+      blockMenu.replaceChildren(
+        ...BLOCK_GROUPS.map((name) => {
+          const members = choices.filter((choice) => choice.group === name);
+          if (!members.length) return null;
+          const group = element('div', 'choice-group');
+          group.setAttribute('role', 'group');
+          group.setAttribute('aria-label', name);
+          const label = element('p', 'group-label', name);
+          label.setAttribute('aria-hidden', 'true');
+          group.append(label, ...members.map((choice) => choiceOption(choice, choices.indexOf(choice))));
+          return group;
+        }).filter(Boolean),
+      );
+    }
   }
   blockMenu.hidden = false;
-  placeOver(blockMenu, menu.box, true);
+  placeBlockMenu();
   const selected = blockMenu.querySelector('[aria-selected="true"]');
   if (selected) selected.scrollIntoView({ block: 'nearest' });
 }
 
+/** Beside the words on a larger screen; on a phone a sheet along the bottom of what is visible, above the keyboard. */
+function placeBlockMenu() {
+  if (!menu || blockMenu.hidden) return;
+  const phone = layout.kind === 'phone';
+  blockMenu.classList.toggle('is-sheet', phone);
+  if (!phone) {
+    const box = menu.box;
+    const w = blockMenu.offsetWidth;
+    if (menu.from === 'tools' && layout.kind === 'desktop') {
+      // Beside the upright page tools.
+      placeOver(blockMenu, { left: box.right + 12, right: box.right + 12 + w, width: w, top: box.top - 8, bottom: box.top - 8, height: 0 }, true);
+    } else if (menu.from === 'plus') {
+      // From the + itself, along the page's edge.
+      placeOver(blockMenu, { left: box.left - 4, right: box.left - 4 + w, width: w, top: box.top, bottom: box.bottom, height: box.height }, true);
+    } else placeOver(blockMenu, box, menu.from !== 'tools');
+    return;
+  }
+  const view = window.visualViewport;
+  const top = view ? view.offsetTop : 0;
+  const height = view ? view.height : window.innerHeight;
+  blockMenu.style.maxHeight = `${Math.round(Math.min(height * 0.62, height - 72))}px`;
+  blockMenu.style.transform = `translate(8px, ${Math.round(top + height - blockMenu.offsetHeight - 8)}px)`;
+}
+if (window.visualViewport) {
+  listen(window.visualViewport, 'resize', placeBlockMenu);
+  listen(window.visualViewport, 'scroll', placeBlockMenu);
+}
+
 function openBlockMenu(at, { turn = false, slashAt = -1 } = {}) {
   formatBar.hidden = true;
-  menu = { key: at.key, el: at.el, i: at.i, turn, slashAt, query: '', index: 0, box: caretRect() || at.el.getBoundingClientRect() };
+  menu = { mode: turn ? 'turn' : 'slash', key: at.key, el: at.el, i: at.i, turn, slashAt, query: '', index: 0, box: caretRect() || at.el.getBoundingClientRect() };
   blockMenu.setAttribute('aria-label', turn ? 'Turn into' : 'Insert a block');
   renderBlockMenu();
+  syncInsertButton();
+}
+
+/** The block a + or the page tools' Insert works on: the one being written in, else the one mid-view. */
+function insertTarget() {
+  if (focus < 0) return null;
+  const writing = writableFrom(document.getSelection() && document.getSelection().anchorNode);
+  const blockEl = writing && sheetEls[focus].contains(writing) ? writing.closest('[data-block]') : null;
+  if (blockEl) return blockEl.dataset.block;
+  const anchor = blockAnchor(focus, window.scrollY + window.innerHeight * 0.45 - layout.pageTop);
+  return anchor ? anchor.dataset.block : null;
+}
+
+/** Where the + shows: beside the block under the pointer, or the one being written in. Never on a phone's narrow margin. */
+function insertButtonTarget() {
+  if (mode !== 'reading' || focus < 0 || viewOnly || tool !== 'select' || layout.kind === 'phone') return null;
+  const sheet = sheetEls[focus];
+  const block = (el) => (el && el.parentElement === sheet && el.dataset.block && el.dataset.block !== 'meta' ? el : null);
+  if (menu && menu.mode === 'insert') return sheet.querySelector(`:scope > [data-block="${CSS.escape(menu.after)}"]`);
+  if (hoverBlock && hoverBlock.isConnected && block(hoverBlock)) return hoverBlock;
+  const writing = writableFrom(document.getSelection() && document.getSelection().anchorNode);
+  return block(writing && sheet.contains(writing) ? writing.closest('[data-block]') : null);
+}
+
+function syncInsertButton() {
+  if (!insertButton) {
+    if (mode !== 'reading') return;
+    insertButton = element('button', 'block-add');
+    insertButton.type = 'button';
+    insertButton.setAttribute('aria-label', 'Add a block below');
+    insertButton.title = 'Add a block below';
+    insertButton.setAttribute('aria-haspopup', 'listbox');
+    insertButton.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS.insert}</svg>`;
+    // The caret stays where it was: pressing the + must not take focus from the words.
+    insertButton.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    insertButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (menu && menu.mode === 'insert') {
+        closeBlockMenu();
+        return;
+      }
+      openInsertMenu(insertButton.dataset.target, insertButton.getBoundingClientRect());
+    });
+  }
+  const target = insertButtonTarget();
+  if (!target) {
+    insertButton.hidden = true;
+    return;
+  }
+  const sheet = sheetEls[focus];
+  if (insertButton.parentElement !== sheet) sheet.append(insertButton);
+  const line = Math.min(target.offsetHeight, parseFloat(getComputedStyle(target).lineHeight) || 28);
+  const padLeft = parseFloat(getComputedStyle(sheet).paddingLeft) || 0;
+  // Its own attribute: data-block marks a page's blocks, and the + is not one.
+  insertButton.dataset.target = target.dataset.block;
+  insertButton.style.top = `${Math.round(target.offsetTop + line / 2 - 14)}px`;
+  insertButton.style.left = `${Math.round(padLeft - 42)}px`;
+  insertButton.setAttribute('aria-expanded', String(Boolean(menu && menu.mode === 'insert')));
+  insertButton.hidden = false;
+}
+
+let hoverFrame = 0;
+listen(host, 'pointermove', (event) => {
+  if (mode !== 'reading' || focus < 0 || event.pointerType !== 'mouse') return;
+  const { clientX: x, clientY: y } = event;
+  cancelAnimationFrame(hoverFrame);
+  hoverFrame = requestAnimationFrame(() => {
+    const sheet = sheetEls[focus];
+    if (!sheet) return;
+    const r = sheet.getBoundingClientRect();
+    let next = null;
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+      const inSheet = y - r.top;
+      for (const el of contentBlocks(focus)) if (el.offsetTop <= inSheet + 6) next = el;
+    }
+    if (next !== hoverBlock) {
+      hoverBlock = next;
+      syncInsertButton();
+    }
+  });
+});
+
+/** The menu opened from the + beside a block, or from the page tools: what is chosen goes in after that block. */
+function openInsertMenu(afterId, box, from = 'plus') {
+  if (mode !== 'reading' || focus < 0 || viewOnly || !afterId) return;
+  formatBar.hidden = true;
+  menu = { mode: 'insert', from, key: null, el: null, i: focus, after: afterId, turn: false, slashAt: -1, query: '', index: 0, box };
+  blockMenu.setAttribute('aria-label', 'Insert a block');
+  renderBlockMenu();
+  syncInsertButton();
 }
 
 function closeBlockMenu() {
   menu = null;
   blockMenu.hidden = true;
+  syncInsertButton();
+}
+
+/** A choice from the insert menu: an empty line takes it as it is; otherwise the new block goes after. One undo step. */
+function insertChoice(i, afterId, choice) {
+  if (viewOnly || mode !== 'reading' || i !== focus) return;
+  const page = pages[i];
+  const shape = choice.shape;
+  if (shape.kind === 'board') {
+    addBoardBlock(afterId === 'title' ? null : afterId);
+    return;
+  }
+  const target = page.blocks.find((b) => b.id === afterId) || null;
+  const reuse = Boolean(target && target.kind === 'p' && !store.readText(textKey(page, target.id)));
+  let focusId = null;
+  store.group(() => {
+    let index = target ? blockIndex(page, target.id) : -1;
+    if (!reuse) page.blocks.splice(index + 1, 0, { id: newId('b'), kind: 'p' });
+    index = reuse ? index : index + 1;
+    const block = page.blocks[index];
+    focusId = block.id;
+    if (shape.kind === 'divider') {
+      block.kind = 'divider';
+      const next = { id: newId('b'), kind: 'p' };
+      page.blocks.splice(index + 1, 0, next);
+      focusId = next.id;
+    } else if (shape.kind !== 'table') {
+      block.kind = shape.kind;
+      if (shape.kind === 'h') block.level = shape.level || 1;
+    }
+    commit();
+    fillSheet(i);
+    if (shape.kind === 'table') {
+      const el = textElementOf(i, block.id);
+      const at = el && locate(el);
+      if (at) insertTable(at);
+      focusId = null;
+    }
+  });
+  if (focusId) focusText(i, focusId, 0);
 }
 
 function chooseBlock(choice) {
   if (!menu || !choice) return;
+  if (menu.mode === 'insert') {
+    const { i, after } = menu;
+    closeBlockMenu();
+    insertChoice(i, after, choice);
+    return;
+  }
   const { el, turn, slashAt } = menu;
   const at = locate(el);
   closeBlockMenu();
@@ -4618,6 +4821,10 @@ function chooseBlock(choice) {
 /** Keeps the slash menu in step with what is typed after the `/`. */
 function updateMenu(at) {
   if (!menu || menu.turn) return;
+  if (menu.mode === 'insert') {
+    closeBlockMenu();
+    return;
+  }
   if (at.el !== menu.el) {
     closeBlockMenu();
     return;
@@ -4638,6 +4845,16 @@ function updateMenu(at) {
 }
 
 blockMenu.addEventListener('pointerdown', (event) => event.preventDefault());
+listen(
+  document,
+  'pointerdown',
+  (event) => {
+    if (!menu || menu.mode !== 'insert') return;
+    if (blockMenu.contains(event.target) || event.target.closest('.block-add, .toolbar')) return;
+    closeBlockMenu();
+  },
+  true,
+);
 blockMenu.addEventListener('click', (event) => {
   const option = event.target.closest('[data-choice]');
   if (option) chooseBlock(BLOCK_CHOICES.find((choice) => choice.id === option.dataset.choice));
@@ -4762,6 +4979,7 @@ listen(document, 'selectionchange', () => {
     if (!el || !range || locate(el).key !== pending.key || range.start !== pending.at) pending = null;
   }
   if (!composing) renderFormatBar();
+  syncInsertButton();
 });
 
 /** Keys on the block menu while it is open. */
@@ -6618,6 +6836,7 @@ listen(document, 'dblclick', (event) => {
 listen(window, 'keydown', (event) => {
   // An open dialog (shortcuts, sharing) takes its own keys, Escape included.
   if (keysDialog.open || document.querySelector('dialog[open]')) return;
+  if (menu && menu.mode === 'insert' && !isEditing() && menuKey(event)) return;
   if (isEditing()) {
     if (event.key === 'Escape') document.activeElement.blur();
     return;
@@ -6956,6 +7175,7 @@ function relayout() {
     applyCamera(activeId);
   }
   mountChildren(activeId === ROOT || mode === 'reading' ? ROOT : activeId);
+  syncInsertButton();
 }
 
 let resizeTimer = 0;
