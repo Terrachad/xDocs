@@ -1,0 +1,81 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test, type Page } from '@playwright/test';
+
+async function signUp(page: Page) {
+  await page.goto('/sign-in?mode=create');
+  await page.getByLabel('Name').fill('Pages Tester');
+  await page.getByLabel('Email').fill(`pages-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.test`);
+  await page.getByLabel(/^Password/).fill(`pw-${Math.random().toString(36).slice(2, 12)}`);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/');
+}
+
+const ready = (page: Page) =>
+  page.waitForFunction(() => document.querySelector('.surface-host .viewport') && !document.documentElement.classList.contains('is-loading'));
+const reading = (page: Page) => page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
+const onBoard = (page: Page) => page.waitForFunction(() => !document.documentElement.classList.contains('is-reading-page') && !location.hash);
+
+test('a page is named from its card, undo brings the old name back, and the tab says where you are', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await ready(page);
+  await expect(page).toHaveTitle('Untitled surface · xDocs');
+  await expect(page.locator('.board-title h1')).toHaveClass(/is-untitled/);
+  await page.keyboard.press('n');
+  const label = page.locator('.label .t');
+  await expect(label).toHaveText('Untitled');
+  await expect(label).toHaveClass(/is-untitled/);
+
+  // The new card is selected: F2 names it.
+  await page.keyboard.press('F2');
+  await page.keyboard.type('Field notes');
+  await page.keyboard.press('Enter');
+  await expect(label).toHaveText('Field notes');
+  await expect(page.locator('.card .sheet h1')).toHaveText('Field notes');
+  await page.keyboard.press('Control+z');
+  await expect(label).toHaveText('Untitled');
+  await page.keyboard.press('Control+Shift+z');
+  await expect(label).toHaveText('Field notes');
+
+  await page.locator('.card').click();
+  await reading(page);
+  await expect(page).toHaveTitle('Field notes · Untitled surface · xDocs');
+});
+
+test('the page menu counts words, exports Markdown, copies the page and deletes it', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await ready(page);
+  await page.keyboard.press('n');
+  await page.locator('.card').click();
+  await reading(page);
+  await page.waitForTimeout(900);
+  await page.keyboard.type('Export me');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Some **bold** words');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('- an item');
+
+  await page.getByRole('button', { name: 'Page options' }).click();
+  const menu = page.getByRole('menu', { name: 'Page' });
+  await expect(menu).toContainText('7 words · 1 min read');
+  const [download] = await Promise.all([page.waitForEvent('download'), menu.getByRole('menuitem', { name: 'Export as Markdown' }).click()]);
+  expect(download.suggestedFilename()).toBe('Export-me.md');
+  const markdown = await readFile((await download.path())!, 'utf8');
+  expect(markdown).toBe('# Export me\n\nSome **bold** words\n\n- an item\n');
+
+  await page.getByRole('button', { name: 'Page options' }).click();
+  await menu.getByRole('menuitem', { name: 'Duplicate page' }).click();
+  await onBoard(page);
+  await expect(page.locator('.label .t')).toHaveText(['Export me', 'Export me copy']);
+  await page.locator('.card').nth(1).click();
+  await reading(page);
+  await expect(page.locator('.card.is-open .sheet strong')).toHaveText('bold');
+  await expect(page.locator('.card.is-open .sheet .li.is-bullet')).toHaveText('an item');
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Page options' }).click();
+  await menu.getByRole('menuitem', { name: 'Delete page' }).click();
+  await onBoard(page);
+  await expect(page.locator('.label .t')).toHaveText(['Export me']);
+});

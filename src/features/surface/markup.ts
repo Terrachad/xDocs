@@ -15,6 +15,7 @@ export function surfaceMarkup(options: { title: string; intro?: string; canShare
   <button class="back" type="button"><span class="back-label">${title}</span><span class="key">Esc</span></button>
   <p class="place" aria-live="polite"></p>
   ${share}${viewing}
+  <button class="page-menu-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Page options" title="Page options" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></button>
   <button class="mode-switch" type="button" role="switch" aria-checked="false"><span class="mode-label">Focus</span><span class="mode-track" aria-hidden="true"><span class="mode-knob"></span></span></button>
 </header>
 <p class="empty-board" hidden>An empty board. Pick a tool below and start.</p>

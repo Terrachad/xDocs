@@ -3,6 +3,7 @@
 // What it draws is kept in `store` (see store.ts) as flat records, so several people can edit at once.
 
 import { randomId } from '@/lib/ids';
+import { fileName, pageToMarkdown, wordCount } from './export';
 import { blocksFromHtml, blocksFromText } from './paste';
 import { applyChanges, diff, flatten, isKnown, unflatten } from './records';
 import { asRich, attrsForTyping, fromPlain, rangeHas, rangeValue, richLength, richText, safeHref, sliceRich } from './rich';
@@ -13,6 +14,7 @@ import { caretOnEdgeLine, caretRect, offsetAtPoint, offsetsIn, renderRich, selec
  * @param {HTMLElement} host
  * @param {{
  *   pages: object[],
+ *   board?: ((ctx: any) => { cards: object[], items: object[] }) | null,
  *   title: string,
  *   markup: string,
  *   store: import('./store').SurfaceStore,
@@ -22,7 +24,7 @@ import { caretOnEdgeLine, caretRect, offsetAtPoint, offsetsIn, renderRich, selec
  *   onChange?: (doc: object) => void,
  * }} options
  */
-export function mountSurface(host, { pages: seedPages, title, markup, store, readOnly = false, canRename = false, onRename = async () => null, onChange = () => {} }) {
+export function mountSurface(host, { pages: seedPages, board: seedBoard = null, title, markup, store, readOnly = false, canRename = false, onRename = async () => null, onChange = () => {} }) {
 let pages = [];
 let destroyed = false;
 const cleanups = [];
@@ -174,6 +176,7 @@ const ICONS = {
   back: '<rect x="4.5" y="4.5" width="11" height="11" rx="2.75"/><path d="M19.5 8.5v11h-11"/>',
   duplicate: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.75"/><rect x="4.5" y="4.5" width="11" height="11" rx="2.75"/>',
   remove: '<path d="M5 7h14M10 4.5h4M7 7l1 12.5h8L17 7"/>',
+  rename: '<path d="M4.5 19.5h4.2L19 9.2 14.8 5 4.5 15.3z"/><path d="M12.6 7.2l4.2 4.2"/>',
   'align-left': '<path d="M4.5 4v16M8 8h11M8 16h7"/>',
   'align-centre': '<path d="M12 4v16M6.5 8h11M8.5 16h7"/>',
   'align-right': '<path d="M19.5 4v16M5 8h11M9 16h7"/>',
@@ -469,7 +472,7 @@ function fillSheet(i) {
   const range = active ? offsetsIn(activeEl) : null;
   for (const el of sheet.querySelectorAll(':scope > [data-block]')) el.remove();
   sheet.prepend(...blockElements(pages[i]));
-  labelEls[i].firstChild.textContent = titleOf(pages[i]);
+  setLabel(i);
   if (mode === 'reading' && focus === i) {
     setWritable(i, true);
     buildOutline(i);
@@ -487,7 +490,7 @@ function buildCards() {
     const card = element('a', 'card');
     card.href = `#/${page.slug}`;
     card.dataset.index = String(i);
-    card.setAttribute('aria-label', `Open ${page.title}`);
+    card.setAttribute('aria-label', `Open ${titleOf(page) || 'the untitled page'}`);
     card.draggable = false;
     const lift = element('div', 'lift');
     const sheet = buildSheet(page);
@@ -497,7 +500,7 @@ function buildCards() {
 
     const label = element('div', 'label');
     label.setAttribute('aria-hidden', 'true');
-    label.append(element('span', 't', titleOf(page)), element('span', 'm', page.meta));
+    label.append(element('span', `t${titleOf(page).trim() ? '' : ' is-untitled'}`, titleOf(page).trim() || UNTITLED), element('span', 'm', page.meta));
 
     card.addEventListener('click', (event) => {
       event.preventDefault();
@@ -511,6 +514,24 @@ function buildCards() {
     sheetEls.push(sheet);
     labelEls.push(label);
   });
+}
+
+/** The name under a page's card, and the card's name for screen readers. */
+function setLabel(i) {
+  const name = titleOf(pages[i]).trim();
+  const t = labelEls[i].firstChild;
+  t.textContent = name || UNTITLED;
+  t.classList.toggle('is-untitled', !name);
+  if (cardEls[i].hasAttribute('href')) cardEls[i].setAttribute('aria-label', `Open ${name || 'the untitled page'}`);
+  if (focus === i) nameTab();
+}
+
+/** The browser tab says where you are: the page or board, then the surface. */
+function nameTab() {
+  const surface = (doc && spaceData(ROOT).title) || title;
+  const page = focus >= 0 && pages[focus] ? titleOf(pages[focus]).trim() || UNTITLED : null;
+  const board = activeId !== ROOT && doc && doc.spaces[activeId] ? doc.spaces[activeId].title || 'Board' : null;
+  document.title = [page && mode === 'reading' ? page : board, surface, 'xDocs'].filter(Boolean).join(' · ');
 }
 
 function setHover(i, on) {
@@ -572,9 +593,33 @@ function measurePage(i) {
   sheet.style.height = previous;
 }
 
+/** A template's board: its own layout of cards and items, in units of the page width. */
+function templateDoc() {
+  const W = layout.W;
+  const G = Math.round(W * BOARD.gap);
+  const top = Math.round(W * BOARD.titleHeight);
+  const ctx = {
+    W,
+    G,
+    top,
+    card: (col, row = 0) => ({ x: G + col * (W + G), y: top + G + row * (layout.clipHeight + G * 3) }),
+    sticky: (id, x, y, text, color) => ({ id: `s-${id}`, type: 'sticky', x, y, size: W * BOARD.stickySize, text, color }),
+    section: (id, x, y, w, h, label, color) => ({ id: `f-${id}`, type: 'section', x, y, w, h, label, color }),
+    link: (id, from, to) => ({ id: `l-${id}`, type: 'link', style: 'straight', from: { item: `s-${from}` }, to: { item: `s-${to}` }, label: '' }),
+  };
+  const laid = seedBoard(ctx);
+  return {
+    width: W,
+    cards: pages.map((_, i) => laid.cards[i] || ctx.card(i)),
+    spaces: { [ROOT]: { id: ROOT, title, items: laid.items } },
+    pageMarks: {},
+  };
+}
+
 function initialDoc() {
   const W = layout.W;
   if (!pages.length) return { width: W, cards: [], spaces: { [ROOT]: { id: ROOT, title, items: [] } }, pageMarks: {} };
+  if (seedBoard) return templateDoc();
   const CH = layout.clipHeight;
   const G = Math.round(W * BOARD.gap);
   const top = Math.round(W * BOARD.titleHeight);
@@ -673,16 +718,39 @@ function recordsDoc(source) {
 const pagesFrom = (entries = []) =>
   entries.map((entry) => ({ slug: entry.id, title: entry.title || '', meta: entry.meta || '', blocks: entry.blocks || [] }));
 
-/** The sample's pages as records, and the words that go with them. */
+// How a template writes its blocks: one key per block, holding its words.
+const SEED_KINDS = [
+  ['h', 'h', 1],
+  ['h2', 'h', 2],
+  ['h3', 'h', 3],
+  ['p', 'p'],
+  ['bullet', 'bullet'],
+  ['number', 'number'],
+  ['todo', 'todo'],
+  ['quote', 'quote'],
+  ['callout', 'callout'],
+];
+
+/** A template's pages as records, and the words that go with them. */
 function sampleSeed(sample) {
   const texts = {};
   const entries = sample.map((page) => {
     texts[`${page.slug}/title`] = page.title;
     const blocks = page.blocks.flatMap((block, n) => {
       const id = `b${n + 1}`;
-      if (block.h || block.p) texts[`${page.slug}/${id}`] = block.h || block.p;
-      if (block.h) return [{ id, kind: 'h', level: 1 }];
-      if (block.p) return [{ id, kind: 'p' }];
+      for (const [key, kind, level] of SEED_KINDS) {
+        if (!(key in block)) continue;
+        if (block[key]) texts[`${page.slug}/${id}`] = block[key];
+        return [{ id, kind, ...(level ? { level } : {}), ...(kind === 'todo' ? { done: Boolean(block.done) } : {}) }];
+      }
+      if ('divider' in block) return [{ id, kind: 'divider' }];
+      if (block.table) {
+        const { header = true, rows: cells } = block.table;
+        const width = Math.max(...cells.map((row) => row.length));
+        const table = { id, kind: 'table', header, rows: cells.map((_, r) => ({ id: `r${r + 1}` })), cols: Array.from({ length: width }, (_, c) => ({ id: `c${c + 1}`, w: 1 })) };
+        cells.forEach((row, r) => row.forEach((cell, c) => cell && (texts[`${page.slug}/${id}:r${r + 1}:c${c + 1}`] = cell)));
+        return [table];
+      }
       if (block.list) {
         return block.list.map((item, k) => {
           texts[`${page.slug}/${id}-${k + 1}`] = item;
@@ -728,7 +796,11 @@ function editPages(change) {
   commit();
 }
 
-const NEW_PAGE_TITLE = 'Untitled page';
+// Pages made before titles had a placeholder were named this; they open ready to be named too.
+const OLD_UNTITLED = 'Untitled page';
+// The name the server gives a new surface (surface-actions.ts).
+const NEW_SURFACE_TITLE = 'Untitled surface';
+const UNTITLED = 'Untitled';
 
 function createPage() {
   if (viewOnly) return;
@@ -736,10 +808,9 @@ function createPage() {
   const centre = toWorld(ROOT, layout.vw / 2, layout.vh / 2);
   const k = CANON / layout.W;
   editPages((next) => {
-    next.pages.push({ id, title: NEW_PAGE_TITLE, meta: '', blocks: [{ id: newId('b'), kind: 'p' }] });
+    next.pages.push({ id, title: '', meta: '', blocks: [{ id: newId('b'), kind: 'p' }] });
     next.cards[id] = { x: toThousandths((centre.x - layout.W / 2) * k), y: toThousandths((centre.y - layout.clipHeight / 2) * k) };
   });
-  store.editText(`${id}/title`, { index: 0, remove: 0, insert: NEW_PAGE_TITLE });
   const i = pages.findIndex((page) => page.slug === id);
   if (i >= 0) {
     fillSheet(i);
@@ -820,7 +891,9 @@ const owned = (key) => isKnown(key) && !parkedKeys.has(key);
 
 function commit() {
   const now = flatten(recordsDoc(doc), syncedRecords);
-  const changes = diff(syncedRecords, now, owned);
+  // A value the store already holds (an undo that has not been drawn yet, say) is never written again:
+  // writing it would be a step of its own and would cost the redo after it.
+  const changes = diff(syncedRecords, now, owned).filter((change) => JSON.stringify(storeRecords.get(change.key)) !== JSON.stringify(change.after));
   for (const [key, value] of syncedRecords) if (!now.has(key) && !owned(key)) now.set(key, value);
   syncedRecords = now;
   host.lastCommitSize = changes.length;
@@ -1414,13 +1487,18 @@ function updateChrome() {
   backLabel.textContent = backTarget();
   placeTitle.textContent = inBoard ? spaceData(activeId).title : '';
   placeTitle.style.visibility = inBoard && !reading ? '' : 'hidden';
-  emptyState.textContent = 'An empty board. Pick a tool below and start.';
+  const unnamed = spaceData(ROOT).title === NEW_SURFACE_TITLE;
+  boardTitle.classList.toggle('is-untitled', unnamed && document.activeElement !== boardTitle);
+  emptyState.textContent = unnamed && canRename && !viewOnly && !inBoard ? 'An empty board. Click its name to name it, then pick a tool below.' : 'An empty board. Pick a tool below and start.';
   const showOutline = reading && layout.outlineFits && outlineHeadings.length > 1;
   outline.style.opacity = reading ? '1' : '0';
   outline.style.visibility = showOutline ? '' : 'hidden';
   outline.style.pointerEvents = reading ? '' : 'none';
   emptyState.hidden = !(!reading && mode === 'board' && spaceData(activeId).items.length === 0 && (inBoard || !doc.cards.length));
   root.classList.toggle('is-reading-page', reading);
+  pageMenuButton.hidden = !reading;
+  if (!reading) closePageMenu();
+  nameTab();
   buildToolbar(currentTools());
   toolbar.style.opacity = '1';
   toolbar.style.visibility = '';
@@ -1554,7 +1632,7 @@ function enterReading() {
   window.scrollTo(0, restoreScroll);
   updateOutlineSpy();
   const title = sheetEls[i].querySelector(':scope > h1');
-  if (!viewOnly && title.textContent === NEW_PAGE_TITLE) {
+  if (!viewOnly && (!title.textContent.trim() || title.textContent === OLD_UNTITLED)) {
     // A page that has never been named opens with its title ready to be typed over.
     title.focus({ preventScroll: true });
     window.getSelection().selectAllChildren(title);
@@ -2955,6 +3033,7 @@ function buildSelectionBar() {
     const alignNames = { left: 'Align left', centre: 'Align centres', right: 'Align right', top: 'Align tops', middle: 'Align middles', bottom: 'Align bottoms' };
     selectionBar.append(barGroup(...Object.keys(alignNames).map((dir) => barButton(`align:${dir}`, `align-${dir}`, alignNames[dir]))));
   }
+  if (cards.length === 1 && !items.length && !viewOnly) selectionBar.append(barGroup(barButton('rename', 'rename', 'Rename (F2)')));
   if (items.length) {
     selectionBar.append(barGroup(
       barButton('front', 'front', 'Bring to front'),
@@ -3076,7 +3155,62 @@ selectionBar.addEventListener('click', (event) => {
   else if (action === 'back') reorder(false);
   else if (action === 'duplicate') duplicate();
   else if (action === 'remove') deleteSelection();
+  else if (action === 'rename') renameCard(selectedCards()[0]);
 });
+
+/** Names a page from the board: its label under the card turns into a field. Enter keeps it, Esc lets it be. */
+function renameCard(i) {
+  if (viewOnly || !pages[i]) return;
+  const label = labelEls[i];
+  const t = label.firstChild;
+  const before = titleOf(pages[i]).trim();
+  let cancelled = false;
+  t.textContent = before;
+  t.classList.remove('is-untitled');
+  label.classList.add('is-renaming');
+  label.removeAttribute('aria-hidden');
+  t.contentEditable = 'plaintext-only';
+  t.setAttribute('role', 'textbox');
+  t.setAttribute('aria-label', 'Page name');
+  t.dataset.placeholder = UNTITLED;
+  t.focus();
+  window.getSelection().selectAllChildren(t);
+  const onKey = (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      t.blur();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelled = true;
+      t.blur();
+    }
+  };
+  const onBlur = () => {
+    t.removeEventListener('keydown', onKey);
+    t.removeEventListener('blur', onBlur);
+    t.removeAttribute('contenteditable');
+    t.removeAttribute('role');
+    t.removeAttribute('aria-label');
+    delete t.dataset.placeholder;
+    label.classList.remove('is-renaming');
+    label.setAttribute('aria-hidden', 'true');
+    const name = t.textContent.replace(/\s+/g, ' ').trim();
+    if (!cancelled && name !== before && pages[i]) {
+      const key = textKey(pages[i], 'title');
+      const change = textChange(store.readText(key), name);
+      store.group(() => {
+        if (change) store.editText(key, change);
+        pages[i].title = name;
+        commit();
+      });
+      fillSheet(i);
+    }
+    setLabel(i);
+  };
+  t.addEventListener('keydown', onKey);
+  t.addEventListener('blur', onBlur);
+}
 
 function connectTarget(event) {
   if (mode !== 'board' || tool !== 'select' || gesture || viewOnly) return null;
@@ -4487,7 +4621,7 @@ listen(host, 'input', (event) => {
   }
   if (at.id === 'title') {
     at.page.title = text;
-    labelEls[at.i].firstChild.textContent = text;
+    setLabel(at.i);
   }
   if (composing || event.isComposing) return;
   if (change && blockShortcut(at, change)) return;
@@ -4791,6 +4925,7 @@ listen(
   host,
   'click',
   (event) => {
+    if (mode !== 'reading') return;
     const check = event.target.closest('.sheet .li.is-todo > .check');
     if (check) {
       const i = sheetEls.findIndex((sheet) => sheet.contains(check));
@@ -4812,7 +4947,7 @@ listen(
   host,
   'pointerdown',
   (event) => {
-    if (event.target.closest('.sheet .check')) event.preventDefault();
+    if (mode === 'reading' && event.target.closest('.sheet .check')) event.preventDefault();
   },
   true,
 );
@@ -5224,14 +5359,14 @@ listen(
   host,
   'pointerdown',
   (event) => {
-    const button = event.target.closest('.table-block [data-table]');
+    const button = mode === 'reading' && event.target.closest('.table-block [data-table]');
     if (button) event.preventDefault();
   },
   true,
 );
 
 listen(host, 'click', (event) => {
-  const button = event.target.closest('.table-block [data-table]');
+  const button = mode === 'reading' && event.target.closest('.table-block [data-table]');
   if (!button) return;
   const found = tableOf(button);
   if (!found) return;
@@ -5243,7 +5378,7 @@ listen(host, 'click', (event) => {
 });
 
 listen(host, 'contextmenu', (event) => {
-  const el = writableFrom(event.target);
+  const el = mode === 'reading' ? writableFrom(event.target) : null;
   const at = el ? locate(el) : null;
   if (!isCell(at) || viewOnly) return;
   event.preventDefault();
@@ -5252,7 +5387,7 @@ listen(host, 'contextmenu', (event) => {
 
 // Dragging a grip between two columns trades width between them.
 listen(host, 'pointerdown', (event) => {
-  const grip = event.target.closest('.col-grip');
+  const grip = mode === 'reading' && event.target.closest('.col-grip');
   if (!grip || viewOnly || event.button !== 0) return;
   const found = tableOf(grip);
   if (!found) return;
@@ -5299,6 +5434,200 @@ listen(host, 'pointerdown', (event) => {
   grip.addEventListener('pointercancel', up);
 }, true);
 
+// ---- The page menu: link, copy, export, print and delete, for the page being read ----------------
+
+const pageMenuButton = host.querySelector('.page-menu-button');
+const pageMenu = element('div', 'block-menu page-menu');
+pageMenu.setAttribute('role', 'menu');
+pageMenu.setAttribute('aria-label', 'Page');
+pageMenu.hidden = true;
+const toast = element('p', 'toast');
+toast.setAttribute('role', 'status');
+toast.hidden = true;
+host.append(pageMenu, toast);
+let toastTimer = 0;
+
+function say(message) {
+  toast.textContent = message;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toast.hidden = true;
+  }, 2600);
+}
+
+/** Every text a page holds: its title, its blocks and its table cells. */
+function pageTexts(page) {
+  return [titleOf(page), ...page.blocks.flatMap((block) => blockTextKeys(page, block).map((key) => wordsOf(key)))];
+}
+
+const WORDS_PER_MINUTE = 230;
+
+function openPageMenu() {
+  const i = focus;
+  if (mode !== 'reading' || i < 0) return;
+  const words = wordCount(pageTexts(pages[i]));
+  const actions = [
+    ['copy-link', 'Copy link'],
+    ...(viewOnly ? [] : [['duplicate', 'Duplicate page']]),
+    ['markdown', 'Export as Markdown'],
+    ['print', 'Print or save as PDF'],
+    ...(viewOnly ? [] : [['delete', 'Delete page']]),
+  ];
+  pageMenu.replaceChildren(
+    element('p', 'menu-note', `${words} ${words === 1 ? 'word' : 'words'} · ${Math.max(1, Math.round(words / WORDS_PER_MINUTE))} min read`),
+    ...actions.map(([action, label]) => {
+      const item = element('button', `choice${action === 'delete' ? ' is-danger' : ''}`);
+      item.type = 'button';
+      item.setAttribute('role', 'menuitem');
+      item.dataset.action = action;
+      item.append(element('span', 'name', label));
+      return item;
+    }),
+  );
+  pageMenu.hidden = false;
+  pageMenuButton.setAttribute('aria-expanded', 'true');
+  placeOver(pageMenu, pageMenuButton.getBoundingClientRect(), true);
+  pageMenu.querySelector('button').focus({ preventScroll: true });
+}
+
+function closePageMenu() {
+  pageMenu.hidden = true;
+  pageMenuButton.setAttribute('aria-expanded', 'false');
+}
+
+/** Goes back to the board, then does what needs the board in view: copying or deleting a page. */
+function onBoard(then) {
+  requestBack();
+  const wait = () => {
+    if (destroyed) return;
+    if (mode === 'board' && activeId === ROOT && !nav.length) then();
+    else setTimeout(wait, 80);
+  };
+  setTimeout(wait, 80);
+}
+
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = element('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportMarkdown(i) {
+  const page = pages[i];
+  const markdown = pageToMarkdown(
+    { title: titleOf(page), meta: page.meta, blocks: page.blocks },
+    (id) => richOf(textKey(page, id)),
+    pageMarks(i).blocks.map((board) => ({ after: board.after, title: board.title })),
+  );
+  download(fileName(titleOf(page).trim() || UNTITLED, 'md'), markdown, 'text/markdown;charset=utf-8');
+}
+
+/** A copy of a page beside it on the board: its words, styles, lists and tables, under a new name. */
+function duplicatePage(i) {
+  const page = pages[i];
+  const id = newId('p');
+  const name = `${titleOf(page).trim() || UNTITLED} copy`;
+  const copies = page.blocks.map((block) => {
+    const copy = JSON.parse(JSON.stringify(block));
+    copy.id = newId(block.kind === 'table' ? 't' : 'b');
+    if (copy.kind === 'table') {
+      copy.rows = (copy.rows || []).map((row) => ({ ...row, id: newId('r') }));
+      copy.cols = (copy.cols || []).map((col) => ({ ...col, id: newId('c') }));
+    }
+    return copy;
+  });
+  store.group(() => {
+    store.insertRich(`${id}/title`, 0, [[name]]);
+    page.blocks.forEach((block, k) => {
+      const copy = copies[k];
+      if (block.kind === 'table') {
+        block.rows.forEach((row, r) =>
+          block.cols.forEach((col, c) => {
+            const rich = richOf(textKey(page, cellKey(block.id, row.id, col.id)));
+            if (rich.length) store.insertRich(`${id}/${cellKey(copy.id, copy.rows[r].id, copy.cols[c].id)}`, 0, rich);
+          }),
+        );
+      } else if (TEXT_KINDS.has(block.kind)) {
+        const rich = richOf(textKey(page, block.id));
+        if (rich.length) store.insertRich(`${id}/${copy.id}`, 0, rich);
+      }
+    });
+    editPages((next) => {
+      const at = next.pages.findIndex((entry) => entry.id === page.slug);
+      next.pages.splice(at + 1, 0, { id, title: name, meta: page.meta || '', blocks: copies });
+      const from = next.cards[page.slug] || { x: 0, y: 0 };
+      next.cards[id] = { x: toThousandths(from.x + CANON * (1 + BOARD.gap)), y: from.y };
+    });
+  });
+  const k = pages.findIndex((entry) => entry.slug === id);
+  if (k >= 0) select(ROOT, [`card:${k}`]);
+  say(`Copied as “${name}”`);
+}
+
+pageMenuButton.addEventListener('click', () => {
+  if (pageMenu.hidden) openPageMenu();
+  else closePageMenu();
+});
+
+pageMenu.addEventListener('click', async (event) => {
+  const item = event.target.closest('[data-action]');
+  if (!item) return;
+  const i = focus;
+  const page = pages[i];
+  closePageMenu();
+  if (!page) return;
+  const action = item.dataset.action;
+  if (action === 'copy-link') {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      say('Link copied');
+    } catch {
+      say('Copying is blocked here; the link is in the address bar');
+    }
+  } else if (action === 'markdown') exportMarkdown(i);
+  else if (action === 'print') window.print();
+  else if (action === 'duplicate') {
+    const slug = page.slug;
+    onBoard(() => {
+      const k = pages.findIndex((entry) => entry.slug === slug);
+      if (k >= 0) duplicatePage(k);
+    });
+  } else if (action === 'delete') {
+    const name = titleOf(page).trim() || 'this untitled page';
+    if (!window.confirm(`Delete “${name}”? It goes for everyone on this surface. Undo (Ctrl+Z) brings it back.`)) return;
+    const slug = page.slug;
+    onBoard(() => {
+      const k = pages.findIndex((entry) => entry.slug === slug);
+      if (k >= 0) deletePages([k]);
+    });
+  }
+});
+
+pageMenu.addEventListener('keydown', (event) => {
+  const items = [...pageMenu.querySelectorAll('button')];
+  const at = items.indexOf(document.activeElement);
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closePageMenu();
+    pageMenuButton.focus();
+  }
+});
+pageMenu.addEventListener('focusout', () => {
+  setTimeout(() => {
+    if (!pageMenu.contains(document.activeElement) && document.activeElement !== pageMenuButton) closePageMenu();
+  }, 0);
+});
+
 const unsubscribeTexts = store.onText((key, text, changes) => {
   const cut = key.indexOf('/');
   const i = pages.findIndex((page) => page.slug === key.slice(0, cut));
@@ -5310,7 +5639,7 @@ const unsubscribeTexts = store.onText((key, text, changes) => {
   if (!(composing && el === document.activeElement)) settle(el, key, changes);
   if (id === 'title') {
     pages[i].title = text;
-    labelEls[i].firstChild.textContent = text;
+    setLabel(i);
   }
   afterWriting(i);
   if (!formatBar.hidden) renderFormatBar();
@@ -5682,6 +6011,11 @@ listen(window, 'keydown', (event) => {
   if ((event.key === 'Enter' || event.key === ' ') && focused && focused.matches('.board-card .thumb, .board-block .thumb')) {
     event.preventDefault();
     openFocusedThumb(focused);
+    return;
+  }
+  if (event.key === 'F2' && mode === 'board' && activeId === ROOT && selectedCards().length === 1 && !viewOnly) {
+    event.preventDefault();
+    renameCard(selectedCards()[0]);
     return;
   }
   if (event.key === 'Escape') {

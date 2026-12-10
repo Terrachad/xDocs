@@ -83,7 +83,9 @@ test('a new page appears on the board and in the other tab, and deleting it take
 
   await page.keyboard.press('n');
   await expect(page.locator('.card')).toHaveCount(1);
-  await expect(page.locator('.card .sheet h1')).toHaveText('Untitled page');
+  // A new page has no title yet: its card says so, and its title waits to be written.
+  await expect(page.locator('.card .sheet h1')).toHaveText('');
+  await expect(page.locator('.label .t')).toHaveText('Untitled');
   await expect(other.locator('.card')).toHaveCount(1);
 
   await page.reload();
