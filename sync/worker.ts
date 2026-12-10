@@ -146,7 +146,10 @@ export class SurfaceRoom extends DurableObject<Env> {
     const claims = await readToken(note, this.env.SYNC_SECRET);
 
     if (request.method === 'DELETE') {
-      if (!claims || claims.r !== 'admin' || claims.s !== room) return new Response('Not allowed', { status: 403 });
+      if (!claims || claims.r !== 'admin' || claims.s !== room) {
+        const reason = !note ? 'no note' : !claims ? 'note not valid' : claims.r !== 'admin' ? 'not the app' : 'another room';
+        return new Response(`Not allowed: ${reason}`, { status: 403 });
+      }
       await this.room.remove();
       this.room = new SyncRoom(objectStorage(this.ctx.storage));
       await this.room.load();
