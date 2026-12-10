@@ -2874,6 +2874,13 @@ html.is-view-only .sheet a[href] {
   touch-action: none;
 }
 
+/* A finger landing on a column's edge still scrolls the page up and down; sideways it resizes. */
+@media (pointer: coarse) {
+  .sheet .col-grip {
+    touch-action: pan-y;
+  }
+}
+
 .sheet .col-grip::after {
   content: "";
   position: absolute;

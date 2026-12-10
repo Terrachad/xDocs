@@ -5516,9 +5516,17 @@ listen(host, 'pointerdown', (event) => {
   const cols = wrap.querySelectorAll('col');
   const minimum = (pair * 48) / width;
   let next = weights.slice();
+  // A finger may be starting to scroll the page: it resizes only once it has moved sideways, and a scroll
+  // the browser takes over (pointercancel) leaves the columns as they were.
+  const finger = event.pointerType === 'touch';
+  let resizing = !finger;
+  const before = [...cols].map((col) => col.style.width);
+  const gripBefore = grip.style.left;
   grip.setPointerCapture(event.pointerId);
   grip.classList.add('is-dragging');
   const move = (e) => {
+    if (!resizing && Math.abs(e.clientX - startX) < 8) return;
+    resizing = true;
     const shift = ((e.clientX - startX) / width) * total;
     const a = clamp(weights[k] + shift, minimum, pair - minimum);
     next = weights.slice();
@@ -5530,11 +5538,16 @@ listen(host, 'pointerdown', (event) => {
     for (let g = 0; g <= k; g += 1) left += next[g] / total;
     grip.style.left = `${left * 100}%`;
   };
-  const up = () => {
+  const up = (e) => {
     grip.removeEventListener('pointermove', move);
     grip.removeEventListener('pointerup', up);
     grip.removeEventListener('pointercancel', up);
     grip.classList.remove('is-dragging');
+    if (e.type === 'pointercancel' || !resizing) {
+      cols.forEach((col, c) => (col.style.width = before[c]));
+      grip.style.left = gripBefore;
+      return;
+    }
     block.cols.forEach((col, c) => {
       col.w = Math.round(next[c] * 1000) / 1000;
     });
