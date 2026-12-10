@@ -119,6 +119,11 @@ const ICONS = {
   board: '<rect x="3.5" y="3.5" width="17" height="17" rx="4.25"/><rect x="9" y="9" width="8" height="8" rx="2"/>',
 };
 
+const PALETTE = ['ink', 'lemon', 'tangerine', 'coral', 'sky', 'mint', 'lilac'];
+const PALETTE_NAMES = { ink: 'Ink', lemon: 'Lemon', tangerine: 'Tangerine', coral: 'Coral', sky: 'Sky', mint: 'Mint', lilac: 'Lilac' };
+const COLOURED = new Set(['sticky', 'shape', 'section', 'ink']);
+const MODE_KEY = 'xdocs-mode';
+
 const FACES_TO_MEASURE = ['500 49px Unbounded', '400 19px Onest', '500 15px Onest', '600 16px Onest'];
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const ROOT = 'root';
@@ -133,6 +138,7 @@ const emptyState = document.querySelector('.empty-board');
 const wordmark = document.querySelector('.wordmark');
 const outline = document.querySelector('.outline');
 const toolbar = document.querySelector('.toolbar');
+const modeSwitch = document.querySelector('.mode-switch');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const cardEls = [];
@@ -160,6 +166,8 @@ let rafId = 0;
 let outlineHeadings = [];
 let saveTimer = 0;
 let nextId = 1;
+let vivid = true;
+const toolColours = { sticky: 'lemon', shape: 'sky', section: 'mint', pen: 'ink', marker: 'lemon' };
 
 function cubicBezier(x1, y1, x2, y2) {
   const cx = 3 * x1;
@@ -380,8 +388,8 @@ function initialDoc() {
         id: ROOT,
         title: 'Portfolio',
         items: [
-          { id: newId('f'), type: 'section', x: 0, y: top, w: rowWidth(graphics.length), h: frameH, label: 'Graphics' },
-          { id: newId('f'), type: 'section', x: webX, y: top, w: rowWidth(web.length), h: frameH, label: 'Web' },
+          { id: newId('f'), type: 'section', x: 0, y: top, w: rowWidth(graphics.length), h: frameH, label: 'Graphics', color: 'coral' },
+          { id: newId('f'), type: 'section', x: webX, y: top, w: rowWidth(web.length), h: frameH, label: 'Web', color: 'sky' },
           { id: newId('l'), type: 'link', style: 'straight', from: { card: bySlug('magica-italia') }, to: { card: bySlug('ediltouch') }, label: '' },
         ],
       },
@@ -735,6 +743,17 @@ function parts(spaceId, item) {
   return p;
 }
 
+function colourValue(key, onPage = false) {
+  if (key === 'ink') return onPage ? 'var(--ink)' : 'var(--board-fg)';
+  return `var(--${key})`;
+}
+
+function setColour(node, key, onPage = false) {
+  if (!node) return;
+  if (key) node.style.setProperty('--c', colourValue(key, onPage));
+  else node.style.removeProperty('--c');
+}
+
 function setEditableText(node, text) {
   if (node && document.activeElement !== node) node.textContent = text;
 }
@@ -783,6 +802,7 @@ function renderItem(spaceId, item) {
     const d = inkPath(item.points);
     for (const path of p.group.querySelectorAll('path')) path.setAttribute('d', d);
   }
+  if (COLOURED.has(item.type)) setColour(item.type === 'shape' || item.type === 'ink' ? p.group : p.el, item.color);
   for (const node of [p.el, p.group, p.label]) node?.classList.toggle('is-selected', Boolean(selected));
 }
 
@@ -1540,8 +1560,35 @@ window.addEventListener(
 );
 
 
+function selectedColourable() {
+  if (!selection) return null;
+  if (selection.page !== undefined) {
+    const marks = pageMarks(selection.page);
+    return marks.ink.find((k) => k.id === selection.id) || marks.stickies.find((k) => k.id === selection.id) || null;
+  }
+  const item = doc.spaces[selection.space] && findItem(selection.space, selection.id);
+  return item && COLOURED.has(item.type) ? item : null;
+}
+
+function swatchTarget() {
+  const picked = selectedColourable();
+  if (picked) return { colour: picked.color, apply: (key) => recolourSelection(key) };
+  if (toolColours[tool]) return { colour: toolColours[tool], apply: (key) => { toolColours[tool] = key; } };
+  return null;
+}
+
+function recolourSelection(key) {
+  const picked = selectedColourable();
+  if (!picked) return;
+  picked.color = key;
+  if (selection.page !== undefined) renderPageMarks(selection.page);
+  else renderItem(selection.space, picked);
+  saveDoc();
+}
+
 function buildToolbar(set) {
-  const signature = set.map((t) => t.tool).join(',') + `|${shapeKind}|${connectorStyle}|${tool}`;
+  const target = vivid ? swatchTarget() : null;
+  const signature = set.map((t) => t.tool).join(',') + `|${shapeKind}|${connectorStyle}|${tool}|${target ? target.colour : '-'}`;
   if (toolbar.dataset.signature === signature) return;
   toolbar.dataset.signature = signature;
   toolbar.replaceChildren();
@@ -1558,6 +1605,21 @@ function buildToolbar(set) {
     if (!entry.action) button.setAttribute('aria-pressed', String(entry.tool === tool));
     toolbar.append(button);
   }
+  if (!target) return;
+  const swatches = element('div', 'swatches');
+  swatches.setAttribute('role', 'group');
+  swatches.setAttribute('aria-label', 'Colour');
+  for (const key of PALETTE) {
+    const swatch = element('button', 'swatch');
+    swatch.type = 'button';
+    swatch.dataset.colour = key;
+    swatch.style.setProperty('--c', colourValue(key));
+    swatch.setAttribute('aria-label', PALETTE_NAMES[key]);
+    swatch.title = PALETTE_NAMES[key];
+    swatch.setAttribute('aria-pressed', String(key === target.colour));
+    swatches.append(swatch);
+  }
+  toolbar.append(swatches);
 }
 
 function currentTools() {
@@ -1581,8 +1643,40 @@ function setTool(next) {
 }
 
 toolbar.addEventListener('click', (event) => {
+  const swatch = event.target.closest('.swatch');
+  if (swatch) {
+    const target = swatchTarget();
+    if (target) target.apply(swatch.dataset.colour);
+    buildToolbar(currentTools());
+    return;
+  }
   const button = event.target.closest('button[data-tool]');
   if (button) setTool(button.dataset.tool);
+});
+
+function loadMode() {
+  try {
+    return localStorage.getItem(MODE_KEY) !== 'focus';
+  } catch {
+    return true;
+  }
+}
+
+function applyMode() {
+  root.classList.toggle('is-vivid', vivid);
+  modeSwitch.setAttribute('aria-checked', String(!vivid));
+  modeSwitch.title = vivid ? 'Focus: black and white' : 'Focus is on: colour is hidden';
+  try {
+    localStorage.setItem(MODE_KEY, vivid ? 'vivid' : 'focus');
+  } catch {
+    // Without storage the mode simply resets on the next visit.
+  }
+  if (layout) buildToolbar(currentTools());
+}
+
+modeSwitch.addEventListener('click', () => {
+  vivid = !vivid;
+  applyMode();
 });
 
 
@@ -1592,10 +1686,12 @@ function clearSelection() {
   selection = null;
   if (previous.page !== undefined) {
     renderPageMarks(previous.page);
+    buildToolbar(currentTools());
     return;
   }
   const item = doc.spaces[previous.space] && findItem(previous.space, previous.id);
   if (item) renderItem(previous.space, item);
+  buildToolbar(currentTools());
 }
 
 function select(spaceId, id) {
@@ -1603,6 +1699,7 @@ function select(spaceId, id) {
   selection = { space: spaceId, id };
   const item = findItem(spaceId, id);
   if (item) renderItem(spaceId, item);
+  buildToolbar(currentTools());
 }
 
 function deleteSpace(id) {
@@ -1925,12 +2022,12 @@ function onPointerUp(event) {
   } else if (g.type === 'ink') {
     clearPreview('preview-ink');
     const points = simplify(g.points, BOARD.inkSimplifyPx / rt.camera.z).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
-    if (points.length >= 2) addItem({ id: newId('k'), type: 'ink', kind: g.kind, points });
+    if (points.length >= 2) addItem({ id: newId('k'), type: 'ink', kind: g.kind, points, color: toolColours[g.kind] });
   } else if (g.type === 'place') {
     let item;
     if (tool === 'sticky') {
       const size = W * BOARD.stickySize;
-      item = addItem({ id: newId('s'), type: 'sticky', x: g.at.x - size / 2, y: g.at.y - size / 2, size, text: '' });
+      item = addItem({ id: newId('s'), type: 'sticky', x: g.at.x - size / 2, y: g.at.y - size / 2, size, text: '', color: toolColours.sticky });
     } else {
       item = addItem({ id: newId('t'), type: 'text', x: g.at.x, y: g.at.y, text: '' });
     }
@@ -1950,8 +2047,8 @@ function onPointerUp(event) {
       y = g.from.y - h / 2;
     }
     let item;
-    if (tool === 'shape') item = addItem({ id: newId('r'), type: 'shape', shape: shapeKind, x, y, w, h, text: '' });
-    else if (tool === 'section') item = addItem({ id: newId('f'), type: 'section', x, y, w, h, label: '' });
+    if (tool === 'shape') item = addItem({ id: newId('r'), type: 'shape', shape: shapeKind, x, y, w, h, text: '', color: toolColours.shape });
+    else if (tool === 'section') item = addItem({ id: newId('f'), type: 'section', x, y, w, h, label: '', color: toolColours.section });
     else item = createBoardItem(x, y, w, h);
     setTool('select');
     if (item.type !== 'shape') editItem(activeId, item);
@@ -2029,6 +2126,7 @@ function renderPageMarks(i) {
     const points = stroke.points.map(([x, y]) => [anchor.offsetLeft + x, anchor.offsetTop + y]);
     const g = svgElement('g', { class: stroke.kind === 'marker' ? 'page-ink is-marker' : 'page-ink', 'data-mark': stroke.id });
     if (selection && selection.page === i && selection.id === stroke.id) g.classList.add('is-selected');
+    setColour(g, stroke.color, true);
     const d = inkPath(points);
     g.append(svgElement('path', { d, class: 'stroke' }), svgElement('path', { d, class: 'hit' }));
     svg.append(g);
@@ -2048,6 +2146,7 @@ function renderPageMarks(i) {
       sheet.append(el);
     }
     el.style.transform = `translate(${anchor.offsetLeft + sticky.dx}px, ${anchor.offsetTop + sticky.dy}px)`;
+    setColour(el, sticky.color, true);
     setEditableText(el.firstChild, sticky.text);
     el.classList.toggle('is-selected', Boolean(selection && selection.page === i && selection.id === sticky.id));
   }
@@ -2072,6 +2171,7 @@ function selectPageMark(i, id) {
   clearSelection();
   selection = { page: i, id };
   renderPageMarks(i);
+  buildToolbar(currentTools());
 }
 
 function editPageSticky(i, sticky) {
@@ -2194,13 +2294,13 @@ function onPagePointerUp(event) {
   } else if (g.type === 'page-ink') {
     const anchor = g.anchor;
     const points = simplify(g.points, BOARD.inkSimplifyPx).map(([x, y]) => [Math.round((x - anchor.offsetLeft) * 10) / 10, Math.round((y - anchor.offsetTop) * 10) / 10]);
-    if (points.length >= 2) marks.ink.push({ id: newId('k'), kind: g.kind, block: Number(anchor.dataset.block), points });
+    if (points.length >= 2) marks.ink.push({ id: newId('k'), kind: g.kind, block: Number(anchor.dataset.block), points, color: toolColours[g.kind] });
     renderPageMarks(i);
     saveDoc();
   } else if (g.type === 'page-sticky-place') {
     const size = layout.W * PAGE_MARKS.stickySize;
     const anchor = blockAnchor(i, g.at.y);
-    const sticky = { id: newId('s'), block: Number(anchor.dataset.block), dx: g.at.x - size / 2 - anchor.offsetLeft, dy: g.at.y - size / 2 - anchor.offsetTop, text: '' };
+    const sticky = { id: newId('s'), block: Number(anchor.dataset.block), dx: g.at.x - size / 2 - anchor.offsetLeft, dy: g.at.y - size / 2 - anchor.offsetTop, text: '', color: toolColours.sticky };
     marks.stickies.push(sticky);
     renderPageMarks(i);
     setTool('select');
@@ -2452,6 +2552,8 @@ function reveal() {
 }
 
 async function start() {
+  vivid = loadMode();
+  applyMode();
   buildCards();
   await Promise.all(FACES_TO_MEASURE.map((face) => document.fonts.load(face)));
   await document.fonts.ready;

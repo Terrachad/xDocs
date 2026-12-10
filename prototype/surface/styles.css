@@ -1,6 +1,18 @@
 :root {
   --ink: #000;
   --paper: #fff;
+  --board-bg: #000;
+  --board-fg: #fff;
+  --board-muted: rgba(255, 255, 255, 0.56);
+  --board-strong: rgba(255, 255, 255, 0.86);
+  --board-hover: rgba(255, 255, 255, 0.14);
+  --lemon: #ffe14d;
+  --tangerine: #ff8c42;
+  --coral: #ff5d73;
+  --sky: #4fb3ff;
+  --mint: #38d996;
+  --lilac: #b49bff;
+  --page-edge: none;
   --muted-on-ink: rgba(255, 255, 255, 0.56);
   --muted-on-paper: rgba(0, 0, 0, 0.56);
   --rule-on-paper: rgba(0, 0, 0, 0.14);
@@ -13,7 +25,7 @@
 }
 
 html {
-  background: var(--ink);
+  background: var(--board-bg);
   scrollbar-width: none;
 }
 
@@ -23,8 +35,8 @@ html::-webkit-scrollbar {
 
 body {
   margin: 0;
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--board-bg);
+  color: var(--board-fg);
   font-family: var(--text);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -137,7 +149,7 @@ html:not(.tool-select) .viewport.is-reading .sheet {
   margin: calc(var(--page-w) * 0.06) 0 0;
   font-size: calc(var(--page-w) * 0.07);
   line-height: 1.45;
-  color: var(--muted-on-ink);
+  color: var(--board-muted);
 }
 
 .card {
@@ -193,7 +205,7 @@ html.tool-select .card[href] {
 }
 
 .card:focus-visible .sheet {
-  outline: calc(2.5px / var(--z)) solid var(--paper);
+  outline: calc(2.5px / var(--z)) solid var(--board-fg);
   outline-offset: calc(8px / var(--z));
 }
 
@@ -326,12 +338,12 @@ html.tool-select .card[href] {
 .label .m {
   font-size: calc(var(--page-w) * 0.058);
   line-height: 1.3;
-  color: var(--muted-on-ink);
+  color: var(--board-muted);
   transition: color var(--hover-ms) var(--hover-curve);
 }
 
 .label.is-hover .m {
-  color: rgba(255, 255, 255, 0.86);
+  color: var(--board-strong);
 }
 
 .note {
@@ -346,7 +358,7 @@ html.tool-select .card[href] {
   font-weight: 500;
   font-size: calc(var(--page-w) * 0.075);
   line-height: 1.3;
-  color: var(--paper);
+  color: var(--board-fg);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   outline: none;
@@ -365,12 +377,12 @@ html.tool-select .note {
 
 .note:empty::before {
   content: "Write a note";
-  color: var(--muted-on-ink);
+  color: var(--board-muted);
 }
 
 .note.is-selected,
 .frame.is-selected .frame-box {
-  outline: calc(2px / var(--z)) solid var(--paper);
+  outline: calc(2px / var(--z)) solid var(--board-fg);
   outline-offset: calc(10px / var(--z));
 }
 
@@ -396,7 +408,7 @@ html.tool-select .note {
   font-weight: 500;
   font-size: calc(var(--page-w) * 0.07);
   line-height: 1.2;
-  color: var(--muted-on-ink);
+  color: var(--board-muted);
   white-space: nowrap;
   outline: none;
   pointer-events: auto;
@@ -412,7 +424,7 @@ html.tool-select .frame-label {
 }
 
 .frame-label[contenteditable="true"] {
-  color: var(--paper);
+  color: var(--board-fg);
   cursor: text;
 }
 
@@ -426,7 +438,7 @@ html.tool-select .frame-label {
 
 .marks path {
   fill: none;
-  stroke: var(--paper);
+  stroke: var(--board-fg);
   stroke-width: calc(var(--stroke) / var(--z));
   stroke-linecap: butt;
   stroke-linejoin: miter;
@@ -451,7 +463,7 @@ html.tool-select .marks .hit {
 }
 
 .marks .preview path {
-  stroke: rgba(255, 255, 255, 0.6);
+  stroke: var(--board-muted);
 }
 
 .marks .preview .draft {
@@ -460,7 +472,7 @@ html.tool-select .marks .hit {
 
 .marks .ink.is-marker .stroke,
 .marks .preview .stroke.is-marker {
-  stroke: rgba(255, 255, 255, 0.3);
+  stroke: color-mix(in srgb, var(--board-fg) 30%, transparent);
   stroke-width: calc(14px / var(--z));
 }
 
@@ -511,7 +523,7 @@ html.tool-select .sticky {
 .sticky.is-selected,
 .board-card.is-selected .thumb,
 .link-label.is-selected {
-  outline: calc(2px / var(--z)) solid var(--paper);
+  outline: calc(2px / var(--z)) solid var(--board-fg);
   outline-offset: calc(8px / var(--z));
 }
 
@@ -528,7 +540,7 @@ html.tool-select .sticky {
   font-weight: 500;
   font-size: calc(var(--page-w) * 0.05);
   line-height: 1.3;
-  color: var(--paper);
+  color: var(--board-fg);
   pointer-events: none;
 }
 
@@ -549,9 +561,9 @@ html.tool-select .sticky {
   position: relative;
   overflow: hidden;
   box-sizing: border-box;
-  border: calc(2px / var(--z)) solid var(--paper);
+  border: calc(2px / var(--z)) solid var(--board-fg);
   border-radius: calc(var(--page-w) * 0.06);
-  background: var(--ink);
+  background: var(--board-bg);
 }
 
 html.tool-select .board-card .thumb {
@@ -563,13 +575,13 @@ html.tool-select .board-card .thumb {
   font-weight: 500;
   font-size: calc(var(--page-w) * 0.07);
   line-height: 1.3;
-  color: var(--paper);
+  color: var(--board-fg);
   outline: none;
 }
 
 .board-label:empty::before {
   content: "Name this board";
-  color: var(--muted-on-ink);
+  color: var(--board-muted);
 }
 
 .link-label {
@@ -578,8 +590,8 @@ html.tool-select .board-card .thumb {
   top: 0;
   z-index: 4;
   padding: calc(var(--page-w) * 0.008) calc(var(--page-w) * 0.016);
-  background: var(--ink);
-  color: rgba(255, 255, 255, 0.8);
+  background: var(--board-bg);
+  color: var(--board-strong);
   font-weight: 500;
   font-size: calc(var(--page-w) * 0.05);
   line-height: 1.2;
@@ -593,7 +605,7 @@ html.tool-select .board-card .thumb {
 
 .link-label:empty::before {
   content: "Label";
-  color: var(--muted-on-ink);
+  color: var(--board-muted);
 }
 
 .page-marks {
@@ -674,7 +686,7 @@ html.tool-select .page-sticky {
   height: var(--block-h);
   overflow: hidden;
   border-radius: calc(var(--page-w) * 0.03);
-  background: var(--ink);
+  background: var(--board-bg);
 }
 
 html.tool-select .board-block .thumb {
@@ -711,7 +723,7 @@ html.tool-select .board-block .thumb {
   place-items: center;
   margin: 0;
   font-size: 17px;
-  color: var(--muted-on-ink);
+  color: var(--board-muted);
   pointer-events: none;
 }
 
@@ -807,7 +819,7 @@ html.tool-select .board-block .thumb {
   padding: 7px 0 7px 16px;
   border: 0;
   background: none;
-  color: var(--muted-on-ink);
+  color: var(--board-muted);
   font: 400 15px/1.35 var(--text);
   text-align: left;
   cursor: pointer;
@@ -817,7 +829,7 @@ html.tool-select .board-block .thumb {
 
 .outline button:hover,
 .outline button[aria-current="true"] {
-  color: var(--paper);
+  color: var(--board-fg);
 }
 
 .outline button[aria-current="true"]::before {
@@ -827,11 +839,11 @@ html.tool-select .board-block .thumb {
   top: 8px;
   bottom: 8px;
   width: 2px;
-  background: var(--paper);
+  background: var(--board-fg);
 }
 
 .outline button:focus-visible {
-  outline: 2px solid var(--paper);
+  outline: 2px solid var(--board-fg);
   outline-offset: 2px;
 }
 
@@ -843,9 +855,9 @@ html.tool-select .board-block .thumb {
   display: flex;
   gap: 4px;
   padding: 4px;
-  border: 2px solid var(--paper);
+  border: 2px solid var(--board-fg);
   border-radius: var(--toolbar-radius);
-  background: var(--ink);
+  background: var(--board-bg);
   transform: translateX(-50%);
 }
 
@@ -858,7 +870,7 @@ html.tool-select .board-block .thumb {
   border: 0;
   border-radius: var(--tool-radius);
   background: transparent;
-  color: var(--paper);
+  color: var(--board-fg);
   cursor: pointer;
   transition: background-color var(--hover-ms) var(--hover-curve), color var(--hover-ms) var(--hover-curve);
 }
@@ -874,18 +886,18 @@ html.tool-select .board-block .thumb {
 }
 
 .toolbar button[aria-pressed="true"] {
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--board-fg);
+  color: var(--board-bg);
 }
 
 @media (hover: hover) {
   .toolbar button[aria-pressed="false"]:hover {
-    background: rgba(255, 255, 255, 0.14);
+    background: var(--board-hover);
   }
 }
 
 .toolbar button:focus-visible {
-  outline: 2px solid var(--paper);
+  outline: 2px solid var(--board-fg);
   outline-offset: 3px;
 }
 
@@ -933,4 +945,163 @@ html.kind-phone .back .key {
   .toolbar button {
     transition: none;
   }
+}
+
+html.is-vivid {
+  --board-bg: #f3f2ee;
+  --board-fg: #141414;
+  --board-muted: rgba(20, 20, 20, 0.56);
+  --board-strong: rgba(20, 20, 20, 0.86);
+  --board-hover: rgba(20, 20, 20, 0.08);
+  --frame-line: rgba(20, 20, 20, 0.22);
+  --page-edge: 0 0 0 1px rgba(20, 20, 20, 0.08), 0 18px 48px rgba(20, 20, 20, 0.08);
+}
+
+.sheet {
+  box-shadow: var(--page-edge);
+}
+
+html.is-vivid .sticky {
+  background: var(--c, var(--lemon));
+  color: #141414;
+}
+
+html.is-vivid .sticky-text:empty::before {
+  color: rgba(20, 20, 20, 0.5);
+}
+
+html.is-vivid .marks .shape .outline {
+  fill: color-mix(in srgb, var(--c, var(--sky)) 42%, transparent);
+}
+
+html.is-vivid .frame-box {
+  border-color: color-mix(in srgb, var(--c, var(--board-fg)) 75%, var(--board-fg));
+  background: color-mix(in srgb, var(--c, transparent) 16%, transparent);
+}
+
+html.is-vivid .frame-label {
+  color: color-mix(in srgb, var(--c, var(--board-fg)) 45%, var(--board-fg));
+}
+
+html.is-vivid .marks .ink .stroke {
+  stroke: var(--c, var(--board-fg));
+}
+
+html.is-vivid .marks .ink.is-marker .stroke {
+  stroke: color-mix(in srgb, var(--c, var(--lemon)) 72%, transparent);
+  mix-blend-mode: multiply;
+}
+
+html.is-vivid .page-marks .page-ink .stroke {
+  stroke: var(--c, var(--ink));
+}
+
+html.is-vivid .page-marks .page-ink.is-marker .stroke,
+html.is-vivid .page-marks .page-draft.is-marker {
+  stroke: color-mix(in srgb, var(--c, var(--lemon)) 70%, transparent);
+  mix-blend-mode: multiply;
+}
+
+html.is-vivid .page-sticky {
+  background: var(--c, var(--lemon));
+  color: #141414;
+}
+
+html.is-vivid .page-sticky-text:empty::before {
+  color: rgba(20, 20, 20, 0.5);
+}
+
+.mode-switch {
+  position: absolute;
+  right: var(--side);
+  top: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--paper);
+  font: 500 15px/1 var(--text);
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mode-track {
+  position: relative;
+  box-sizing: border-box;
+  width: 44px;
+  height: 24px;
+  border: 2px solid var(--paper);
+  border-radius: 6px;
+}
+
+.mode-knob {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 3.5px;
+  background: var(--paper);
+  transition: transform var(--hover-ms) var(--hover-curve);
+}
+
+.mode-switch[aria-checked="true"] .mode-knob {
+  transform: translateX(20px);
+}
+
+.mode-switch:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 6px;
+}
+
+html.kind-phone.is-reading-page .mode-switch {
+  display: none;
+}
+
+html.kind-phone .mode-switch {
+  top: 18px;
+  right: var(--side);
+}
+
+html.kind-phone .mode-switch .mode-label {
+  display: none;
+}
+
+.toolbar .swatches {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding-left: 8px;
+  margin-left: 4px;
+  border-left: 2px solid var(--frame-line);
+}
+
+html.is-reading-page.kind-desktop .toolbar .swatches {
+  flex-direction: column;
+  padding: 8px 0 0;
+  margin: 4px 0 0;
+  border-left: 0;
+  border-top: 2px solid var(--frame-line);
+}
+
+.toolbar .swatch {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--c);
+  cursor: pointer;
+}
+
+.toolbar .swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--board-bg), 0 0 0 4px var(--board-fg);
+}
+
+.toolbar .swatch:focus-visible {
+  outline: 2px solid var(--board-fg);
+  outline-offset: 3px;
 }

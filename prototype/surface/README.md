@@ -21,6 +21,10 @@ Tools:
 - H: highlighter.
 - B: a board inside this board.
 
+## Colour
+
+The board opens in vivid mode: a bright surface with colour. Pick a colour from the row that appears in the toolbar while a sticky note, shape, section, pen or highlighter is chosen, or while one of them is selected. The Focus switch at the top turns colour off and shows everything in black and white; the colours come back when Focus is off. The choice is remembered in this browser.
+
 ## On a page
 
 - P: pen, H: highlighter, S: sticky note. Marks stay with the paragraph they were made on.
