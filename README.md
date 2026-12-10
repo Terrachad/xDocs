@@ -6,7 +6,16 @@ Documents and boards on one live surface. Pull back from a page and it shrinks, 
 
 Prototypes first, then the app.
 
-- `prototype/seed-a`: the page-to-surface move on its own, with real pages. Its README says how to run it.
+- `prototype/seed-a`: the page-to-surface move on its own, with real pages.
+- `prototype/surface`: the board around the pages: cards you can move, lines between them, pen, notes and frames.
+
+Run both from the repository root:
+
+```
+python -m http.server 8947 --bind 127.0.0.1 --directory prototype
+```
+
+Then open http://127.0.0.1:8947/seed-a/ or http://127.0.0.1:8947/surface/.
 
 ## Type
 

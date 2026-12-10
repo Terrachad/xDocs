@@ -2,14 +2,6 @@
 
 One mechanic: pull back from a page and it shrinks, in one continuous move, into its card on the surface. Push into any card and you are back in the page.
 
-## Run
-
-```
-python -m http.server 8947 --bind 127.0.0.1 --directory F:/Porfolio-projects/xdocs/prototype/seed-a
-```
-
-Open http://127.0.0.1:8947/.
-
 ## Try
 
 - Click a card, or press Enter on it, to push in.
