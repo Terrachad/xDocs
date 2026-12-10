@@ -884,7 +884,7 @@ function parts(spaceId, item) {
     thumb.tabIndex = 0;
     thumb.setAttribute('role', 'button');
     p.el.append(thumb, element('div', 'board-label'));
-    p.el.querySelector('.board-label').dataset.edit = 'title';
+    p.el.querySelector(':scope > .board-label').dataset.edit = 'title';
     rt.world.insertBefore(p.el, rt.marks);
   } else if (item.type === 'link') {
     p.group = svgElement('g', { class: 'link' });
@@ -971,10 +971,10 @@ function renderItem(spaceId, item) {
   } else if (item.type === 'board') {
     p.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
     p.el.style.width = `${item.w}px`;
-    const thumb = p.el.querySelector('.thumb');
+    const thumb = p.el.querySelector(':scope > .thumb');
     thumb.style.height = `${item.h}px`;
     thumb.setAttribute('aria-label', item.title ? `Open the board ${item.title}` : 'Open this board');
-    setEditableText(p.el.querySelector('.board-label'), item.title);
+    setEditableText(p.el.querySelector(':scope > .board-label'), item.title);
   } else if (item.type === 'link') {
     if (!endRect(spaceId, item.from) && item.from.x === undefined) return;
     const g = linkGeometry(spaceId, item);
@@ -999,7 +999,7 @@ function rerenderLinks(spaceId) {
 
 function thumbHost(spaceId, child) {
   if (child.block) return blockHost(child.page, child.block.id);
-  return runtime(spaceId).els.get(child.item.id)?.el.querySelector('.thumb');
+  return runtime(spaceId).els.get(child.item.id)?.el.querySelector(':scope > .thumb');
 }
 
 function fitMini(childId, host) {
@@ -1324,7 +1324,7 @@ function hostOf(frameOrChild) {
   const itemId = frameOrChild.item?.id ?? frameOrChild.host.item;
   const parent = frameOrChild.parent ?? activeId;
   const item = findItem(parent, itemId);
-  const el = runtime(parent).els.get(itemId).el.querySelector('.thumb');
+  const el = runtime(parent).els.get(itemId).el.querySelector(':scope > .thumb');
   const [bx, by] = borderOf(el);
   return { el, hx: item.x + bx, hy: item.y + by };
 }
@@ -2027,7 +2027,7 @@ function editItem(spaceId, item) {
   const field = { section: 'label', text: 'text', sticky: 'text', shape: 'text', board: 'title', link: 'label' }[item.type];
   const node = item.type === 'section' ? p.el.querySelector('.frame-label')
     : item.type === 'sticky' || item.type === 'shape' ? p.el.firstChild
-      : item.type === 'board' ? p.el.querySelector('.board-label')
+      : item.type === 'board' ? p.el.querySelector(':scope > .board-label')
         : item.type === 'link' ? p.label : p.el;
   if (!field || !node) return;
   editText(node, (text) => {
@@ -2132,7 +2132,7 @@ function createBoardItem(x, y, w, h) {
   const space = newId('b');
   doc.spaces[space] = { id: space, title: '', items: [] };
   const item = addItem({ id: newId('i'), type: 'board', x, y, w, h, space, title: '' });
-  mount(space, runtime(activeId).els.get(item.id).el.querySelector('.thumb'), runtime(activeId).camera.z);
+  mount(space, runtime(activeId).els.get(item.id).el.querySelector(':scope > .thumb'), runtime(activeId).camera.z);
   return item;
 }
 
@@ -3392,7 +3392,7 @@ function renderPageMarks(i) {
       else sheet.append(el);
     }
     setEditableText(el.querySelector('.board-block-title'), block.title);
-    el.querySelector('.thumb').setAttribute('aria-label', block.title ? `Open the board ${block.title}` : 'Open this board');
+    el.querySelector(':scope > .thumb').setAttribute('aria-label', block.title ? `Open the board ${block.title}` : 'Open this board');
     el.classList.toggle('is-selected', isMarkSelected(i, block.id));
   }
   for (const el of sheet.querySelectorAll('.board-block')) {
