@@ -2876,10 +2876,11 @@ html:not(.is-vivid) .label .t[contenteditable] {
   }
 }
 
+/* On a phone the back button holds the top right while reading; the page menu sits under it. */
 html.kind-phone .page-menu-button,
 html.kind-phone .share-button ~ .page-menu-button {
-  top: 14px;
-  right: 76px;
+  top: 56px;
+  right: var(--side);
 }
 
 .block-menu.page-menu {
