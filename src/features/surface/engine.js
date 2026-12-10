@@ -6332,7 +6332,10 @@ async function start() {
     focus = i;
     markOpen(i, true);
     buildOutline(i);
-    history.replaceState({ level: 1 }, '', navHash(`#/${pages[i].slug}`));
+    // A page opened from its own link has the surface's board under it, so Esc and Back land there
+    // rather than leaving the surface.
+    history.replaceState({ level: 0 }, '', surfaceUrl());
+    history.pushState({ level: 1 }, '', navHash(`#/${pages[i].slug}`));
     enterReading();
   } else if (boardMatch && doc.spaces[boardMatch[1]]) {
     history.replaceState({ level: 0 }, '', location.pathname + location.search);
