@@ -21,6 +21,15 @@ Tools:
 - H: highlighter.
 - B: a board inside this board.
 
+Editing:
+
+- Drag empty space to select with a box; Shift-click adds or removes. Drag anything selected to move it all.
+- The square handle on a selected sticky, shape, section or board resizes it; hold Shift to keep its proportions.
+- Arrow keys nudge the selection, Shift for bigger steps.
+- Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes. Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste where the pointer is; Ctrl+D duplicates; Ctrl+A selects everything.
+- Hold Space and drag, or drag with the middle button, to move around.
+- Shift+1 fits the board to the screen; Ctrl+= and Ctrl+- zoom; Ctrl+0 goes to actual size.
+
 ## Colour
 
 The board opens in vivid mode: a bright surface with colour. Pick a colour from the row that appears in the toolbar while a sticky note, shape, section, pen or highlighter is chosen, or while one of them is selected. The Focus switch at the top turns colour off and shows everything in black and white; the colours come back when Focus is off. The choice is remembered in this browser.

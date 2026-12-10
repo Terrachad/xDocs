@@ -1105,3 +1105,40 @@ html.is-reading-page.kind-desktop .toolbar .swatches {
   outline: 2px solid var(--board-fg);
   outline-offset: 3px;
 }
+
+.viewport.is-space,
+.viewport.is-space * {
+  cursor: grab !important;
+}
+
+.viewport.is-space.is-panning,
+.viewport.is-space.is-panning * {
+  cursor: grabbing !important;
+}
+
+.card.is-selected .sheet {
+  outline: calc(2.5px / var(--z)) solid var(--board-fg);
+  outline-offset: calc(8px / var(--z));
+}
+
+.marks .marquee {
+  fill: color-mix(in srgb, var(--board-fg) 6%, transparent);
+  stroke: var(--board-fg);
+  stroke-width: calc(1.5px / var(--z));
+}
+
+.resize-handle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+  box-sizing: border-box;
+  width: calc(14px / var(--z));
+  height: calc(14px / var(--z));
+  margin: calc(-7px / var(--z)) 0 0 calc(-7px / var(--z));
+  border: calc(2px / var(--z)) solid var(--board-fg);
+  border-radius: calc(3.5px / var(--z));
+  background: var(--board-bg);
+  cursor: nwse-resize;
+  touch-action: none;
+}
