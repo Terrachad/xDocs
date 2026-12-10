@@ -4,7 +4,8 @@
 
 .back {
   display: inline-block;
-  margin-bottom: 28px;
+  padding: 12px 0;
+  margin: -12px 0 16px;
   color: var(--muted-on-paper);
   font-size: 14px;
   font-weight: 500;

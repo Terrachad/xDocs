@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { redirect } from 'next/navigation';
 import { AuthForm } from '@/features/auth/AuthForm';
 import { safeReturnPath } from '@/lib/auth-rules';
@@ -6,6 +6,8 @@ import { githubSignInEnabled, googleSignInEnabled } from '@/server/auth';
 import { getViewer } from '@/server/session';
 
 export const metadata: Metadata = { title: 'Sign in · xDocs' };
+// The phone keyboard shrinks the page instead of covering it, so the button under the fields stays in reach.
+export const viewport: Viewport = { themeColor: '#000000', colorScheme: 'dark', interactiveWidget: 'resizes-content' };
 
 type Props = { searchParams: Promise<{ next?: string; mode?: string; guest?: string }> };
 
