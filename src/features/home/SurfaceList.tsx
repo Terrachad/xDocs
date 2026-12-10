@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useRef, useState, useTransition, type KeyboardEvent } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore, useTransition, type KeyboardEvent } from 'react';
 import type { SurfaceSummary } from '@/server/surfaces';
 import { duplicate, leave, removeSurface, rename, setPinned } from '@/server/surface-actions';
 import { Miniature } from './Miniature';
@@ -14,7 +14,12 @@ const FILTERS = { all: 'All', mine: 'Yours', shared: 'Shared with you' } as cons
 type Sort = keyof typeof SORTS;
 type Filter = keyof typeof FILTERS;
 
-const changed = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+// The server and the browser can sit in different time zones: the page first shows UTC, the same on both,
+// then the reader's own time once it runs in their browser.
+const inUtc = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+const inLocal = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const noChange = () => () => {};
+const useInBrowser = () => useSyncExternalStore(noChange, () => true, () => false);
 const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
 /** The home screen's surfaces: found by name, sorted, filtered by whose they are, pinned ones first. */
@@ -79,6 +84,7 @@ export function SurfaceList({ surfaces, children }: { surfaces: SurfaceSummary[]
 
 function SurfaceCard({ item }: { item: SurfaceSummary }) {
   const router = useRouter();
+  const changed = useInBrowser() ? inLocal : inUtc;
   const [renaming, setRenaming] = useState(false);
   const [menu, setMenu] = useState(false);
   const [pending, start] = useTransition();
