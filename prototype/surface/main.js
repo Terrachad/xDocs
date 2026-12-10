@@ -25,6 +25,7 @@ const MOTION = {
   enterAtZoom: 0.92,
   enterBoardAtFit: 0.9,
   leaveBoardBelowFit: 0.82,
+  leaveBoardCommitFit: 0.7,
   returnAtProgress: 0.88,
   scrubIdleMs: 150,
   outlineScrollMs: 640,
@@ -221,7 +222,6 @@ function isEditing() {
   return Boolean(active && active.isContentEditable);
 }
 
-// Pages
 
 function buildSheet(page) {
   const sheet = element('article', 'sheet');
@@ -295,7 +295,6 @@ function setHover(i, on) {
   labelEls[i].classList.toggle('is-hover', active);
 }
 
-// Layout
 
 function measureLayout() {
   const vw = root.clientWidth;
@@ -350,7 +349,6 @@ function measurePage(i) {
   sheet.style.height = previous;
 }
 
-// Document
 
 function initialDoc() {
   const W = layout.W;
@@ -454,7 +452,6 @@ function saveDoc() {
 const spaceData = (id) => doc.spaces[id];
 const findItem = (spaceId, itemId) => spaceData(spaceId).items.find((item) => item.id === itemId);
 
-// Spaces: every board has its own world layer and camera
 
 function runtime(id) {
   if (spaces.has(id)) return spaces.get(id);
@@ -529,7 +526,6 @@ function boardCamera(id) {
   return fitCamera(spaceBounds(id), BOARD.boardFitMax);
 }
 
-// Items
 
 function itemRect(spaceId, item) {
   if (item.type === 'sticky') return { x: item.x, y: item.y, w: item.size, h: item.size };
@@ -708,7 +704,10 @@ function parts(spaceId, item) {
     rt.world.append(p.el);
   } else if (item.type === 'board') {
     p.el = element('div', 'board-card');
-    p.el.append(element('div', 'thumb'), element('div', 'board-label'));
+    const thumb = element('div', 'thumb');
+    thumb.tabIndex = 0;
+    thumb.setAttribute('role', 'button');
+    p.el.append(thumb, element('div', 'board-label'));
     p.el.querySelector('.board-label').dataset.edit = 'title';
     rt.world.insertBefore(p.el, rt.marks);
   } else if (item.type === 'link') {
@@ -766,7 +765,9 @@ function renderItem(spaceId, item) {
   } else if (item.type === 'board') {
     p.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
     p.el.style.width = `${item.w}px`;
-    p.el.querySelector('.thumb').style.height = `${item.h}px`;
+    const thumb = p.el.querySelector('.thumb');
+    thumb.style.height = `${item.h}px`;
+    thumb.setAttribute('aria-label', item.title ? `Open the board ${item.title}` : 'Open this board');
     setEditableText(p.el.querySelector('.board-label'), item.title);
   } else if (item.type === 'link') {
     if (!endRect(spaceId, item.from) && item.from.x === undefined) return;
@@ -789,7 +790,6 @@ function rerenderLinks(spaceId) {
   for (const item of spaceData(spaceId).items) if (item.type === 'link') renderItem(spaceId, item);
 }
 
-// Board thumbnails: each board card shows its board live, one level deep
 
 function thumbHost(spaceId, child) {
   if (child.block) return blockHost(child.page, child.block.id);
@@ -798,8 +798,8 @@ function thumbHost(spaceId, child) {
 
 function fitMini(childId, host) {
   const bounds = spaceBounds(childId);
-  const hw = host.offsetWidth;
-  const hh = host.offsetHeight;
+  const hw = host.clientWidth;
+  const hh = host.clientHeight;
   const pad = layout.W * BOARD.thumbPad;
   const m = Math.min((hw - 2 * pad) / bounds.w, (hh - 2 * pad) / bounds.h, BOARD.thumbMaxScale);
   return { m, ox: (hw - bounds.w * m) / 2 - bounds.x * m, oy: (hh - bounds.h * m) / 2 - bounds.y * m };
@@ -815,6 +815,7 @@ function mount(childId, host, parentZ) {
   crt.world.style.setProperty('--z', String(parentZ * crt.mini.m));
   crt.world.style.opacity = '';
   crt.world.classList.add('is-thumb');
+  crt.world.inert = true;
 }
 
 function mountChildren(spaceId) {
@@ -843,7 +844,6 @@ function refreshThumb(childId) {
   mount(childId, crt.host, z);
 }
 
-// Rendering the focused page
 
 function setOthers(level, labels = level) {
   rootWorld.style.setProperty('--others', String(level));
@@ -869,8 +869,9 @@ function updateChrome() {
   backButton.style.visibility = showBack ? '' : 'hidden';
   backButton.style.pointerEvents = showBack ? '' : 'none';
   backLabel.textContent = backTarget();
-  placeTitle.textContent = inBoard ? spaceData(activeId).title || 'Untitled board' : '';
+  placeTitle.textContent = inBoard ? spaceData(activeId).title : '';
   placeTitle.style.visibility = inBoard && !reading ? '' : 'hidden';
+  emptyState.textContent = layout.kind === 'phone' ? 'An empty board.' : 'An empty board. Pick a tool below and start.';
   const showOutline = reading && layout.outlineFits && outlineHeadings.length > 1;
   outline.style.opacity = reading ? '1' : '0';
   outline.style.visibility = showOutline ? '' : 'hidden';
@@ -887,7 +888,7 @@ function backTarget() {
   if (!frame) return '';
   if (frame.type === 'page') return spaceData(ROOT).title;
   if (frame.reading) return pages[frame.reading.page].title;
-  return spaceData(frame.parent).title || 'Untitled board';
+  return spaceData(frame.parent).title || 'Board';
 }
 
 function renderFocus(clip) {
@@ -904,7 +905,6 @@ function renderFocus(clip) {
   toolbar.style.opacity = String(1 - ramp([0, 0.3], q) + ramp([0.9, 1], q));
 }
 
-// Camera travel
 
 function pageCamera(i, scroll = 0) {
   const c = doc.cards[i];
@@ -977,7 +977,6 @@ function returnOthers() {
   animate(MOTION.othersReturnMs, MOTION.settle, (p) => setOthers(lerp(from, 1, p)), () => setOthers(1));
 }
 
-// Reading a page
 
 function markOpen(i, on) {
   cardEls[i].classList.toggle('is-open', on);
@@ -1106,13 +1105,20 @@ function hostOf(frameOrChild) {
     const el = blockHost(page, blockId);
     const c = doc.cards[page];
     const block = el.closest('.board-block');
-    return { el, hx: c.x + block.offsetLeft + el.offsetLeft, hy: c.y + block.offsetTop + el.offsetTop };
+    const [bx, by] = borderOf(el);
+    return { el, hx: c.x + block.offsetLeft + el.offsetLeft + bx, hy: c.y + block.offsetTop + el.offsetTop + by };
   }
   const itemId = frameOrChild.item?.id ?? frameOrChild.host.item;
   const parent = frameOrChild.parent ?? activeId;
   const item = findItem(parent, itemId);
   const el = runtime(parent).els.get(itemId).el.querySelector('.thumb');
-  return { el, hx: item.x, hy: item.y };
+  const [bx, by] = borderOf(el);
+  return { el, hx: item.x + bx, hy: item.y + by };
+}
+
+function borderOf(el) {
+  const style = getComputedStyle(el);
+  return [parseFloat(style.borderLeftWidth) || 0, parseFloat(style.borderTopWidth) || 0];
 }
 
 function composeChild(parentCamera, hx, hy, mini) {
@@ -1127,6 +1133,7 @@ function parentFromChild(childCamera, hx, hy, mini) {
 function liftChild(childId) {
   const crt = runtime(childId);
   crt.world.classList.remove('is-thumb');
+  crt.world.inert = false;
   viewport.append(crt.world);
   crt.host = null;
 }
@@ -1290,7 +1297,6 @@ window.addEventListener('popstate', () => {
   if (i >= 0 && !top && mode === 'board') openPage(i, { ...runtime(ROOT).camera });
 });
 
-// Zoom gestures: Ctrl + wheel on a mouse, two fingers on a trackpad or a phone
 
 function zoomAt(id, sx, sy, factor, maxZoom = BOARD.maxZoom) {
   const rt = runtime(id);
@@ -1372,7 +1378,13 @@ function updateZoomGesture(sx, sy, factor) {
     g.leave.prt.world.style.opacity = String(1 - ramp(MOTION.othersFade, q));
     return;
   }
-  zoomAt(activeId, sx, sy, factor);
+  const candidateBoard = factor > 1 ? boardItemAt(sx, sy) : null;
+  let cap = BOARD.maxZoom;
+  if (candidateBoard && runtime(candidateBoard.space).host) {
+    const needed = (boardCamera(candidateBoard.space).z * MOTION.enterBoardAtFit) / runtime(candidateBoard.space).mini.m;
+    cap = Math.max(cap, needed * 1.02);
+  }
+  zoomAt(activeId, sx, sy, factor, cap);
   applyCamera(activeId);
   if (activeId !== ROOT && factor < 1) {
     const fit = boardCamera(activeId);
@@ -1459,7 +1471,7 @@ function endZoomGesture() {
     const q = zoomProgress(crt.camera.z, g.returnTarget.z, g.fitZ);
     const begin = { ...crt.camera };
     mode = 'travel';
-    if (q >= MOTION.returnAtProgress) {
+    if (crt.camera.z >= g.fitZ * MOTION.leaveBoardCommitFit) {
       const fit = boardCamera(leave.frame.child);
       animate(MOTION.settleMinMs, MOTION.settle, (p) => {
         crt.camera = cameraBetween(begin, fit, p);
@@ -1527,7 +1539,6 @@ window.addEventListener(
   { passive: false },
 );
 
-// Toolbar
 
 function buildToolbar(set) {
   const signature = set.map((t) => t.tool).join(',') + `|${shapeKind}|${connectorStyle}|${tool}`;
@@ -1574,7 +1585,6 @@ toolbar.addEventListener('click', (event) => {
   if (button) setTool(button.dataset.tool);
 });
 
-// Selection, editing and deleting
 
 function clearSelection() {
   if (!selection) return;
@@ -1678,7 +1688,6 @@ viewport.addEventListener('dblclick', (event) => {
   if (item && item.type !== 'ink') editItem(activeId, item);
 });
 
-// Pointer tools on a board
 
 function membersOf(spaceId, section) {
   const inside = (r) => {
@@ -1763,6 +1772,15 @@ function createBoardItem(x, y, w, h) {
   return item;
 }
 
+// Capturing only once a drag starts keeps double-clicks aimed at what was clicked.
+function capture(g) {
+  try {
+    g.captureOn.setPointerCapture(g.pointerId);
+  } catch {
+    // The pointer may already be gone when a drag starts on its last move.
+  }
+}
+
 function onPointerDown(event) {
   if (event.pointerType === 'touch' || event.button !== 0) return;
   if (mode === 'reading') {
@@ -1788,7 +1806,8 @@ function onPointerDown(event) {
       return;
     } else if (item) {
       const section = item.type === 'section' ? membersOf(activeId, item) : null;
-      gesture = { type: 'item', item, start, origin: { x: item.x, y: item.y }, section, moved: false };
+      const onThumb = Boolean(event.target.closest('.thumb'));
+      gesture = { type: 'item', item, start, origin: { x: item.x, y: item.y }, section, onThumb, moved: false };
     } else {
       clearSelection();
       gesture = { type: 'pan', start, origin: { ...runtime(activeId).camera }, moved: false };
@@ -1804,7 +1823,8 @@ function onPointerDown(event) {
   }
   if (gesture) {
     event.preventDefault();
-    viewport.setPointerCapture(event.pointerId);
+    gesture.pointerId = event.pointerId;
+    gesture.captureOn = viewport;
     cardEls.forEach((_, j) => setHover(j, false));
   }
 }
@@ -1818,6 +1838,7 @@ function onPointerMove(event) {
   const dx = event.clientX - gesture.start.x;
   const dy = event.clientY - gesture.start.y;
   if (!gesture.moved && Math.hypot(dx, dy) < MOTION.dragThresholdPx) return;
+  if (!gesture.moved) capture(gesture);
   gesture.moved = true;
   const rt = runtime(activeId);
   const wx = dx / rt.camera.z;
@@ -1887,7 +1908,7 @@ function onPointerUp(event) {
     if (g.moved) {
       saveDoc();
       if (g.item.type === 'board') refreshThumb(g.item.space);
-    } else if (g.item.type === 'board') {
+    } else if (g.item.type === 'board' && g.onThumb) {
       requestOpenBoard(g.item);
     } else {
       select(activeId, g.item.id);
@@ -1899,6 +1920,7 @@ function onPointerUp(event) {
     const b = endCenter(activeId, to);
     if (Math.hypot(b.x - a.x, b.y - a.y) * rt.camera.z >= BOARD.minDrawPx) {
       addItem({ id: newId('l'), type: 'link', style: connectorStyle, from: g.from, to, label: '' });
+      setTool('select');
     }
   } else if (g.type === 'ink') {
     clearPreview('preview-ink');
@@ -1951,7 +1973,6 @@ viewport.addEventListener('pointercancel', (event) => {
 });
 viewport.addEventListener('dragstart', (event) => event.preventDefault());
 
-// Mark-up on a page while reading
 
 function contentBlocks(i) {
   return [...sheetEls[i].querySelectorAll(':scope > [data-block]')];
@@ -1985,12 +2006,16 @@ function renderPageMarks(i) {
       el.dataset.id = block.id;
       const caption = element('figcaption', 'board-block-title');
       caption.dataset.edit = 'title';
-      el.append(element('div', 'thumb'), caption);
+      const thumb = element('div', 'thumb');
+      thumb.tabIndex = 0;
+      thumb.setAttribute('role', 'button');
+      el.append(thumb, caption);
       const after = blocksByIndex.get(block.after);
       if (after) after.after(el);
       else sheet.append(el);
     }
     setEditableText(el.querySelector('.board-block-title'), block.title);
+    el.querySelector('.thumb').setAttribute('aria-label', block.title ? `Open the board ${block.title}` : 'Open this board');
     el.classList.toggle('is-selected', Boolean(selection && selection.page === i && selection.id === block.id));
   }
   for (const el of sheet.querySelectorAll('.board-block')) {
@@ -2100,9 +2125,12 @@ function onPagePointerDown(event) {
   const stickyEl = event.target.closest('.page-sticky');
   const markEl = event.target.closest('.page-ink');
   if (tool === 'select') {
-    if (block && !event.target.closest('.board-block-title')) {
+    if (block && event.target.closest('.thumb')) {
       const data = pageMarks(i).blocks.find((b) => b.id === block.dataset.id);
       gesture = { type: 'open-block', data, start: { x: event.clientX, y: event.clientY }, moved: false };
+    } else if (block) {
+      selectPageMark(i, block.dataset.id);
+      return;
     } else if (stickyEl) {
       const sticky = pageMarks(i).stickies.find((s) => s.id === stickyEl.dataset.id);
       gesture = { type: 'page-sticky', sticky, start: { x: event.clientX, y: event.clientY }, origin: { dx: sticky.dx, dy: sticky.dy }, moved: false };
@@ -2121,7 +2149,8 @@ function onPagePointerDown(event) {
   }
   if (gesture) {
     event.preventDefault();
-    sheet.setPointerCapture(event.pointerId);
+    gesture.pointerId = event.pointerId;
+    gesture.captureOn = sheet;
   }
 }
 
@@ -2131,6 +2160,7 @@ function onPagePointerMove(event) {
   const dx = event.clientX - gesture.start.x;
   const dy = event.clientY - gesture.start.y;
   if (!gesture.moved && Math.hypot(dx, dy) < MOTION.dragThresholdPx) return;
+  if (!gesture.moved) capture(gesture);
   gesture.moved = true;
   if (gesture.type === 'page-sticky') {
     gesture.sticky.dx = gesture.origin.dx + dx;
@@ -2194,7 +2224,6 @@ document.addEventListener('dblclick', (event) => {
   }
 });
 
-// Keys
 
 window.addEventListener('keydown', (event) => {
   if (isEditing()) {
@@ -2202,6 +2231,12 @@ window.addEventListener('keydown', (event) => {
     return;
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const focused = document.activeElement;
+  if ((event.key === 'Enter' || event.key === ' ') && focused && focused.matches('.board-card .thumb, .board-block .thumb')) {
+    event.preventDefault();
+    openFocusedThumb(focused);
+    return;
+  }
   if (event.key === 'Escape') {
     if (gesture) return;
     if (tool !== 'select') setTool('select');
@@ -2226,13 +2261,26 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
+function openFocusedThumb(thumb) {
+  const card = thumb.closest('.board-card');
+  if (card && mode === 'board' && card.dataset.space === activeId) {
+    const item = findItem(activeId, card.dataset.item);
+    if (item) requestOpenBoard(item);
+    return;
+  }
+  const figure = thumb.closest('.board-block');
+  if (figure && mode === 'reading') {
+    const block = pageMarks(focus).blocks.find((b) => b.id === figure.dataset.id);
+    if (block) openBoard({ space: block.space, block, page: focus });
+  }
+}
+
 backButton.addEventListener('click', requestBack);
 wordmark.addEventListener('click', (event) => {
   event.preventDefault();
   requestBack();
 });
 
-// Touch: one finger pans or opens, two fingers zoom
 
 function touchCenter(touches) {
   return { x: (touches[0].clientX + touches[1].clientX) / 2, y: (touches[0].clientY + touches[1].clientY) / 2 };
@@ -2319,7 +2367,6 @@ window.addEventListener('touchend', (event) => {
   else if (t.board) requestOpenBoard(t.board);
 });
 
-// Outline
 
 function headingY(heading) {
   return layout.pageTop + heading.offsetTop;
@@ -2358,7 +2405,6 @@ function updateOutlineSpy() {
 
 window.addEventListener('scroll', updateOutlineSpy, { passive: true });
 
-// Resize
 
 function relayout() {
   if (mode !== 'board' && mode !== 'reading') return;
