@@ -13,13 +13,25 @@ Tools:
 
 - V: select and move. Double-click a sticky, shape, text, section, line or board name to write on it. Delete removes what is selected.
 - S: sticky note.
-- R: shape. Press again for rectangle, ellipse or diamond.
-- L: connector from anything to anything. Press again for elbow lines.
+- R: shape. Press again for rectangle, rounded rectangle, ellipse, diamond, triangle or slanted.
+- L: connector from anything to anything. Press again for elbow, curved or straight.
 - T: text.
 - F: section. Drag out an area, then name it. Moving the name moves what is inside.
 - P: pen.
 - H: highlighter.
+- E: stickers. Pick one in the row and stamp as many as you like.
+- I: an image from your files. Images can also be dropped or pasted onto a board.
 - B: a board inside this board.
+
+Connecting:
+
+- Hover a sticky, shape, text, image, sticker, board or page card to see four dots; drag from a dot to another item to connect them.
+- Select a connector to see its two ends. Drag an end onto another item to reattach it, or onto empty space to set it free.
+- Moving an item keeps its connectors attached.
+
+Selection bar:
+
+- Whatever is selected gets a bar above it: shape kinds, line style and arrowheads, text size, colour, alignment for two or more items, bring to front, send to back, duplicate and delete.
 
 Editing:
 

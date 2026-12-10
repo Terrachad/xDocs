@@ -1142,3 +1142,241 @@ html.is-reading-page.kind-desktop .toolbar .swatches {
   cursor: nwse-resize;
   touch-action: none;
 }
+
+.note {
+  font-size: calc(var(--page-w) * 0.075 * var(--fs, 1));
+}
+
+.selection-bar {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border: 2px solid var(--board-fg);
+  border-radius: 12px;
+  background: var(--board-bg);
+  color: var(--board-fg);
+}
+
+.selection-bar[hidden] {
+  display: none;
+}
+
+.selection-bar .bar-group {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.selection-bar .bar-group + .bar-group {
+  padding-left: 6px;
+  border-left: 2px solid var(--frame-line);
+}
+
+.selection-bar button:not(.swatch) {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.selection-bar svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: butt;
+  stroke-linejoin: miter;
+}
+
+.selection-bar button[aria-pressed="true"]:not(.swatch) {
+  background: var(--board-fg);
+  color: var(--board-bg);
+}
+
+@media (hover: hover) {
+  .selection-bar button[aria-pressed="false"]:not(.swatch):hover,
+  .selection-bar button:not([aria-pressed]):not(.swatch):hover {
+    background: var(--board-hover);
+  }
+}
+
+.selection-bar button:focus-visible {
+  outline: 2px solid var(--board-fg);
+  outline-offset: 2px;
+}
+
+.selection-bar .swatch {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--c);
+  cursor: pointer;
+}
+
+.selection-bar .swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--board-bg), 0 0 0 4px var(--board-fg);
+}
+
+.connect-dots {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+}
+
+.connect-dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  width: calc(14px / var(--z));
+  height: calc(14px / var(--z));
+  margin: calc(-7px / var(--z)) 0 0 calc(-7px / var(--z));
+  border: calc(2px / var(--z)) solid var(--board-fg);
+  border-radius: 50%;
+  background: var(--board-bg);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.connect-dot:hover {
+  background: var(--board-fg);
+}
+
+.link-handles {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+}
+
+.link-handle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  width: calc(16px / var(--z));
+  height: calc(16px / var(--z));
+  margin: calc(-8px / var(--z)) 0 0 calc(-8px / var(--z));
+  border: calc(2px / var(--z)) solid var(--board-fg);
+  border-radius: 50%;
+  background: var(--board-bg);
+  cursor: move;
+  touch-action: none;
+}
+
+.is-connect-target.sticky,
+.is-connect-target.note,
+.is-connect-target.board-card .thumb,
+.is-connect-target .sheet {
+  outline: calc(3px / var(--z)) solid var(--board-fg);
+  outline-offset: calc(6px / var(--z));
+}
+
+.marks .is-connect-target .outline {
+  stroke-width: calc(var(--stroke) * 2.2 / var(--z));
+}
+
+.sticker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border-radius: 26%;
+  background: var(--board-fg);
+  color: var(--board-bg);
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: calc(var(--page-w) * 0.06);
+  line-height: 1;
+  transform-origin: 50% 50%;
+  touch-action: none;
+}
+
+.sticker svg,
+.sticker-pick svg {
+  width: 62%;
+  height: 62%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 4.5;
+  stroke-linecap: butt;
+  stroke-linejoin: miter;
+}
+
+html.is-vivid .sticker {
+  background: var(--c, var(--coral));
+  color: #141414;
+}
+
+html.tool-select .sticker {
+  cursor: grab;
+}
+
+.sticker.is-selected,
+.image.is-selected {
+  outline: calc(2px / var(--z)) solid var(--board-fg);
+  outline-offset: calc(6px / var(--z));
+}
+
+.image {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: calc(var(--page-w) * 0.012);
+  touch-action: none;
+}
+
+.image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+}
+
+html:not(.is-vivid) .image img {
+  filter: grayscale(1);
+}
+
+html.tool-select .image {
+  cursor: grab;
+}
+
+.toolbar .stickers .sticker-pick {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--board-fg);
+  font: 500 14px/1 var(--display);
+  cursor: pointer;
+}
+
+.toolbar .stickers .sticker-pick[aria-pressed="true"] {
+  background: var(--board-fg);
+  color: var(--board-bg);
+}

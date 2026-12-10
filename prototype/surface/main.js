@@ -47,8 +47,14 @@ const BOARD = {
   labelGap: 0.05,
   labelHeight: 0.26,
   linkGap: 0.03,
+  elbowRadius: 0.035,
   arrowWing: 0.045,
   stickySize: 0.4,
+  stickerSize: 0.17,
+  stickerTilt: 9,
+  imageWidth: 0.9,
+  imageMaxPx: 1400,
+  imageQuality: 0.85,
   shapeSize: [0.56, 0.38],
   boardSize: [1.3, 0.84],
   emptyBounds: [2, 1.25],
@@ -65,6 +71,10 @@ const BOARD = {
   nudgePx: 1,
   nudgeBigPx: 10,
   pasteOffsetPx: 24,
+  dotOffsetPx: 18,
+  dotReachPx: 34,
+  barGapPx: 16,
+  textSizes: { s: 1, m: 1.6, l: 2.6 },
   zoomStep: 1.25,
 };
 
@@ -95,11 +105,13 @@ const SPACE_TOOLS = [
   { tool: 'select', key: 'v', label: 'Select and move' },
   { tool: 'sticky', key: 's', label: 'Sticky note' },
   { tool: 'shape', key: 'r', label: 'Shape, press again to change it' },
-  { tool: 'connector', key: 'l', label: 'Connector, press again for elbow lines' },
+  { tool: 'connector', key: 'l', label: 'Connector, press again for elbow, curved or straight' },
   { tool: 'text', key: 't', label: 'Text' },
   { tool: 'section', key: 'f', label: 'Section' },
   { tool: 'pen', key: 'p', label: 'Pen' },
   { tool: 'marker', key: 'h', label: 'Highlighter' },
+  { tool: 'sticker', key: 'e', label: 'Sticker, pick one from the row' },
+  { tool: 'image', key: 'i', label: 'Image from your files', action: true },
   { tool: 'board', key: 'b', label: 'Board inside this board' },
 ];
 
@@ -117,6 +129,26 @@ const ICONS = {
   'shape-rect': '<rect x="3.5" y="6" width="17" height="12" rx="1.5"/>',
   'shape-ellipse': '<ellipse cx="12" cy="12" rx="8.5" ry="6.5"/>',
   'shape-diamond': '<path d="M12 3.5 20.5 12 12 20.5 3.5 12z"/>',
+  'shape-rounded': '<rect x="3.5" y="6" width="17" height="12" rx="4"/>',
+  'shape-triangle': '<path d="M12 4.5 20.5 19.5h-17z"/>',
+  'shape-slant': '<path d="M8 6h12.5L16 18H3.5z"/>',
+  'connector-curve': '<path d="M4 18.5c6.5 0 7-11 15-11M15.3 4.5 19 7.5l-3.7 3"/>',
+  'heads-end': '<path d="M4 12h15M15.5 8.5 19 12l-3.5 3.5"/>',
+  'heads-both': '<path d="M5 12h14M15.5 8.5 19 12l-3.5 3.5M8.5 8.5 5 12l3.5 3.5"/>',
+  'heads-none': '<path d="M4 12h16"/>',
+  front: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.75"/><path d="M4.5 15.5v-11h11"/>',
+  back: '<rect x="4.5" y="4.5" width="11" height="11" rx="2.75"/><path d="M19.5 8.5v11h-11"/>',
+  duplicate: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.75"/><rect x="4.5" y="4.5" width="11" height="11" rx="2.75"/>',
+  remove: '<path d="M5 7h14M10 4.5h4M7 7l1 12.5h8L17 7"/>',
+  'align-left': '<path d="M4.5 4v16M8 8h11M8 16h7"/>',
+  'align-centre': '<path d="M12 4v16M6.5 8h11M8.5 16h7"/>',
+  'align-right': '<path d="M19.5 4v16M5 8h11M9 16h7"/>',
+  'align-top': '<path d="M4 4.5h16M8 8v11M16 8v7"/>',
+  'align-middle': '<path d="M4 12h16M8 6.5v11M16 8.5v7"/>',
+  'align-bottom': '<path d="M4 19.5h16M8 5v11M16 9v7"/>',
+  'text-s': '<path d="M9 9.5h6M12 9.5v8"/>',
+  'text-m': '<path d="M7.5 7h9M12 7v11.5"/>',
+  'text-l': '<path d="M5.5 4.5h13M12 4.5v15"/>',
   'connector-straight': '<path d="M4 19.5 19 8.25M12.9 8.6 19 8.25l-2.2 5.7"/>',
   'connector-elbow': '<path d="M4 18.5h7.5V7.5H19M15.3 4.5 19 7.5l-3.7 3"/>',
   text: '<path d="M5.5 5.5h13M12 5.5v14"/>',
@@ -124,12 +156,28 @@ const ICONS = {
   pen: '<path d="M3.5 16.5c2.6-7.2 5.6-8.4 7.4-4.2s4.9 4.8 9.6-4.8"/>',
   marker: '<path d="M4 17.5 15.5 6l3.5 3.5L7.5 21H4z"/>',
   board: '<rect x="3.5" y="3.5" width="17" height="17" rx="4.25"/><rect x="9" y="9" width="8" height="8" rx="2"/>',
+  sticker: '<path d="M12 3.5 14.4 8.6l5.6.6-4.2 3.8 1.2 5.5L12 15.8l-5 2.7 1.2-5.5L4 9.2l5.6-.6z"/>',
+  image: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m3.5 16 5-5 4 4 2.5-2.5 5.5 5.5"/><path d="M15.5 9.5h.01"/>',
 };
 
 const PALETTE = ['ink', 'lemon', 'tangerine', 'coral', 'sky', 'mint', 'lilac'];
 const PALETTE_NAMES = { ink: 'Ink', lemon: 'Lemon', tangerine: 'Tangerine', coral: 'Coral', sky: 'Sky', mint: 'Mint', lilac: 'Lilac' };
-const COLOURED = new Set(['sticky', 'shape', 'section', 'ink']);
-const RESIZABLE = new Set(['sticky', 'shape', 'section', 'board']);
+const COLOURED = new Set(['sticky', 'shape', 'section', 'ink', 'sticker']);
+const STICKERS = {
+  plus: { label: '+1', text: '+1' },
+  yes: { label: 'Yes', text: 'Yes' },
+  no: { label: 'No', text: 'No' },
+  question: { label: 'Question', text: '?' },
+  wow: { label: 'Wow', text: '!' },
+  heart: { label: 'Love it', path: 'M24 39 9.5 24.5a8.5 8.5 0 0 1 12-12L24 15l2.5-2.5a8.5 8.5 0 0 1 12 12z' },
+  star: { label: 'Star', path: 'm24 7 4.9 10.6 11.6 1.3-8.6 7.9 2.4 11.4L24 32.5l-10.3 5.7 2.4-11.4-8.6-7.9 11.6-1.3z' },
+  check: { label: 'Done', path: 'M11 25.5 20 34l17-19' },
+};
+const RESIZABLE = new Set(['sticky', 'shape', 'section', 'board', 'image', 'sticker']);
+const CONNECTABLE = new Set(['sticky', 'shape', 'text', 'board', 'image', 'sticker']);
+const SHAPE_KINDS = ['rect', 'rounded', 'ellipse', 'diamond', 'triangle', 'slant'];
+const CONNECTOR_STYLES = ['elbow', 'curve', 'straight'];
+const HEAD_KINDS = ['end', 'both', 'none'];
 const MODE_KEY = 'xdocs-mode';
 
 const FACES_TO_MEASURE = ['500 49px Unbounded', '400 19px Onest', '500 15px Onest', '600 16px Onest'];
@@ -147,6 +195,7 @@ const wordmark = document.querySelector('.wordmark');
 const outline = document.querySelector('.outline');
 const toolbar = document.querySelector('.toolbar');
 const modeSwitch = document.querySelector('.mode-switch');
+const selectionBar = document.querySelector('.selection-bar');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const cardEls = [];
@@ -164,7 +213,7 @@ let pageScroll = 0;
 let nav = [];
 let tool = 'select';
 let shapeKind = 'rect';
-let connectorStyle = 'straight';
+let connectorStyle = 'elbow';
 let selection = null;
 let gesture = null;
 let zoomGesture = null;
@@ -178,8 +227,10 @@ let vivid = true;
 let spaceHeld = false;
 let clipboard = null;
 let pointerAt = null;
+let hoverTarget = null;
 const edits = { undo: [], redo: [], last: null };
-const toolColours = { sticky: 'lemon', shape: 'sky', section: 'mint', pen: 'ink', marker: 'lemon' };
+const toolColours = { sticky: 'lemon', shape: 'sky', section: 'mint', pen: 'ink', marker: 'lemon', sticker: 'coral' };
+let stickerKind = 'plus';
 
 function cubicBezier(x1, y1, x2, y2) {
   const cx = 3 * x1;
@@ -500,6 +551,8 @@ function applyCamera(id = activeId) {
   const { x, y, z } = rt.camera;
   rt.world.style.transform = `translate(${x}px, ${y}px) scale(${z})`;
   rt.world.style.setProperty('--z', String(z));
+  if (id === activeId && rt.dots) renderDots();
+  if (id === activeId && !selectionBar.hidden) positionSelectionBar();
   for (const child of childSpaces(id)) {
     const crt = spaces.get(child.space);
     if (crt && crt.host) crt.world.style.setProperty('--z', String(z * crt.mini.m));
@@ -553,7 +606,7 @@ function boardCamera(id) {
 }
 
 function itemRect(spaceId, item) {
-  if (item.type === 'sticky') return { x: item.x, y: item.y, w: item.size, h: item.size };
+  if (item.type === 'sticky' || item.type === 'sticker') return { x: item.x, y: item.y, w: item.size, h: item.size };
   if (item.type === 'text') {
     const el = runtime(spaceId).els.get(item.id)?.el;
     return { x: item.x, y: item.y, w: el ? el.offsetWidth : layout.W * 0.3, h: el ? el.offsetHeight : layout.W * 0.1 };
@@ -611,67 +664,110 @@ function arrowHead(tip, ux, uy) {
   return `M${w1.x} ${w1.y}L${tip.x} ${tip.y}L${w2.x} ${w2.y}`;
 }
 
+function roundedPath(points, radius) {
+  if (points.length < 3) return `M${points[0].x} ${points[0].y}L${points[points.length - 1].x} ${points[points.length - 1].y}`;
+  let d = `M${points[0].x} ${points[0].y}`;
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const prev = points[i - 1];
+    const corner = points[i];
+    const next = points[i + 1];
+    const inLen = Math.hypot(corner.x - prev.x, corner.y - prev.y);
+    const outLen = Math.hypot(next.x - corner.x, next.y - corner.y);
+    const r = Math.min(radius, inLen / 2, outLen / 2);
+    if (r < 0.5) {
+      d += `L${corner.x} ${corner.y}`;
+      continue;
+    }
+    const a = { x: corner.x - ((corner.x - prev.x) / inLen) * r, y: corner.y - ((corner.y - prev.y) / inLen) * r };
+    const b = { x: corner.x + ((next.x - corner.x) / outLen) * r, y: corner.y + ((next.y - corner.y) / outLen) * r };
+    d += `L${a.x} ${a.y}Q${corner.x} ${corner.y} ${b.x} ${b.y}`;
+  }
+  const last = points[points.length - 1];
+  return `${d}L${last.x} ${last.y}`;
+}
+
+function exitSides(r1, r2, a, b) {
+  if (r1 && r2) {
+    if (r2.x >= r1.x + r1.w) return 'right';
+    if (r2.x + r2.w <= r1.x) return 'left';
+    if (r2.y >= r1.y + r1.h) return 'down';
+    if (r2.y + r2.h <= r1.y) return 'up';
+  }
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 'right' : 'left';
+  return dy >= 0 ? 'down' : 'up';
+}
+
+const SIDE_VECTOR = { right: [1, 0], left: [-1, 0], down: [0, 1], up: [0, -1] };
+
+function sidePoint(rect, side, along) {
+  if (side === 'right') return { x: rect.x + rect.w, y: along };
+  if (side === 'left') return { x: rect.x, y: along };
+  if (side === 'down') return { x: along, y: rect.y + rect.h };
+  return { x: along, y: rect.y };
+}
+
 function linkGeometry(spaceId, link) {
   const r1 = endRect(spaceId, link.from);
   const r2 = endRect(spaceId, link.to);
   const a = endCenter(spaceId, link.from);
   const b = endCenter(spaceId, link.to);
   const gap = layout.W * BOARD.linkGap;
-  if (link.style === 'elbow' && r1 && r2) {
-    const overlapX = [Math.max(r1.x, r2.x), Math.min(r1.x + r1.w, r2.x + r2.w)];
-    const overlapY = [Math.max(r1.y, r2.y), Math.min(r1.y + r1.h, r2.y + r2.h)];
-    const below = r2.y >= r1.y + r1.h;
-    const above = r2.y + r2.h <= r1.y;
-    const right = r2.x >= r1.x + r1.w;
-    const left = r2.x + r2.w <= r1.x;
-    if (overlapX[1] - overlapX[0] > 0 && (below || above)) {
-      const x = (overlapX[0] + overlapX[1]) / 2;
-      const sy = below ? 1 : -1;
-      const p1 = { x, y: (below ? r1.y + r1.h : r1.y) + sy * gap };
-      const p2 = { x, y: (below ? r2.y : r2.y + r2.h) - sy * gap };
-      return { line: `M${p1.x} ${p1.y}V${p2.y}`, head: arrowHead(p2, 0, sy), mid: { x, y: (p1.y + p2.y) / 2 } };
-    }
-    if (overlapY[1] - overlapY[0] > 0 && (right || left)) {
-      const y = (overlapY[0] + overlapY[1]) / 2;
-      const sx = right ? 1 : -1;
-      const p1 = { x: (right ? r1.x + r1.w : r1.x) + sx * gap, y };
-      const p2 = { x: (right ? r2.x : r2.x + r2.w) - sx * gap, y };
-      return { line: `M${p1.x} ${p1.y}H${p2.x}`, head: arrowHead(p2, sx, 0), mid: { x: (p1.x + p2.x) / 2, y } };
+  const heads = link.heads || 'end';
+  const style = link.style || 'straight';
+  let line;
+  let p1;
+  let p2;
+  let endDir;
+  let startDir;
+  let mid;
+
+  if (style === 'straight') {
+    p1 = r1 ? rectEdgeToward(r1, b) : a;
+    p2 = r2 ? rectEdgeToward(r2, a) : b;
+    const length = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+    const ux = (p2.x - p1.x) / length;
+    const uy = (p2.y - p1.y) / length;
+    if (r1) p1 = { x: p1.x + ux * gap, y: p1.y + uy * gap };
+    if (r2) p2 = { x: p2.x - ux * gap, y: p2.y - uy * gap };
+    line = `M${p1.x} ${p1.y}L${p2.x} ${p2.y}`;
+    endDir = [ux, uy];
+    startDir = [-ux, -uy];
+    mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+  } else {
+    const side = exitSides(r1, r2, a, b);
+    const [sx, sy] = SIDE_VECTOR[side];
+    const horizontal = sx !== 0;
+    const overlap = r1 && r2 && (horizontal
+      ? [Math.max(r1.y, r2.y), Math.min(r1.y + r1.h, r2.y + r2.h)]
+      : [Math.max(r1.x, r2.x), Math.min(r1.x + r1.w, r2.x + r2.w)]);
+    const shared = overlap && overlap[1] - overlap[0] > 0 ? (overlap[0] + overlap[1]) / 2 : null;
+    const along1 = shared ?? (horizontal ? a.y : a.x);
+    const along2 = shared ?? (horizontal ? b.y : b.x);
+    p1 = r1 ? sidePoint(r1, side, along1) : { ...a };
+    p2 = r2 ? sidePoint(r2, { right: 'left', left: 'right', down: 'up', up: 'down' }[side], along2) : { ...b };
+    if (r1) p1 = { x: p1.x + sx * gap, y: p1.y + sy * gap };
+    if (r2) p2 = { x: p2.x - sx * gap, y: p2.y - sy * gap };
+    endDir = [sx, sy];
+    startDir = [-sx, -sy];
+    if (style === 'curve') {
+      const reach = Math.max(Math.abs(horizontal ? p2.x - p1.x : p2.y - p1.y) / 2, layout.W * 0.08);
+      const c1 = { x: p1.x + sx * reach, y: p1.y + sy * reach };
+      const c2 = { x: p2.x - sx * reach, y: p2.y - sy * reach };
+      line = `M${p1.x} ${p1.y}C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${p2.x} ${p2.y}`;
+      mid = { x: 0.125 * p1.x + 0.375 * c1.x + 0.375 * c2.x + 0.125 * p2.x, y: 0.125 * p1.y + 0.375 * c1.y + 0.375 * c2.y + 0.125 * p2.y };
+    } else {
+      const points = horizontal
+        ? [p1, { x: (p1.x + p2.x) / 2, y: p1.y }, { x: (p1.x + p2.x) / 2, y: p2.y }, p2]
+        : [p1, { x: p1.x, y: (p1.y + p2.y) / 2 }, { x: p2.x, y: (p1.y + p2.y) / 2 }, p2];
+      line = roundedPath(points, layout.W * BOARD.elbowRadius);
+      mid = { x: (points[1].x + points[2].x) / 2, y: (points[1].y + points[2].y) / 2 };
     }
   }
-  if (link.style === 'elbow') {
-    const horizontal = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
-    const sx = Math.sign(b.x - a.x) || 1;
-    const sy = Math.sign(b.y - a.y) || 1;
-    let p1 = { ...a };
-    let p2 = { ...b };
-    if (horizontal) {
-      if (r1) p1 = { x: (sx > 0 ? r1.x + r1.w : r1.x) + sx * gap, y: a.y };
-      if (r2) p2 = { x: (sx > 0 ? r2.x : r2.x + r2.w) - sx * gap, y: b.y };
-      const mid = (p1.x + p2.x) / 2;
-      return {
-        line: `M${p1.x} ${p1.y}H${mid}V${p2.y}H${p2.x}`,
-        head: arrowHead(p2, sx, 0),
-        mid: { x: mid, y: (p1.y + p2.y) / 2 },
-      };
-    }
-    if (r1) p1 = { x: a.x, y: (sy > 0 ? r1.y + r1.h : r1.y) + sy * gap };
-    if (r2) p2 = { x: b.x, y: (sy > 0 ? r2.y : r2.y + r2.h) - sy * gap };
-    const mid = (p1.y + p2.y) / 2;
-    return {
-      line: `M${p1.x} ${p1.y}V${mid}H${p2.x}V${p2.y}`,
-      head: arrowHead(p2, 0, sy),
-      mid: { x: (p1.x + p2.x) / 2, y: mid },
-    };
-  }
-  let p1 = r1 ? rectEdgeToward(r1, b) : a;
-  let p2 = r2 ? rectEdgeToward(r2, a) : b;
-  const length = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
-  const ux = (p2.x - p1.x) / length;
-  const uy = (p2.y - p1.y) / length;
-  if (r1) p1 = { x: p1.x + ux * gap, y: p1.y + uy * gap };
-  if (r2) p2 = { x: p2.x - ux * gap, y: p2.y - uy * gap };
-  return { line: `M${p1.x} ${p1.y}L${p2.x} ${p2.y}`, head: arrowHead(p2, ux, uy), mid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 } };
+  let head = heads === 'none' ? '' : arrowHead(p2, endDir[0], endDir[1]);
+  if (heads === 'both') head += arrowHead(p1, startDir[0], startDir[1]);
+  return { line, head, mid, p1, p2 };
 }
 
 function inkPath(points) {
@@ -692,7 +788,12 @@ function shapePath(item) {
     return `M${x} ${y + h / 2}A${w / 2} ${h / 2} 0 1 0 ${x + w} ${y + h / 2}A${w / 2} ${h / 2} 0 1 0 ${x} ${y + h / 2}Z`;
   }
   if (item.shape === 'diamond') return `M${x + w / 2} ${y}L${x + w} ${y + h / 2}L${x + w / 2} ${y + h}L${x} ${y + h / 2}Z`;
-  const r = Math.min(w, h) * 0.08;
+  if (item.shape === 'triangle') return `M${x + w / 2} ${y}L${x + w} ${y + h}L${x} ${y + h}Z`;
+  if (item.shape === 'slant') {
+    const lean = Math.min(w * 0.4, h / Math.tan(Math.PI / 2 - MARK.xStrokeAngle) * 0.5);
+    return `M${x + lean} ${y}H${x + w}L${x + w - lean} ${y + h}H${x}Z`;
+  }
+  const r = item.shape === 'rounded' ? Math.min(w, h) * MARK.oRadiusOverHeight : Math.min(w, h) * 0.04;
   return `M${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + h - r}Q${x + w} ${y + h} ${x + w - r} ${y + h}H${x + r}Q${x} ${y + h} ${x} ${y + h - r}V${y + r}Q${x} ${y} ${x + r} ${y}Z`;
 }
 
@@ -749,6 +850,16 @@ function parts(spaceId, item) {
     p.el.append(element('div', 'shape-text-inner'));
     p.el.firstChild.dataset.edit = 'text';
     rt.world.append(p.el);
+  } else if (item.type === 'sticker') {
+    p.el = element('div', 'sticker');
+    rt.world.append(p.el);
+  } else if (item.type === 'image') {
+    p.el = element('div', 'image');
+    const img = element('img');
+    img.alt = '';
+    img.draggable = false;
+    p.el.append(img);
+    rt.world.insertBefore(p.el, rt.marks);
   } else if (item.type === 'board') {
     p.el = element('div', 'board-card');
     const thumb = element('div', 'thumb');
@@ -807,6 +918,7 @@ function renderItem(spaceId, item) {
     setEditableText(p.el.querySelector('.frame-label'), item.label);
   } else if (item.type === 'text') {
     p.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
+    p.el.style.setProperty('--fs', String(item.fs || 1));
     setEditableText(p.el, item.text);
   } else if (item.type === 'sticky') {
     p.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
@@ -820,6 +932,24 @@ function renderItem(spaceId, item) {
     p.el.style.width = `${item.w}px`;
     p.el.style.height = `${item.h}px`;
     setEditableText(p.el.firstChild, item.text);
+  } else if (item.type === 'sticker') {
+    p.el.style.transform = `translate(${item.x}px, ${item.y}px) rotate(${item.tilt || 0}deg)`;
+    p.el.style.width = `${item.size}px`;
+    p.el.style.height = `${item.size}px`;
+    if (p.el.dataset.kind !== item.kind) {
+      p.el.dataset.kind = item.kind;
+      const sticker = STICKERS[item.kind] || STICKERS.plus;
+      p.el.setAttribute('aria-label', sticker.label);
+      p.el.innerHTML = sticker.path
+        ? `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="${sticker.path}"/></svg>`
+        : `<span>${sticker.text}</span>`;
+    }
+  } else if (item.type === 'image') {
+    p.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
+    p.el.style.width = `${item.w}px`;
+    p.el.style.height = `${item.h}px`;
+    const img = p.el.firstChild;
+    if (img.getAttribute('src') !== item.src) img.setAttribute('src', item.src);
   } else if (item.type === 'board') {
     p.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
     p.el.style.width = `${item.w}px`;
@@ -919,6 +1049,7 @@ function focusProgress(z) {
 }
 
 function updateChrome() {
+  buildSelectionBar();
   const inBoard = activeId !== ROOT;
   const reading = mode === 'reading';
   const showBack = reading || inBoard;
@@ -1621,7 +1752,7 @@ function selectedColourables() {
 }
 
 function swatchTarget() {
-  const picked = selectedColourables();
+  const picked = mode === 'reading' ? selectedColourables() : [];
   if (picked.length) return { colour: picked[0].color, apply: (key) => recolourSelection(key) };
   if (toolColours[tool]) return { colour: toolColours[tool], apply: (key) => { toolColours[tool] = key; } };
   return null;
@@ -1638,7 +1769,7 @@ function recolourSelection(key) {
 
 function buildToolbar(set) {
   const target = vivid ? swatchTarget() : null;
-  const signature = set.map((t) => t.tool).join(',') + `|${shapeKind}|${connectorStyle}|${tool}|${target ? target.colour : '-'}`;
+  const signature = set.map((t) => t.tool).join(',') + `|${shapeKind}|${connectorStyle}|${tool}|${target ? target.colour : '-'}|${stickerKind}|${vivid}`;
   if (toolbar.dataset.signature === signature) return;
   toolbar.dataset.signature = signature;
   toolbar.replaceChildren();
@@ -1654,6 +1785,22 @@ function buildToolbar(set) {
     button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[iconName]}</svg>`;
     if (!entry.action) button.setAttribute('aria-pressed', String(entry.tool === tool));
     toolbar.append(button);
+  }
+  if (tool === 'sticker' && set === SPACE_TOOLS) {
+    const tray = element('div', 'swatches stickers');
+    tray.setAttribute('role', 'group');
+    tray.setAttribute('aria-label', 'Stickers');
+    for (const [kind, sticker] of Object.entries(STICKERS)) {
+      const pick = element('button', 'sticker-pick');
+      pick.type = 'button';
+      pick.dataset.sticker = kind;
+      pick.setAttribute('aria-label', sticker.label);
+      pick.title = sticker.label;
+      pick.setAttribute('aria-pressed', String(kind === stickerKind));
+      pick.innerHTML = sticker.path ? `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="${sticker.path}"/></svg>` : `<span>${sticker.text}</span>`;
+      tray.append(pick);
+    }
+    toolbar.append(tray);
   }
   if (!target) return;
   const swatches = element('div', 'swatches');
@@ -1682,17 +1829,24 @@ function setTool(next) {
   if (!entry) return;
   if (entry.action) {
     if (next === 'board' && mode === 'reading') addBoardBlock();
+    if (next === 'image' && mode === 'board') imagePicker.click();
     return;
   }
-  if (next === tool && next === 'shape') shapeKind = { rect: 'ellipse', ellipse: 'diamond', diamond: 'rect' }[shapeKind];
-  if (next === tool && next === 'connector') connectorStyle = connectorStyle === 'straight' ? 'elbow' : 'straight';
+  if (next === tool && next === 'shape') shapeKind = SHAPE_KINDS[(SHAPE_KINDS.indexOf(shapeKind) + 1) % SHAPE_KINDS.length];
+  if (next === tool && next === 'connector') connectorStyle = CONNECTOR_STYLES[(CONNECTOR_STYLES.indexOf(connectorStyle) + 1) % CONNECTOR_STYLES.length];
   tool = next;
-  for (const name of ['select', 'sticky', 'shape', 'connector', 'text', 'section', 'pen', 'marker', 'board']) root.classList.remove(`tool-${name}`);
+  for (const name of ['select', 'sticky', 'shape', 'connector', 'text', 'section', 'pen', 'marker', 'board', 'sticker']) root.classList.remove(`tool-${name}`);
   root.classList.add(`tool-${next}`);
   buildToolbar(set);
 }
 
 toolbar.addEventListener('click', (event) => {
+  const pick = event.target.closest('.sticker-pick');
+  if (pick) {
+    stickerKind = pick.dataset.sticker;
+    buildToolbar(currentTools());
+    return;
+  }
   const swatch = event.target.closest('.swatch');
   if (swatch) {
     const target = swatchTarget();
@@ -1754,6 +1908,7 @@ function clearSelection() {
   selection = null;
   renderSelection(previous);
   buildToolbar(currentTools());
+  buildSelectionBar();
 }
 
 function select(spaceId, ids, { add = false } = {}) {
@@ -1772,6 +1927,7 @@ function select(spaceId, ids, { add = false } = {}) {
   renderSelection(previous);
   renderSelection(selection);
   buildToolbar(currentTools());
+  buildSelectionBar();
 }
 
 function deleteSpace(id) {
@@ -1973,8 +2129,20 @@ function onPointerDown(event) {
   const item = node && node.dataset.space === activeId ? findItem(activeId, node.dataset.item) : null;
 
   const handle = event.target.closest('.resize-handle');
+  const dot = event.target.closest('.connect-dot');
+  const linkHandle = event.target.closest('.link-handle');
   if (spaceHeld || event.button === 1) {
     gesture = { type: 'pan', start, origin: { ...runtime(activeId).camera }, moved: false };
+  } else if (tool === 'select' && dot) {
+    const from = JSON.parse(dot.parentElement.dataset.target);
+    hoverTarget = null;
+    renderDots();
+    gesture = { type: 'connector', from, start, moved: false };
+  } else if (tool === 'select' && linkHandle) {
+    const link = findItem(activeId, linkHandle.parentElement.dataset.link);
+    if (!link) return;
+    const end = linkHandle.dataset.end;
+    gesture = { type: 'reconnect', link, end, other: link[end === 'from' ? 'to' : 'from'], start, moved: false };
   } else if (tool === 'select') {
     if (handle) {
       const target = findItem(activeId, handle.dataset.handleFor);
@@ -2005,7 +2173,7 @@ function onPointerDown(event) {
     gesture = { type: 'connector', from: endAt(start.x, start.y), start, moved: false };
   } else if (tool === 'pen' || tool === 'marker') {
     gesture = { type: 'ink', kind: tool, points: [[at.x, at.y]], start, moved: false };
-  } else if (tool === 'sticky' || tool === 'text') {
+  } else if (tool === 'sticky' || tool === 'text' || tool === 'sticker') {
     gesture = { type: 'place', at, start, moved: false };
   } else if (tool === 'shape' || tool === 'section' || tool === 'board') {
     gesture = { type: 'draw', from: at, start, moved: false };
@@ -2057,8 +2225,15 @@ function onPointerMove(event) {
     const x = Math.min(gesture.from.x, at.x);
     const y = Math.min(gesture.from.y, at.y);
     preview('preview-marquee', [svgElement('rect', { x, y, width: Math.abs(at.x - gesture.from.x), height: Math.abs(at.y - gesture.from.y), class: 'marquee' })]);
+  } else if (gesture.type === 'reconnect') {
+    const target = endAt(event.clientX, event.clientY, gesture.other);
+    gesture.link[gesture.end] = target;
+    setConnectHighlight(target.x === undefined ? target : null);
+    renderItem(activeId, gesture.link);
+    renderHandle(activeId);
   } else if (gesture.type === 'connector') {
     const to = endAt(event.clientX, event.clientY, gesture.from);
+    setConnectHighlight(to.x === undefined ? to : null);
     const g = linkGeometry(activeId, { from: gesture.from, to, style: connectorStyle });
     preview('preview-link', [svgElement('path', { d: g.line }), svgElement('path', { d: g.head })]);
   } else if (gesture.type === 'ink') {
@@ -2101,6 +2276,9 @@ function onPointerUp(event) {
     }
   } else if (g.type === 'resize') {
     if (g.moved) commit();
+  } else if (g.type === 'reconnect') {
+    setConnectHighlight(null);
+    if (g.moved) commit();
   } else if (g.type === 'marquee') {
     clearPreview('preview-marquee');
     if (g.moved) {
@@ -2109,6 +2287,7 @@ function onPointerUp(event) {
     }
   } else if (g.type === 'connector') {
     clearPreview('preview-link');
+    setConnectHighlight(null);
     const to = endAt(event.clientX, event.clientY, g.from);
     const a = endCenter(activeId, g.from);
     const b = endCenter(activeId, to);
@@ -2122,6 +2301,12 @@ function onPointerUp(event) {
     if (points.length >= 2) addItem({ id: newId('k'), type: 'ink', kind: g.kind, points, color: toolColours[g.kind] });
   } else if (g.type === 'place') {
     let item;
+    if (tool === 'sticker') {
+      const size = W * BOARD.stickerSize;
+      const tilt = Math.round((Math.random() * 2 - 1) * BOARD.stickerTilt);
+      addItem({ id: newId('m'), type: 'sticker', kind: stickerKind, x: g.at.x - size / 2, y: g.at.y - size / 2, size, tilt, color: toolColours.sticker });
+      return;
+    }
     if (tool === 'sticky') {
       const size = W * BOARD.stickySize;
       item = addItem({ id: newId('s'), type: 'sticky', x: g.at.x - size / 2, y: g.at.y - size / 2, size, text: '', color: toolColours.sticky });
@@ -2196,12 +2381,12 @@ function idsInBox(box) {
 function resizeItem(g, wx, wy, keepRatio) {
   const item = g.item;
   const min = BOARD.minItemPx / runtime(activeId).camera.z;
-  if (item.type === 'sticky') {
+  if (item.type === 'sticky' || item.type === 'sticker') {
     item.size = Math.max(min, g.origin.size + Math.max(wx, wy));
   } else {
     let w = Math.max(min, g.origin.w + wx);
     let h = Math.max(min, g.origin.h + wy);
-    if (keepRatio) {
+    if (keepRatio !== (item.type === 'image')) {
       const scale = Math.max(w / g.origin.w, h / g.origin.h);
       w = g.origin.w * scale;
       h = g.origin.h * scale;
@@ -2215,7 +2400,34 @@ function resizeItem(g, wx, wy, keepRatio) {
   renderHandle(activeId);
 }
 
+function renderLinkHandles(spaceId) {
+  const rt = spaces.get(spaceId);
+  if (!rt) return;
+  const items = selection && selection.space === spaceId ? selectedItems() : [];
+  const link = items.length === 1 && selection.ids.length === 1 && items[0].type === 'link' ? items[0] : null;
+  if (!link || spaceId !== activeId) {
+    rt.linkHandles?.remove();
+    rt.linkHandles = null;
+    return;
+  }
+  if (!rt.linkHandles) {
+    rt.linkHandles = element('div', 'link-handles');
+    for (const end of ['from', 'to']) {
+      const handle = element('div', 'link-handle');
+      handle.dataset.end = end;
+      rt.linkHandles.append(handle);
+    }
+    rt.world.append(rt.linkHandles);
+  }
+  rt.linkHandles.dataset.link = link.id;
+  const g = linkGeometry(spaceId, link);
+  rt.linkHandles.children[0].style.transform = `translate(${g.p1.x}px, ${g.p1.y}px)`;
+  rt.linkHandles.children[1].style.transform = `translate(${g.p2.x}px, ${g.p2.y}px)`;
+}
+
 function renderHandle(spaceId) {
+  renderLinkHandles(spaceId);
+  if (spaceId === activeId) positionSelectionBar();
   const rt = spaces.get(spaceId);
   if (!rt) return;
   const items = selection && selection.space === spaceId ? selectedItems() : [];
@@ -2231,9 +2443,287 @@ function renderHandle(spaceId) {
     rt.world.append(rt.handle);
   }
   rt.handle.dataset.handleFor = target.id;
-  const w = target.type === 'sticky' ? target.size : target.w;
-  const h = target.type === 'sticky' ? target.size : target.h;
+  const w = target.type === 'sticky' || target.type === 'sticker' ? target.size : target.w;
+  const h = target.type === 'sticky' || target.type === 'sticker' ? target.size : target.h;
   rt.handle.style.transform = `translate(${target.x + w}px, ${target.y + h}px)`;
+}
+
+function selectionRect() {
+  if (!selection || selection.space !== activeId) return null;
+  const rects = [];
+  for (const id of selection.ids) {
+    if (id.startsWith('card:')) {
+      rects.push(cardRect(Number(id.slice(5))));
+      continue;
+    }
+    const item = findItem(activeId, id);
+    if (!item) continue;
+    if (item.type === 'link') {
+      const g = linkGeometry(activeId, item);
+      rects.push({ x: Math.min(g.p1.x, g.p2.x), y: Math.min(g.p1.y, g.p2.y), w: Math.abs(g.p2.x - g.p1.x), h: Math.abs(g.p2.y - g.p1.y) });
+    } else {
+      rects.push(itemRect(activeId, item));
+    }
+  }
+  if (!rects.length) return null;
+  const minX = Math.min(...rects.map((r) => r.x));
+  const minY = Math.min(...rects.map((r) => r.y));
+  const maxX = Math.max(...rects.map((r) => r.x + r.w));
+  const maxY = Math.max(...rects.map((r) => r.y + r.h));
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+}
+
+function barButton(action, icon, label, pressed) {
+  const button = element('button');
+  button.type = 'button';
+  button.dataset.action = action;
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg>`;
+  if (pressed !== undefined) button.setAttribute('aria-pressed', String(pressed));
+  return button;
+}
+
+function barGroup(...buttons) {
+  const group = element('div', 'bar-group');
+  group.append(...buttons);
+  return group;
+}
+
+function buildSelectionBar() {
+  const items = mode === 'board' && selection && selection.space === activeId ? selectedItems() : [];
+  const cards = mode === 'board' ? selectedCards() : [];
+  if (!items.length && !cards.length) {
+    selectionBar.hidden = true;
+    selectionBar.dataset.signature = '';
+    return;
+  }
+  const shapes = items.filter((it) => it.type === 'shape');
+  const links = items.filter((it) => it.type === 'link');
+  const texts = items.filter((it) => it.type === 'text');
+  const colourables = items.filter((it) => COLOURED.has(it.type));
+  const movable = items.filter((it) => it.type !== 'link').length + cards.length;
+  const same = (list, key, value) => list.length > 0 && list.every((it) => (it[key] || '') === value);
+  const signature = JSON.stringify([selection.ids, shapes.map((it) => it.shape), links.map((it) => [it.style, it.heads]), texts.map((it) => it.fs), colourables.map((it) => it.color), vivid]);
+  if (selectionBar.dataset.signature === signature && !selectionBar.hidden) {
+    positionSelectionBar();
+    return;
+  }
+  selectionBar.dataset.signature = signature;
+  selectionBar.replaceChildren();
+  const names = { rect: 'Rectangle', rounded: 'Rounded rectangle', ellipse: 'Ellipse', diamond: 'Diamond', triangle: 'Triangle', slant: 'Slanted' };
+  if (shapes.length) selectionBar.append(barGroup(...SHAPE_KINDS.map((kind) => barButton(`shape:${kind}`, `shape-${kind}`, names[kind], same(shapes, 'shape', kind)))));
+  if (links.length) {
+    const styleNames = { elbow: 'Elbow line', curve: 'Curved line', straight: 'Straight line' };
+    const headNames = { end: 'Arrow at the end', both: 'Arrows at both ends', none: 'No arrows' };
+    selectionBar.append(barGroup(...CONNECTOR_STYLES.map((style) => barButton(`style:${style}`, `connector-${style}`, styleNames[style], links.every((it) => (it.style || 'straight') === style)))));
+    selectionBar.append(barGroup(...HEAD_KINDS.map((heads) => barButton(`heads:${heads}`, `heads-${heads}`, headNames[heads], links.every((it) => (it.heads || 'end') === heads)))));
+  }
+  if (texts.length) {
+    const sizeNames = { s: 'Small text', m: 'Medium text', l: 'Large text' };
+    selectionBar.append(barGroup(...Object.entries(BOARD.textSizes).map(([key, value]) => barButton(`text:${key}`, `text-${key}`, sizeNames[key], texts.every((it) => (it.fs || 1) === value)))));
+  }
+  if (colourables.length && vivid) {
+    const swatches = element('div', 'bar-group swatches');
+    for (const key of PALETTE) {
+      const swatch = element('button', 'swatch');
+      swatch.type = 'button';
+      swatch.dataset.action = `colour:${key}`;
+      swatch.style.setProperty('--c', colourValue(key));
+      swatch.setAttribute('aria-label', PALETTE_NAMES[key]);
+      swatch.title = PALETTE_NAMES[key];
+      swatch.setAttribute('aria-pressed', String(colourables.every((it) => it.color === key)));
+      swatches.append(swatch);
+    }
+    selectionBar.append(swatches);
+  }
+  if (movable >= 2) {
+    const alignNames = { left: 'Align left', centre: 'Align centres', right: 'Align right', top: 'Align tops', middle: 'Align middles', bottom: 'Align bottoms' };
+    selectionBar.append(barGroup(...Object.keys(alignNames).map((dir) => barButton(`align:${dir}`, `align-${dir}`, alignNames[dir]))));
+  }
+  if (items.length) {
+    selectionBar.append(barGroup(
+      barButton('front', 'front', 'Bring to front'),
+      barButton('back', 'back', 'Send to back'),
+      barButton('duplicate', 'duplicate', 'Duplicate (Ctrl+D)'),
+      barButton('remove', 'remove', 'Delete'),
+    ));
+  }
+  selectionBar.hidden = false;
+  positionSelectionBar();
+}
+
+function positionSelectionBar() {
+  if (selectionBar.hidden) return;
+  const rect = selectionRect();
+  if (!rect || mode !== 'board') {
+    selectionBar.hidden = true;
+    return;
+  }
+  const c = runtime(activeId).camera;
+  const left = rect.x * c.z + c.x;
+  const top = rect.y * c.z + c.y;
+  const bottom = (rect.y + rect.h) * c.z + c.y;
+  const width = selectionBar.offsetWidth;
+  const height = selectionBar.offsetHeight;
+  const x = clamp(left + (rect.w * c.z) / 2 - width / 2, 12, layout.vw - width - 12);
+  let y = top - height - BOARD.barGapPx;
+  if (y < 76) y = Math.min(bottom + BOARD.barGapPx, layout.vh - height - 96);
+  selectionBar.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+}
+
+function reorder(toFront) {
+  const items = selectedItems();
+  if (!items.length) return;
+  const space = spaceData(activeId);
+  const chosen = new Set(items.map((it) => it.id));
+  const picked = space.items.filter((it) => chosen.has(it.id));
+  const rest = space.items.filter((it) => !chosen.has(it.id));
+  space.items = toFront ? [...rest, ...picked] : [...picked, ...rest];
+  const rt = runtime(activeId);
+  for (const it of toFront ? picked : [...picked].reverse()) {
+    const p = rt.els.get(it.id);
+    if (!p) continue;
+    for (const node of [p.group, p.el, p.label]) {
+      if (!node) continue;
+      const parent = node.parentNode;
+      if (toFront) parent.append(node);
+      else parent.insertBefore(node, parent.firstChild);
+    }
+  }
+  commit();
+}
+
+function alignSelection(dir) {
+  if (!selection || selection.space !== activeId) return;
+  const entries = [];
+  for (const id of selection.ids) {
+    if (id.startsWith('card:')) {
+      const i = Number(id.slice(5));
+      entries.push({ card: i, rect: cardRect(i) });
+      continue;
+    }
+    const item = findItem(activeId, id);
+    if (item && item.type !== 'link') entries.push({ item, rect: itemRect(activeId, item) });
+  }
+  if (entries.length < 2) return;
+  const minX = Math.min(...entries.map((e) => e.rect.x));
+  const minY = Math.min(...entries.map((e) => e.rect.y));
+  const maxX = Math.max(...entries.map((e) => e.rect.x + e.rect.w));
+  const maxY = Math.max(...entries.map((e) => e.rect.y + e.rect.h));
+  for (const { item, card, rect } of entries) {
+    let dx = 0;
+    let dy = 0;
+    if (dir === 'left') dx = minX - rect.x;
+    if (dir === 'centre') dx = (minX + maxX) / 2 - (rect.x + rect.w / 2);
+    if (dir === 'right') dx = maxX - (rect.x + rect.w);
+    if (dir === 'top') dy = minY - rect.y;
+    if (dir === 'middle') dy = (minY + maxY) / 2 - (rect.y + rect.h / 2);
+    if (dir === 'bottom') dy = maxY - (rect.y + rect.h);
+    if (card !== undefined) {
+      doc.cards[card] = { x: doc.cards[card].x + dx, y: doc.cards[card].y + dy };
+      placeCard(card);
+    } else {
+      shiftItem(item, dx, dy);
+      renderItem(activeId, item);
+    }
+  }
+  rerenderLinks(activeId);
+  renderHandle(activeId);
+  commit();
+}
+
+function applyToSelected(type, change) {
+  const items = selectedItems().filter((it) => it.type === type);
+  for (const item of items) {
+    change(item);
+    renderItem(activeId, item);
+  }
+  if (type === 'text') rerenderLinks(activeId);
+  renderHandle(activeId);
+  commit();
+  buildSelectionBar();
+}
+
+selectionBar.addEventListener('pointerdown', (event) => event.stopPropagation());
+selectionBar.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-action]');
+  if (!button) return;
+  const [action, value] = button.dataset.action.split(':');
+  if (action === 'shape') applyToSelected('shape', (it) => { it.shape = value; });
+  else if (action === 'style') applyToSelected('link', (it) => { it.style = value; });
+  else if (action === 'heads') applyToSelected('link', (it) => { it.heads = value; });
+  else if (action === 'text') applyToSelected('text', (it) => { it.fs = BOARD.textSizes[value]; });
+  else if (action === 'colour') {
+    recolourSelection(value);
+    buildSelectionBar();
+  } else if (action === 'align') alignSelection(value);
+  else if (action === 'front') reorder(true);
+  else if (action === 'back') reorder(false);
+  else if (action === 'duplicate') duplicate();
+  else if (action === 'remove') deleteSelection();
+});
+
+function connectTarget(event) {
+  if (mode !== 'board' || tool !== 'select' || gesture) return null;
+  if (event.target.closest('.connect-dot')) return hoverTarget;
+  const cardEl = activeId === ROOT ? event.target.closest('.card') : null;
+  if (cardEl) return { card: Number(cardEl.dataset.index) };
+  const node = event.target.closest('[data-item]');
+  if (node && node.dataset.space === activeId) {
+    const item = findItem(activeId, node.dataset.item);
+    if (item && CONNECTABLE.has(item.type)) return { item: item.id };
+  }
+  if (hoverTarget) {
+    const r = endRect(activeId, hoverTarget);
+    const p = toWorld(activeId, event.clientX, event.clientY);
+    const reach = BOARD.dotReachPx / runtime(activeId).camera.z;
+    if (r && p.x >= r.x - reach && p.x <= r.x + r.w + reach && p.y >= r.y - reach && p.y <= r.y + r.h + reach) return hoverTarget;
+  }
+  return null;
+}
+
+function renderDots() {
+  const rt = spaces.get(activeId);
+  if (!rt) return;
+  const r = hoverTarget && mode === 'board' && tool === 'select' ? endRect(activeId, hoverTarget) : null;
+  if (!r) {
+    rt.dots?.remove();
+    rt.dots = null;
+    return;
+  }
+  if (!rt.dots) {
+    rt.dots = element('div', 'connect-dots');
+    for (const side of ['up', 'right', 'down', 'left']) {
+      const dot = element('div', 'connect-dot');
+      dot.dataset.side = side;
+      dot.title = 'Drag to connect';
+      rt.dots.append(dot);
+    }
+    rt.world.append(rt.dots);
+  }
+  rt.dots.dataset.target = JSON.stringify(hoverTarget);
+  const off = BOARD.dotOffsetPx / rt.camera.z;
+  const spots = {
+    up: [r.x + r.w / 2, r.y - off],
+    right: [r.x + r.w + off, r.y + r.h / 2],
+    down: [r.x + r.w / 2, r.y + r.h + off],
+    left: [r.x - off, r.y + r.h / 2],
+  };
+  for (const dot of rt.dots.children) {
+    const [x, y] = spots[dot.dataset.side];
+    dot.style.transform = `translate(${x}px, ${y}px)`;
+  }
+}
+
+function setConnectHighlight(end) {
+  for (const el of document.querySelectorAll('.is-connect-target')) el.classList.remove('is-connect-target');
+  if (!end) return;
+  if (end.card !== undefined) cardEls[end.card]?.classList.add('is-connect-target');
+  if (end.item !== undefined) {
+    const p = runtime(activeId).els.get(end.item);
+    (p?.el || p?.group)?.classList.add('is-connect-target');
+  }
 }
 
 function nudge(dx, dy) {
@@ -2348,7 +2838,7 @@ function pasteClip(clip, dx, dy) {
 }
 
 function clipCentre(clip) {
-  const rects = clip.items.filter((it) => it.type !== 'link').map((it) => (it.type === 'sticky' ? { x: it.x, y: it.y, w: it.size, h: it.size } : it.points ? itemRect(activeId, it) : { x: it.x, y: it.y, w: it.w || 0, h: it.h || 0 }));
+  const rects = clip.items.filter((it) => it.type !== 'link').map((it) => (it.type === 'sticky' || it.type === 'sticker' ? { x: it.x, y: it.y, w: it.size, h: it.size } : it.points ? itemRect(activeId, it) : { x: it.x, y: it.y, w: it.w || 0, h: it.h || 0 }));
   if (!rects.length) return { x: 0, y: 0 };
   const minX = Math.min(...rects.map((r) => r.x));
   const minY = Math.min(...rects.map((r) => r.y));
@@ -2466,6 +2956,79 @@ function restore(json) {
   saveDoc();
   updateChrome();
 }
+
+const imagePicker = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+document.body.append(imagePicker);
+imagePicker.addEventListener('change', () => {
+  const files = [...imagePicker.files];
+  imagePicker.value = '';
+  placeImages(files, { x: layout.vw / 2, y: layout.vh / 2 });
+});
+
+function readImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, BOARD.imageMaxPx / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve({ src: canvas.toDataURL('image/webp', BOARD.imageQuality), w: canvas.width, h: canvas.height });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('unreadable image'));
+    };
+    img.src = url;
+  });
+}
+
+async function placeImages(files, screenPoint) {
+  const images = files.filter((file) => file.type.startsWith('image/'));
+  if (!images.length || mode !== 'board') return;
+  const at = toWorld(activeId, screenPoint.x, screenPoint.y);
+  const step = BOARD.pasteOffsetPx / runtime(activeId).camera.z;
+  const placed = [];
+  for (const [k, file] of images.entries()) {
+    try {
+      const { src, w, h } = await readImage(file);
+      const width = Math.min(layout.W * BOARD.imageWidth, w);
+      const height = (width / w) * h;
+      const item = { id: newId('g'), type: 'image', x: at.x - width / 2 + k * step, y: at.y - height / 2 + k * step, w: width, h: height, src };
+      spaceData(activeId).items.push(item);
+      renderItem(activeId, item);
+      placed.push(item.id);
+    } catch {
+      // A file that is not a readable image is skipped.
+    }
+  }
+  if (!placed.length) return;
+  select(activeId, placed);
+  commit();
+  updateChrome();
+}
+
+viewport.addEventListener('dragover', (event) => {
+  if (mode === 'board' && [...event.dataTransfer.types].includes('Files')) event.preventDefault();
+});
+viewport.addEventListener('drop', (event) => {
+  if (mode !== 'board') return;
+  event.preventDefault();
+  placeImages([...event.dataTransfer.files], { x: event.clientX, y: event.clientY });
+});
+
+let pastePending = false;
+window.addEventListener('paste', (event) => {
+  if (mode !== 'board' || isEditing()) return;
+  const files = [...(event.clipboardData?.files || [])].filter((file) => file.type.startsWith('image/'));
+  event.preventDefault();
+  pastePending = false;
+  if (files.length) placeImages(files, pointerAt || { x: layout.vw / 2, y: layout.vh / 2 });
+  else paste();
+});
 
 function requestOpenBoard(item) {
   openBoard({ space: item.space, item }, { returnCamera: { ...runtime(activeId).camera } });
@@ -2772,8 +3335,11 @@ window.addEventListener('keydown', (event) => {
         deleteSelection();
       }
     } else if (key === 'v') {
-      event.preventDefault();
-      paste();
+      pastePending = true;
+      setTimeout(() => {
+        if (pastePending) paste();
+        pastePending = false;
+      }, 40);
     } else if (key === 'd') {
       event.preventDefault();
       duplicate();
@@ -2850,7 +3416,13 @@ window.addEventListener('keyup', (event) => {
 });
 
 window.addEventListener('pointermove', (event) => {
-  if (event.pointerType !== 'touch') pointerAt = { x: event.clientX, y: event.clientY };
+  if (event.pointerType === 'touch') return;
+  pointerAt = { x: event.clientX, y: event.clientY };
+  const next = connectTarget(event);
+  if (JSON.stringify(next) !== JSON.stringify(hoverTarget)) {
+    hoverTarget = next;
+    renderDots();
+  }
 }, { passive: true });
 
 function openFocusedThumb(thumb) {
