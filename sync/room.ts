@@ -78,14 +78,14 @@ export class SyncRoom {
       if (origin === LOADING) return;
       this.queue(update);
       const data = message(MESSAGE_SYNC, (encoder) => syncProtocol.writeUpdate(encoder, update));
-      for (const peer of this.peers) if (peer !== origin) peer.send(data);
+      for (const peer of this.peers) if (peer !== origin && this.current(peer)) peer.send(data);
     });
     this.awareness.on('update', ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }) => {
       const changed = [...added, ...updated, ...removed];
       if (!changed.length) return;
       const data = message(MESSAGE_AWARENESS, (encoder) => encoding.writeVarUint8Array(encoder, awarenessProtocol.encodeAwarenessUpdate(this.awareness, changed)));
       // Everyone hears it, the sender too: the client counts that as the connection being alive.
-      for (const peer of this.peers) peer.send(data);
+      for (const peer of this.peers) if (this.current(peer)) peer.send(data);
     });
   }
 
@@ -114,14 +114,19 @@ export class SyncRoom {
     }
   }
 
+  /**
+   * Whether a connection's note still holds. One that has ended is closed: the client asks the app for a
+   * new note, which also re-checks that the person still has access. Checked on what a connection sends
+   * and on what it would be sent, so a quiet connection stops hearing once its note ends.
+   */
+  private current(peer: Peer): boolean {
+    if (peer.identity.expires * 1000 > this.now()) return true;
+    peer.close(CLOSE_EXPIRED, 'expired');
+    return false;
+  }
+
   receive(peer: Peer, data: Uint8Array) {
-    if (this.removed) return;
-    // A note that has ended closes the connection; the client asks the app for a new one, which also
-    // re-checks that the person still has access.
-    if (peer.identity.expires * 1000 <= this.now()) {
-      peer.close(CLOSE_EXPIRED, 'expired');
-      return;
-    }
+    if (this.removed || !this.current(peer)) return;
     const decoder = decoding.createDecoder(data);
     const type = decoding.readVarUint(decoder);
     if (type === MESSAGE_SYNC) {

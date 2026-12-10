@@ -14,7 +14,7 @@ const SYNC_SECRET = 'check-secret-for-local-runs-0123456789abcdef';
 export async function writeIntoRoom(surfaceId: string, records: [string, Json][], texts: Record<string, string | Rich>) {
   const token = await signToken({ s: surfaceId, u: 'test-writer', n: 'Test', r: 'owner', e: Math.floor(Date.now() / 1000) + 120 }, SYNC_SECRET);
   const doc = new Y.Doc();
-  const provider = new WebsocketProvider(`${SYNC_URL}/rooms`, surfaceId, doc, { params: { token }, WebSocketPolyfill: WebSocket as never, disableBc: true });
+  const provider = new WebsocketProvider(`${SYNC_URL}/rooms`, surfaceId, doc, { protocols: ['xdocs', token], WebSocketPolyfill: WebSocket as never, disableBc: true });
   await new Promise<void>((resolve) => provider.once('sync', () => resolve()));
   const store = yjsStore(doc, provider.awareness);
   store.seed(diff(store.records(), new Map([...store.records(), ...records])));

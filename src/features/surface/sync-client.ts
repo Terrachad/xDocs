@@ -11,6 +11,8 @@ const CLOSE_EXPIRED = 4401;
 const CLOSE_GONE = 4404;
 /** How long the first sync may take before the surface says it could not connect. */
 const FIRST_SYNC_MS = 20_000;
+/** The subprotocol the sync server answers with (sync/worker.ts). */
+const PROTOCOL = 'xdocs';
 
 export type Lost = 'deleted' | 'no-access';
 
@@ -25,7 +27,8 @@ export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = 
   const first = await note(surfaceId);
   const doc = new Y.Doc();
   // Tabs in one browser meet on the server like anyone else, so what is tested is what people get.
-  const provider = new WebsocketProvider(`${first.url}/rooms`, surfaceId, doc, { params: { token: first.token }, disableBc: true });
+  // The note goes as a WebSocket subprotocol, so it never shows in an address or a request log.
+  const provider = new WebsocketProvider(`${first.url}/rooms`, surfaceId, doc, { protocols: [PROTOCOL, first.token], disableBc: true });
   let left = false;
   provider.on('closed', (event: { code: number }) => {
     if (left) return;
@@ -37,7 +40,7 @@ export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = 
     note(surfaceId).then(
       (next) => {
         if (left) return;
-        provider.params.token = next.token;
+        provider.protocols = [PROTOCOL, next.token];
         provider.connect();
       },
       (error: { lost?: Lost }) => {

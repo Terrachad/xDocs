@@ -16,7 +16,9 @@ function frame(type: number, write: (encoder: encoding.Encoder) => void) {
 }
 
 /** A client the way a browser is one: a document, presence, and the standard protocol over a pretend socket. */
-function connect(room: SyncRoom, name: string, role: Role, expires = later()) {
+function connect(first: SyncRoom, name: string, role: Role, expires = later()) {
+  // The room this client talks to; a test can hand the connection over to another, as after a rest.
+  let room = first;
   const doc = new Y.Doc();
   const awareness = new awarenessProtocol.Awareness(doc);
   awareness.setLocalState(null);
@@ -53,7 +55,11 @@ function connect(room: SyncRoom, name: string, role: Role, expires = later()) {
     const update = clientId === doc.clientID ? awarenessProtocol.encodeAwarenessUpdate(awareness, [clientId]) : forged(clientId, state);
     room.receive(peer, frame(MESSAGE_AWARENESS, (encoder) => encoding.writeVarUint8Array(encoder, update)));
   };
-  return { doc, awareness, peer, present, closed: () => closed, heard: () => heard, text: () => doc.getText('t').toString() };
+  const moveTo = (next: SyncRoom) => {
+    room = next;
+    next.join(peer);
+  };
+  return { doc, awareness, peer, present, moveTo, closed: () => closed, heard: () => heard, text: () => doc.getText('t').toString() };
 }
 
 /** A presence update claiming someone else's client id. */
@@ -151,5 +157,25 @@ describe('a live room', () => {
     const again = new SyncRoom(storage);
     await again.load();
     expect(again.doc.getText('t').toString()).toBe('a'.repeat(130));
+  });
+
+  it('after a rest, greets the connections it kept, which send back what was never written out', async () => {
+    const storage = memoryStorage();
+    const room = new SyncRoom(storage);
+    await room.load();
+    const a = connect(room, 'Ada', 'edit');
+    const b = connect(room, 'Bea', 'edit');
+    a.doc.getText('t').insert(0, 'Written');
+    await room.flush();
+    // This edit reaches the room but the room rests before writing it out.
+    a.doc.getText('t').insert(7, ' and not yet');
+    const woken = new SyncRoom(storage);
+    await woken.load();
+    expect(woken.doc.getText('t').toString()).toBe('Written');
+    a.moveTo(woken);
+    b.moveTo(woken);
+    expect(woken.doc.getText('t').toString()).toBe('Written and not yet');
+    b.doc.getText('t').insert(0, '> ');
+    expect(a.text()).toBe('> Written and not yet');
   });
 });

@@ -9,7 +9,7 @@ export const syncUrl = () => process.env.SYNC_URL?.replace(/\/+$/, '') || null;
 export const syncEnabled = () => Boolean(syncUrl() && process.env.SYNC_SECRET);
 
 /** How long a note lasts. The browser asks for a new one when the server closes an old one. */
-const NOTE_SECONDS = 15 * 60;
+const NOTE_SECONDS = Number(process.env.SYNC_NOTE_SECONDS) || 15 * 60;
 
 export function roomNote(surfaceId: string, who: { id: string; name: string }, role: Exclude<SyncRole, 'admin'>) {
   const ends = Math.floor(Date.now() / 1000) + NOTE_SECONDS;

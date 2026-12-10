@@ -98,3 +98,78 @@ test('someone who can only comment comments on page words, and the owner sees it
   await expect(owner.locator('.comments-button .count')).toHaveText('1');
   await expect.poll(() => owner.evaluate(() => (CSS.highlights.get('xdocs-comment') as Highlight | undefined)?.size ?? 0)).toBe(1);
 });
+
+test('an access note that ends while someone works is replaced without them noticing', async ({ browser }) => {
+  const { signToken } = await import('../src/lib/sync-token');
+  const owner = await account(browser, 'Ada');
+  await owner.getByRole('button', { name: 'New surface' }).click();
+  await ready(owner);
+  const surface = owner.url();
+  const link = await shareLink(owner, 'Can edit');
+  const other = await account(browser, 'Bea');
+  await other.goto(link);
+  await ready(other);
+
+  // Bea's first note is cut to a few seconds, signed as the test sync server would.
+  let notes = 0;
+  await other.route('**/api/surfaces/*/sync', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { url: string; token: string };
+    notes += 1;
+    if (notes === 1) {
+      const claims = JSON.parse(Buffer.from(body.token.split('.')[0]!, 'base64url').toString());
+      body.token = await signToken({ ...claims, e: Math.floor(Date.now() / 1000) + 4 }, 'check-secret-for-local-runs-0123456789abcdef');
+    }
+    await route.fulfill({ response, json: body });
+  });
+  await other.goto(surface);
+  await ready(other);
+  await other.keyboard.press('s');
+  await other.mouse.click(700, 420);
+  await other.keyboard.type('Before');
+  await other.keyboard.press('Escape');
+  await expect(owner.locator('.world > .sticky')).toHaveText(['Before']);
+  await other.waitForTimeout(5000);
+  await other.keyboard.press('s');
+  await other.mouse.click(1100, 420);
+  await other.keyboard.type('After');
+  await other.keyboard.press('Escape');
+  await expect(owner.locator('.world > .sticky')).toHaveText(['Before', 'After']);
+  expect(notes).toBeGreaterThan(1);
+});
+
+test('deleting rows and pages, and undoing it, shows the same for the other person', async ({ browser }) => {
+  const owner = await account(browser, 'Ada');
+  await owner.getByRole('button', { name: /^Project plan/ }).click();
+  await ready(owner);
+  const link = await shareLink(owner, 'Can edit');
+  const other = await account(browser, 'Bea');
+  await other.goto(link);
+  await ready(other);
+  await owner.locator('.card').click();
+  await reading(owner);
+  await other.locator('.card').click();
+  await reading(other);
+  const milestones = (page: Page) => page.locator('.card.is-open .table-block').nth(1);
+  await expect(milestones(other).locator('tr')).toHaveCount(4);
+
+  await milestones(owner).locator('tr').nth(1).locator('.cell').first().click({ button: 'right' });
+  await owner.locator('.table-menu').getByRole('menuitem', { name: 'Delete row' }).click();
+  await expect(milestones(other).locator('tr')).toHaveCount(3);
+  await owner.keyboard.press('Control+z');
+  await expect(milestones(other).locator('tr')).toHaveCount(4);
+  await expect(milestones(other).locator('td').first()).toHaveText('Design agreed');
+
+  owner.once('dialog', (dialog) => dialog.accept());
+  await owner.getByRole('button', { name: 'Page options' }).click();
+  await owner.getByRole('menu', { name: 'Page' }).getByRole('menuitem', { name: 'Delete page' }).click();
+  await owner.waitForFunction(() => !document.documentElement.classList.contains('is-reading-page') && !location.hash);
+  await other.keyboard.press('Escape');
+  await other.keyboard.press('Escape');
+  await expect(other.locator('.card')).toHaveCount(0);
+  await owner.keyboard.press('Control+z');
+  await expect(other.locator('.card')).toHaveCount(1);
+  await other.locator('.card').click();
+  await reading(other);
+  await expect(milestones(other).locator('td').first()).toHaveText('Design agreed');
+});

@@ -21,6 +21,8 @@ const CHUNK_BYTES = 1_000_000;
 /** Keys per storage call, under Cloudflare's 128. */
 const KEYS_PER_CALL = 100;
 const MIN_SECRET = 32;
+/** The subprotocol the client asks for; the server answers with it alone, never echoing the note. */
+const PROTOCOL = 'xdocs';
 
 const logKey = (n: number) => `log:${String(n).padStart(10, '0')}`;
 
@@ -35,8 +37,7 @@ function objectStorage(storage: DurableObjectStorage): RoomStorage {
   let next = 0;
   return {
     async load() {
-      const meta = (await storage.get<{ chunks: number; next: number }>('meta')) ?? { chunks: 0, next: 0 };
-      next = meta.next;
+      const meta = (await storage.get<{ chunks: number }>('meta')) ?? { chunks: 0 };
       const updates: Uint8Array[] = [];
       if (meta.chunks) {
         const keys = Array.from({ length: meta.chunks }, (_, k) => `snap:${k}`);
@@ -54,13 +55,15 @@ function objectStorage(storage: DurableObjectStorage): RoomStorage {
         updates.push(whole);
       }
       const log = await storage.list<Uint8Array>({ prefix: 'log:' });
-      for (const update of log.values()) updates.push(update);
+      for (const [key, update] of log) {
+        updates.push(update);
+        next = Math.max(next, Number(key.slice(4)));
+      }
       return updates;
     },
     async append(update) {
       next += 1;
-      const meta = (await storage.get<{ chunks: number; next: number }>('meta')) ?? { chunks: 0, next: 0 };
-      await storage.put({ [logKey(next)]: update, meta: { ...meta, next } });
+      await storage.put(logKey(next), update);
     },
     async replace(state) {
       // The snapshot goes in first; the log it replaces goes after. Applying an update twice changes
@@ -72,7 +75,7 @@ function objectStorage(storage: DurableObjectStorage): RoomStorage {
         count += 1;
       }
       for (const group of inGroups(Object.entries(chunks), KEYS_PER_CALL)) await storage.put(Object.fromEntries(group));
-      await storage.put('meta', { chunks: count, next });
+      await storage.put('meta', { chunks: count });
       const old = [...(await storage.list({ prefix: 'log:' })).keys()];
       for (const group of inGroups(old, KEYS_PER_CALL)) await storage.delete(group);
     },
@@ -84,7 +87,7 @@ function objectStorage(storage: DurableObjectStorage): RoomStorage {
 }
 
 export class SurfaceRoom extends DurableObject<Env> {
-  private readonly room: SyncRoom;
+  private room: SyncRoom;
   private readonly peers = new WeakMap<WebSocket, Peer>();
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -94,10 +97,12 @@ export class SurfaceRoom extends DurableObject<Env> {
       await this.room.load();
       // Connections kept through a rest come back as they were, and are greeted again, so each client
       // sends anything the room had not written out.
-      for (const socket of ctx.getWebSockets()) {
+      const kept = ctx.getWebSockets();
+      for (const socket of kept) {
         const peer = this.peerFor(socket);
         if (peer) this.room.join(peer);
       }
+      if (kept.length) console.log(JSON.stringify({ event: 'room-woke', connections: kept.length }));
     });
   }
 
@@ -134,12 +139,17 @@ export class SurfaceRoom extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const room = url.pathname.split('/').pop() ?? '';
-    const bearer = request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
-    const claims = await readToken(url.searchParams.get('token') ?? bearer, this.env.SYNC_SECRET);
+    // Browsers cannot set headers on a WebSocket, so the note comes as its second subprotocol
+    // ("xdocs", then the note); the app's own requests carry it as a bearer token.
+    const offered = (request.headers.get('sec-websocket-protocol') ?? '').split(',').map((part) => part.trim());
+    const note = offered[0] === PROTOCOL ? (offered[1] ?? '') : (request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '');
+    const claims = await readToken(note, this.env.SYNC_SECRET);
 
     if (request.method === 'DELETE') {
       if (!claims || claims.r !== 'admin' || claims.s !== room) return new Response('Not allowed', { status: 403 });
       await this.room.remove();
+      this.room = new SyncRoom(objectStorage(this.ctx.storage));
+      await this.room.load();
       return new Response(null, { status: 204 });
     }
     if (request.headers.get('upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
@@ -151,13 +161,13 @@ export class SurfaceRoom extends DurableObject<Env> {
     if (!claims || claims.r === 'admin' || claims.s !== room) {
       server.accept();
       server.close(claims && claims.s !== room ? CLOSE_WRONG_ROOM : CLOSE_EXPIRED, 'not allowed');
-      return new Response(null, { status: 101, webSocket: client });
+      return new Response(null, { status: 101, webSocket: client, headers: { 'sec-websocket-protocol': PROTOCOL } });
     }
     this.ctx.acceptWebSocket(server);
     const attachment: Attachment = { u: claims.u, n: claims.n, r: claims.r, e: claims.e, c: [] };
     server.serializeAttachment(attachment);
     this.room.join(this.peerFor(server)!);
-    return new Response(null, { status: 101, webSocket: client });
+    return new Response(null, { status: 101, webSocket: client, headers: { 'sec-websocket-protocol': PROTOCOL } });
   }
 
   async webSocketMessage(socket: WebSocket, message: ArrayBuffer | string) {
