@@ -27,6 +27,8 @@ type SurfaceProps = {
   live: boolean;
   readOnly: boolean;
   canShare: boolean;
+  /** Whether this person may leave comments: everyone but those who can only view. */
+  canComment: boolean;
   /** A surface this one is a fresh copy of: its content is copied in before the board opens. */
   copyFrom?: string | null;
 };
@@ -47,7 +49,7 @@ function liveClient() {
  * Opens the surface's store (its Liveblocks room when live sync is set up, this browser otherwise),
  * then mounts the engine on it. Leaving takes both down again.
  */
-export function Surface({ id, title, template, live, readOnly, canShare, copyFrom = null }: SurfaceProps) {
+export function Surface({ id, title, template, live, readOnly, canShare, canComment, copyFrom = null }: SurfaceProps) {
   const host = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -110,7 +112,9 @@ export function Surface({ id, title, template, live, readOnly, canShare, copyFro
         pages: seed ? seed.pages : [],
         board: seed && 'board' in seed ? seed.board : null,
         title,
-        markup: surfaceMarkup({ title, intro: seed ? seed.intro : undefined, canShare, readOnly }),
+        markup: surfaceMarkup({ title, intro: seed ? seed.intro : undefined, canShare, readOnly, canComment }),
+        surfaceId: id,
+        canComment,
         store,
         readOnly,
         canRename: canShare,
@@ -135,7 +139,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, copyFro
       leave();
       html.classList.remove(...SURFACE_CLASSES);
     };
-  }, [id, title, template, live, readOnly, canShare, copyFrom]);
+  }, [id, title, template, live, readOnly, canShare, canComment, copyFrom]);
 
   if (failed) {
     return (

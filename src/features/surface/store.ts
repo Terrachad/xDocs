@@ -74,6 +74,10 @@ export interface SurfaceStore {
   setCursor(cursor: Cursor | null): void;
   /** Everyone else here, now and whenever that changes. */
   onPeers(listener: (peers: Peer[]) => void): () => void;
+  /** Tells everyone else here that the comments changed, so they fetch them again. */
+  signalComments(): void;
+  /** Someone else changed the comments. */
+  onComments(listener: () => void): () => void;
   destroy(): void;
 }
 
@@ -282,6 +286,19 @@ export function localStore(surfaceId: string): SurfaceStore {
     // Nobody else can be here without live sync.
     setCursor() {},
     onPeers: () => () => {},
+    // Other tabs of this browser hear about new comments through storage.
+    signalComments() {
+      try {
+        localStorage.setItem(`${key}-comments`, String(Date.now()));
+      } catch {
+        // Without storage the other tabs see new comments when they come back into view.
+      }
+    },
+    onComments(listener) {
+      const heard = (event: StorageEvent) => event.key === `${key}-comments` && listener();
+      window.addEventListener('storage', heard);
+      return () => window.removeEventListener('storage', heard);
+    },
     destroy() {
       endTyping();
       window.removeEventListener('storage', onStorage);
@@ -315,6 +332,7 @@ export async function liveStore(room: Room): Promise<SurfaceStore> {
   const listeners = new Set<(changes: Change[]) => void>();
   let grouping = false;
   let typingTimer = 0;
+  let commentsTick = 0;
   // While someone types, the room's history holds the keystrokes back and lands them as one step.
   const endTyping = () => {
     if (!typingTimer) return;
@@ -487,6 +505,25 @@ export async function liveStore(room: Room): Promise<SurfaceStore> {
         );
       send();
       return room.subscribe('others', send);
+    },
+    // A count in presence rather than a broadcast: people who may only comment can always write presence.
+    signalComments() {
+      commentsTick += 1;
+      room.updatePresence({ comments: commentsTick });
+    },
+    onComments(listener) {
+      const seen = new Map<number, number>();
+      const check = () => {
+        let changed = false;
+        for (const other of room.getOthers()) {
+          const tick = (other.presence as { comments?: number }).comments;
+          if (typeof tick !== 'number') continue;
+          if (seen.get(other.connectionId) !== tick) changed = true;
+          seen.set(other.connectionId, tick);
+        }
+        if (changed) listener();
+      };
+      return room.subscribe('others', check);
     },
     destroy() {
       endTyping();

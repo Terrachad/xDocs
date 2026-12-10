@@ -3,19 +3,25 @@
 const escape = (text: string) =>
   text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 
-export function surfaceMarkup(options: { title: string; intro?: string; canShare?: boolean; readOnly?: boolean }): string {
+export function surfaceMarkup(options: { title: string; intro?: string; canShare?: boolean; readOnly?: boolean; canComment?: boolean }): string {
   const title = escape(options.title);
   const intro = options.intro ? escape(options.intro) : '';
   const share = options.canShare
     ? '<button class="share-button" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14 20 4M13.5 4H20v6.5M18 14.5v4a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6h4"/></svg><span>Share</span></button>'
     : '';
-  const viewing = options.readOnly ? '<p class="view-only-note">You can view this surface</p>' : '';
+  const viewing = options.readOnly ? `<p class="view-only-note">${options.canComment ? 'You can comment on this surface' : 'You can view this surface'}</p>` : '';
+  // Everyone who can open a surface reads its comments.
+  const comments =
+    '<button class="comments-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Comments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8.5l-4.5 4v-4h-2z"/></svg><span class="comments-label">Comments</span><span class="count"></span></button>';
   return `<header class="chrome">
   <a class="wordmark" href="/" aria-label="xDocs, home"><img src="/media/xdocs-wordmark.png" alt="" width="954" height="156"></a>
   <button class="back" type="button"><span class="back-label">${title}</span><span class="key">Esc</span></button>
   <p class="place" aria-live="polite"></p>
-  ${share}${viewing}
-  <button class="page-menu-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Page options" title="Page options" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></button>
+  <div class="chrome-actions">
+    ${share}${viewing}
+    ${comments}
+    <button class="page-menu-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Page options" title="Page options" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></button>
+  </div>
   <button class="mode-switch" type="button" role="switch" aria-checked="false"><span class="mode-label">Focus</span><span class="mode-track" aria-hidden="true"><span class="mode-knob"></span></span></button>
 </header>
 <p class="empty-board" hidden>An empty board. Pick a tool below and start.</p>
@@ -45,7 +51,7 @@ export function surfaceMarkup(options: { title: string; intro?: string; canShare
 <dialog class="keys" aria-labelledby="keys-title">
   <h2 id="keys-title">Keyboard</h2>
   <dl>
-    <div><dt>V S R L T F P H E I B</dt><dd>Select, sticky, shape, connector, text, section, pen, highlighter, sticker, image, board</dd></div>
+    <div><dt>V S R L T F P H E I B C</dt><dd>Select, sticky, shape, connector, text, section, pen, highlighter, sticker, image, board, comment</dd></div>
     <div><dt>Ctrl+Z, Ctrl+Shift+Z</dt><dd>Undo, redo</dd></div>
     <div><dt>Ctrl+C, X, V, D</dt><dd>Copy, cut, paste at the pointer, duplicate</dd></div>
     <div><dt>Ctrl+A</dt><dd>Select everything</dd></div>

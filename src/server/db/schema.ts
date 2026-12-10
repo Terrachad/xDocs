@@ -1,4 +1,5 @@
 import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import type { Anchor } from '@/lib/anchors';
 import type { Preview } from '@/lib/preview';
 import type { Template } from '@/lib/templates';
 
@@ -135,4 +136,39 @@ export const shareLink = pgTable(
   (table) => [index('share_link_surface_idx').on(table.surfaceId)],
 );
 
-export const schema = { user, session, account, verification, rateLimit, surface, member, shareLink };
+/**
+ * A conversation on a surface, pinned to words of a page or a spot on a board. Threads outlive the page
+ * or board they sit on, since undo can bring those back; a thread whose place is gone is listed apart.
+ */
+export const thread = pgTable(
+  'thread',
+  {
+    id: text('id').primaryKey(),
+    surfaceId: text('surface_id')
+      .notNull()
+      .references(() => surface.id, { onDelete: 'cascade' }),
+    anchor: jsonb('anchor').$type<Anchor>().notNull(),
+    resolved: boolean('resolved').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (table) => [index('thread_surface_idx').on(table.surfaceId)],
+);
+
+/** One comment in a thread. Its author's name is kept with it, so it still reads right if the account goes. */
+export const comment = pgTable(
+  'comment',
+  {
+    id: text('id').primaryKey(),
+    threadId: text('thread_id')
+      .notNull()
+      .references(() => thread.id, { onDelete: 'cascade' }),
+    authorId: text('author_id').references(() => user.id, { onDelete: 'set null' }),
+    authorName: text('author_name').notNull(),
+    body: text('body').notNull(),
+    createdAt: createdAt(),
+    editedAt: timestamp('edited_at'),
+  },
+  (table) => [index('comment_thread_idx').on(table.threadId)],
+);
+
+export const schema = { user, session, account, verification, rateLimit, surface, member, shareLink, thread, comment };

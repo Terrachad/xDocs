@@ -2,13 +2,14 @@
 // mountSurface() builds it inside `host` and returns destroy(), which removes every listener it added.
 // What it draws is kept in `store` (see store.ts) as flat records, so several people can edit at once.
 
+import { locateQuote, textAnchor } from '@/lib/anchors';
 import { randomId } from '@/lib/ids';
 import { fileName, pageToMarkdown, wordCount } from './export';
 import { blocksFromHtml, blocksFromText } from './paste';
 import { applyChanges, diff, flatten, isKnown, unflatten } from './records';
 import { asRich, attrsForTyping, fromPlain, rangeHas, rangeValue, richLength, richText, safeHref, sliceRich } from './rich';
-import { textChange } from './store';
-import { caretOnEdgeLine, caretRect, offsetAtPoint, offsetsIn, renderRich, selectIn, showsRich } from './text-dom';
+import { colourFor, textChange } from './store';
+import { caretOnEdgeLine, caretRect, offsetAtPoint, offsetsIn, pointAt, renderRich, selectIn, showsRich } from './text-dom';
 
 /**
  * @param {HTMLElement} host
@@ -19,12 +20,14 @@ import { caretOnEdgeLine, caretRect, offsetAtPoint, offsetsIn, renderRich, selec
  *   markup: string,
  *   store: import('./store').SurfaceStore,
  *   readOnly?: boolean,
+ *   canComment?: boolean,
+ *   surfaceId?: string | null,
  *   canRename?: boolean,
  *   onRename?: (name: string) => Promise<string | null>,
  *   onChange?: (doc: object) => void,
  * }} options
  */
-export function mountSurface(host, { pages: seedPages, board: seedBoard = null, title, markup, store, readOnly = false, canRename = false, onRename = async () => null, onChange = () => {} }) {
+export function mountSurface(host, { pages: seedPages, board: seedBoard = null, title, markup, store, readOnly = false, canComment = false, surfaceId = null, canRename = false, onRename = async () => null, onChange = () => {} }) {
 let pages = [];
 let destroyed = false;
 const cleanups = [];
@@ -146,7 +149,10 @@ const SPACE_TOOLS = [
   { tool: 'sticker', key: 'e', label: 'Sticker, pick one from the row' },
   { tool: 'image', key: 'i', label: 'Image from your files', action: true },
   { tool: 'board', key: 'b', label: 'Board inside this board' },
+  { tool: 'comment', key: 'c', label: 'Comment, then click where it belongs' },
 ];
+// What someone who may only comment can pick on a board.
+const COMMENT_TOOLS = [SPACE_TOOLS[0], SPACE_TOOLS[SPACE_TOOLS.length - 1]];
 // The surface's own board also makes pages.
 const ROOT_TOOLS = [...SPACE_TOOLS, { tool: 'page', key: 'n', label: 'New page', action: true }];
 
@@ -177,6 +183,7 @@ const ICONS = {
   duplicate: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.75"/><rect x="4.5" y="4.5" width="11" height="11" rx="2.75"/>',
   remove: '<path d="M5 7h14M10 4.5h4M7 7l1 12.5h8L17 7"/>',
   rename: '<path d="M4.5 19.5h4.2L19 9.2 14.8 5 4.5 15.3z"/><path d="M12.6 7.2l4.2 4.2"/>',
+  comment: '<path d="M4.5 5.5h15v10h-8.5l-4.5 4v-4h-2z"/>',
   'align-left': '<path d="M4.5 4v16M8 8h11M8 16h7"/>',
   'align-centre': '<path d="M12 4v16M6.5 8h11M8.5 16h7"/>',
   'align-right': '<path d="M19.5 4v16M5 8h11M9 16h7"/>',
@@ -2278,12 +2285,13 @@ function buildToolbar(set) {
 }
 
 function currentTools() {
+  if (viewOnly) return canComment && mode === 'board' ? COMMENT_TOOLS : [SPACE_TOOLS[0]];
   if (mode === 'reading') return PAGE_TOOLS;
   return activeId === ROOT ? ROOT_TOOLS : SPACE_TOOLS;
 }
 
 function setTool(next) {
-  if (viewOnly && next !== 'select') return;
+  if (viewOnly && next !== 'select' && !(canComment && next === 'comment')) return;
   const set = currentTools();
   const entry = set.find((t) => t.tool === next);
   if (!entry) return;
@@ -2298,7 +2306,7 @@ function setTool(next) {
   tool = next;
   // Words can be written with Select; the pen, highlighter and stickies draw over them instead.
   if (mode === 'reading' && focus >= 0) setWritable(focus, next === 'select');
-  for (const name of ['select', 'sticky', 'shape', 'connector', 'text', 'section', 'pen', 'marker', 'board', 'sticker']) root.classList.remove(`tool-${name}`);
+  for (const name of ['select', 'sticky', 'shape', 'connector', 'text', 'section', 'pen', 'marker', 'board', 'sticker', 'comment']) root.classList.remove(`tool-${name}`);
   root.classList.add(`tool-${next}`);
   buildToolbar(set);
 }
@@ -2579,7 +2587,7 @@ function capture(g) {
 
 // A finger draws when a drawing tool is chosen; with Select it moves the board, and two fingers pinch.
 let drawingPointer = null;
-const fingerDraws = (event) => event.pointerType === 'touch' && tool !== 'select' && !viewOnly;
+const fingerDraws = (event) => event.pointerType === 'touch' && tool !== 'select' && (!viewOnly || (canComment && tool === 'comment'));
 const ownPointer = (event) => event.pointerType !== 'touch' || event.pointerId === drawingPointer;
 
 function onPointerDown(event) {
@@ -2596,6 +2604,13 @@ function onPointerDown(event) {
   if (isEditing()) document.activeElement.blur();
   const start = { x: event.clientX, y: event.clientY };
   const at = toWorld(activeId, start.x, start.y);
+  if (tool === 'comment' && event.button === 0) {
+    event.preventDefault();
+    const k = CANON / layout.W;
+    startDraft({ kind: 'board', space: activeId, x: toThousandths(at.x * k), y: toThousandths(at.y * k) });
+    setTool('select');
+    return;
+  }
   const cardEl = activeId === ROOT ? event.target.closest('.card') : null;
   const node = event.target.closest('[data-item]');
   const item = node && node.dataset.space === activeId ? findItem(activeId, node.dataset.item) : null;
@@ -3775,6 +3790,7 @@ function renderPeers() {
       peerEls.delete(key);
     }
   }
+  renderPins();
 }
 
 const HERE_SHOWN = 4;
@@ -4263,6 +4279,7 @@ const STYLE_BUTTONS = [
   { style: 'code', label: 'Inline code', keys: 'Ctrl+E', glyph: '<span class="mono">{}</span>' },
 ];
 const HIGHLIGHTS = ['lemon', 'mint', 'sky', 'lilac', 'coral', 'tangerine'];
+const COMMENT_GLYPH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8.5l-4.5 4v-4h-2z"/></svg>';
 const LINK_GLYPH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.2 13.8a3.6 3.6 0 0 0 5.1 0l3.3-3.3a3.6 3.6 0 0 0-5.1-5.1l-1.3 1.3"/><path d="M13.8 10.2a3.6 3.6 0 0 0-5.1 0l-3.3 3.3a3.6 3.6 0 0 0 5.1 5.1l1.3-1.3"/></svg>';
 
 let barFor = null;
@@ -4270,6 +4287,12 @@ let highlightOpen = false;
 function buildFormatBar() {
   const block = barFor && barFor.block;
   const current = block ? BLOCK_CHOICES.find((choice) => choice.shape.kind === block.kind && (block.kind !== 'h' || choice.shape.level === levelOf(block))) : null;
+  const writes = !viewOnly && stylesAllowed(barFor);
+  const comment = canComment ? `<button type="button" data-bar="comment" aria-label="Comment" title="Comment">${COMMENT_GLYPH}<span>Comment</span></button>` : '';
+  if (!writes) {
+    formatBar.innerHTML = comment;
+    return;
+  }
   const turn =
     block && block.kind !== 'table'
       ? `<button type="button" class="turn" data-bar="turn" aria-haspopup="listbox" title="Turn into">${current ? current.label : 'Text'}<span class="caret" aria-hidden="true"></span></button><span class="rule" aria-hidden="true"></span>`
@@ -4281,31 +4304,35 @@ function buildFormatBar() {
     '<button type="button" data-bar="highlight" aria-label="Highlight (Ctrl+Shift+H)" title="Highlight (Ctrl+Shift+H)" aria-haspopup="true"><span class="swatch"></span></button>' +
     (highlightOpen
       ? `<span class="swatches">${HIGHLIGHTS.map((c) => `<button type="button" data-highlight="${c}" style="--c: var(--${c})" aria-label="Highlight ${c}" title="${c}"></button>`).join('')}<button type="button" data-highlight="none" aria-label="No highlight" title="No highlight"></button></span>`
-      : '');
+      : '') +
+    (comment ? `<span class="rule" aria-hidden="true"></span>${comment}` : '');
 }
 
 /** Shows the format bar over a selection of words, or hides it. */
 function renderFormatBar() {
   const selected = document.getSelection();
   const el = writableFrom(selected && selected.anchorNode);
-  const at = el && mode === 'reading' && !viewOnly ? locate(el) : null;
+  const at = el && mode === 'reading' && (!viewOnly || canComment) ? locate(el) : null;
   const range = at ? offsetsIn(el) : null;
-  if (!at || !range || range.start === range.end || !stylesAllowed(at) || !blockMenu.hidden || !linkEditor.hidden) {
+  const usable = at && ((!viewOnly && stylesAllowed(at)) || canComment);
+  if (!at || !range || range.start === range.end || !usable || !blockMenu.hidden || !linkEditor.hidden || cardFor) {
     formatBar.hidden = true;
     barFor = null;
     highlightOpen = false;
     return;
   }
-  const same = barFor && barFor.key === at.key && barFor.block === at.block && barFor.kind === at.block.kind;
-  barFor = { ...at, kind: at.block.kind };
+  const same = barFor && barFor.key === at.key && barFor.block === at.block && barFor.kind === (at.block && at.block.kind);
+  barFor = { ...at, kind: at.block && at.block.kind };
   if (!same || !formatBar.childElementCount) buildFormatBar();
   const rich = store.readRich(at.key);
   for (const button of formatBar.querySelectorAll('[data-style]')) {
     button.setAttribute('aria-pressed', String(rangeHas(rich, range.start, range.end, button.dataset.style)));
   }
-  formatBar.querySelector('[data-bar="link"]').setAttribute('aria-pressed', String(Boolean(rangeValue(rich, range.start, range.end, 'link'))));
+  const linkButton = formatBar.querySelector('[data-bar="link"]');
+  if (linkButton) linkButton.setAttribute('aria-pressed', String(Boolean(rangeValue(rich, range.start, range.end, 'link'))));
   const lit = rangeValue(rich, range.start, range.end, 'highlight');
-  formatBar.querySelector('.swatch').style.setProperty('--c', lit ? `var(--${lit})` : 'transparent');
+  const swatch = formatBar.querySelector('.swatch');
+  if (swatch) swatch.style.setProperty('--c', lit ? `var(--${lit})` : 'transparent');
   formatBar.hidden = false;
   placeOver(formatBar, caretRect());
 }
@@ -4329,7 +4356,11 @@ formatBar.addEventListener('click', (event) => {
   const at = locate(barFor.el);
   if (!at) return;
   if (button.dataset.style) toggleStyle(at, button.dataset.style);
-  else if (button.dataset.bar === 'link') openLinkEditor(at);
+  else if (button.dataset.bar === 'comment') {
+    const range = selectionIn(at);
+    const box = caretRect();
+    startDraft(textAnchor(at.page.slug, at.key, at.el.textContent, range.start, range.end), box);
+  } else if (button.dataset.bar === 'link') openLinkEditor(at);
   else if (button.dataset.bar === 'highlight') {
     highlightOpen = !highlightOpen;
     buildFormatBar();
@@ -5628,6 +5659,552 @@ pageMenu.addEventListener('focusout', () => {
   }, 0);
 });
 
+// ---- Comments -----------------------------------------------------------------------------------
+// Threads live in the app's database: people who may only comment can leave them, and they last without
+// live sync. Each screen fetches them again when someone else signals a change, when the window comes
+// back into view, and after its own posts. On a board a thread is a pin; on a page it marks its words.
+
+const commentsUrl = surfaceId ? `/api/surfaces/${encodeURIComponent(surfaceId)}/comments` : null;
+const commentsButton = host.querySelector('.comments-button');
+const commentsCount = commentsButton ? commentsButton.querySelector('.count') : null;
+const commentPins = element('div', 'comment-pins');
+const commentPanel = element('aside', 'comment-panel');
+commentPanel.setAttribute('aria-label', 'Comments');
+commentPanel.hidden = true;
+const threadCard = element('div', 'thread-card');
+threadCard.setAttribute('role', 'dialog');
+threadCard.setAttribute('aria-label', 'Comment thread');
+threadCard.hidden = true;
+host.append(commentPins, commentPanel, threadCard);
+const COMMENT_MARK = 'xdocs-comment';
+const pinEls = new Map();
+// Where each thread on a page sits now: its element and the range of its words.
+const placed = new Map();
+let threads = [];
+let myId = null;
+const meId = () => myId;
+let showResolved = false;
+// The open thread card: a thread by id, or a new comment not posted yet.
+let cardFor = null;
+
+const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+function when(iso) {
+  const seconds = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (seconds < 60) return 'just now';
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
+  return shortDate.format(new Date(iso));
+}
+const initial = (name) => (name || '?').trim().charAt(0).toUpperCase() || '?';
+const visible = (t) => showResolved || !t.resolved || (cardFor && cardFor.id === t.id);
+
+async function loadThreads() {
+  if (!commentsUrl || destroyed) return;
+  try {
+    const response = await fetch(commentsUrl, { cache: 'no-store' });
+    if (!response.ok) return;
+    const data = await response.json();
+    myId = data.me || myId;
+    setThreads(data.threads || []);
+  } catch {
+    // Offline for a moment: the next signal, focus or post fetches them again.
+  }
+}
+
+async function postComments(body) {
+  if (!commentsUrl) return null;
+  try {
+    const response = await fetch(commentsUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data) {
+      say((data && data.error) || 'That could not be saved. Try again.');
+      return null;
+    }
+    myId = data.me || myId;
+    setThreads(data.threads || []);
+    store.signalComments();
+    return data;
+  } catch {
+    say('That could not be saved. Check your connection and try again.');
+    return null;
+  }
+}
+
+function setThreads(next) {
+  threads = next;
+  if (cardFor && cardFor.id && !threads.some((t) => t.id === cardFor.id)) cardFor = null;
+  renderComments();
+}
+
+function renderComments() {
+  if (!commentsButton) return;
+  const open = threads.filter((t) => !t.resolved).length;
+  commentsCount.textContent = open ? String(open) : '';
+  commentsButton.setAttribute('aria-label', open ? `Comments, ${open} open` : 'Comments');
+  renderPins();
+  renderTextMarks();
+  renderPanel();
+  renderThreadCard();
+}
+
+function renderPins() {
+  if (!layout || !doc) return;
+  const list = mode === 'board' ? threads.filter((t) => t.anchor.kind === 'board' && t.anchor.space === activeId && visible(t)) : [];
+  const draft = mode === 'board' && cardFor && cardFor.draft && cardFor.draft.kind === 'board' && cardFor.draft.space === activeId ? cardFor.draft : null;
+  const { x, y, z } = runtime(activeId).camera;
+  const scale = (layout.W / CANON) * z;
+  const shown = new Set();
+  const place = (key, anchor, make) => {
+    let el = pinEls.get(key);
+    if (!el) {
+      el = make();
+      pinEls.set(key, el);
+      commentPins.append(el);
+    }
+    el.style.transform = `translate(${Math.round(anchor.x * scale + x)}px, ${Math.round(anchor.y * scale + y)}px)`;
+    shown.add(key);
+    return el;
+  };
+  for (const t of list) {
+    const first = t.comments[0];
+    const el = place(t.id, t.anchor, () => {
+      const pin = element('button', 'comment-pin');
+      pin.type = 'button';
+      pin.dataset.thread = t.id;
+      return pin;
+    });
+    el.textContent = initial(first && first.author);
+    el.dataset.count = t.comments.length > 1 ? String(t.comments.length) : '';
+    el.classList.toggle('is-resolved', t.resolved);
+    el.classList.toggle('is-open', Boolean(cardFor && cardFor.id === t.id));
+    el.style.setProperty('--peer', `var(--${colourFor((first && first.authorId) || t.id)})`);
+    el.setAttribute('aria-label', `Comment by ${first ? first.author : 'someone'}: ${first ? first.body.slice(0, 80) : ''}`);
+  }
+  if (draft) place('draft', draft, () => element('span', 'comment-pin is-draft'));
+  for (const [key, el] of pinEls) {
+    if (!shown.has(key)) {
+      el.remove();
+      pinEls.delete(key);
+    }
+  }
+  if (cardFor && !threadCard.hidden) positionThreadCard();
+}
+
+/** Marks the words each page thread sits on, without touching the words themselves. */
+function renderTextMarks() {
+  placed.clear();
+  if (typeof Highlight === 'undefined' || !CSS.highlights) return;
+  const ranges = [];
+  for (const t of threads) {
+    if (t.anchor.kind !== 'text' || !visible(t)) continue;
+    const i = pages.findIndex((page) => page.slug === t.anchor.page);
+    if (i < 0) continue;
+    const texts = [...sheetEls[i].querySelectorAll('[data-text]')].map((el) => ({ key: textKey(pages[i], el.dataset.text), text: el.textContent, el }));
+    const found = locateQuote(t.anchor, texts);
+    if (!found) continue;
+    const el = texts.find((entry) => entry.key === found.key).el;
+    const a = pointAt(el, found.start);
+    const b = pointAt(el, found.end);
+    const range = document.createRange();
+    range.setStart(a.node, a.offset);
+    range.setEnd(b.node, b.offset);
+    ranges.push(range);
+    placed.set(t.id, { i, el, start: found.start, end: found.end, range });
+  }
+  CSS.highlights.set(COMMENT_MARK, new Highlight(...ranges));
+}
+
+/** Where a thread is, in words: the page and its quote, or the board. */
+function whereOf(anchor) {
+  if (anchor.kind === 'text') {
+    const page = pages.find((p) => p.slug === anchor.page);
+    return page ? `On ${titleOf(page).trim() || UNTITLED}` : 'On a deleted page';
+  }
+  if (anchor.space === ROOT) return 'On the board';
+  const space = doc && doc.spaces[anchor.space];
+  return space ? `On the board ${space.title || 'Untitled board'}` : 'On a deleted board';
+}
+
+function openThread(id) {
+  cardFor = { id };
+  renderComments();
+}
+
+function startDraft(anchor, box = null) {
+  if (!canComment) return;
+  cardFor = { draft: anchor, box };
+  formatBar.hidden = true;
+  renderComments();
+  const field = threadCard.querySelector('textarea');
+  if (field) field.focus({ preventScroll: true });
+}
+
+function closeThreadCard() {
+  if (!cardFor) return;
+  cardFor = null;
+  threadCard.hidden = true;
+  renderComments();
+}
+
+function commentElement(t, c) {
+  const item = element('li', 'thread-comment');
+  const meta = element('div', 'thread-meta');
+  const who = element('span', 'who', c.author);
+  who.style.setProperty('--peer', `var(--${colourFor(c.authorId || c.id)})`);
+  const time = element('time', '', `${when(c.createdAt)}${c.editedAt ? ', edited' : ''}`);
+  time.dateTime = c.createdAt;
+  meta.append(who, time);
+  item.append(meta, element('p', 'thread-body', c.body));
+  const mine = c.authorId && c.authorId === meId();
+  const owner = canRename;
+  if (canComment && (mine || owner)) {
+    const actions = element('div', 'thread-actions');
+    if (mine) {
+      const edit = element('button', '', 'Edit');
+      edit.type = 'button';
+      edit.dataset.comment = 'edit';
+      edit.dataset.id = c.id;
+      actions.append(edit);
+    }
+    const remove = element('button', '', 'Delete');
+    remove.type = 'button';
+    remove.dataset.comment = 'delete';
+    remove.dataset.id = c.id;
+    actions.append(remove);
+    item.append(actions);
+  }
+  return item;
+}
+
+function renderThreadCard() {
+  if (!cardFor) {
+    threadCard.hidden = true;
+    return;
+  }
+  const t = cardFor.id ? threads.find((entry) => entry.id === cardFor.id) : null;
+  const anchor = t ? t.anchor : cardFor.draft;
+  // Typing in the card is never redrawn away.
+  const typing = threadCard.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA' && threadCard.dataset.for === (t ? t.id : 'draft');
+  const draftText = typing ? document.activeElement.value : '';
+  const head = element('div', 'thread-head');
+  head.append(element('p', 'thread-where', whereOf(anchor)));
+  if (t && canComment) {
+    const resolve = element('button', 'thread-resolve', t.resolved ? 'Reopen' : 'Resolve');
+    resolve.type = 'button';
+    resolve.dataset.comment = 'resolve';
+    head.append(resolve);
+  }
+  const close = element('button', 'thread-close');
+  close.type = 'button';
+  close.dataset.comment = 'close';
+  close.setAttribute('aria-label', 'Close');
+  close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  head.append(close);
+  const parts = [head];
+  if (anchor.kind === 'text') parts.push(element('blockquote', 'thread-quote', anchor.quote));
+  if (t && anchor.kind === 'text' && !placed.has(t.id) && pages.some((p) => p.slug === anchor.page)) parts.push(element('p', 'thread-gone', 'The words it was left on have changed.'));
+  if (t) {
+    const list = element('ol', 'thread-comments');
+    list.append(...t.comments.map((c) => commentElement(t, c)));
+    parts.push(list);
+  }
+  if (canComment) {
+    const form = element('form', 'thread-reply');
+    const field = element('textarea');
+    field.rows = t ? 1 : 2;
+    field.placeholder = t ? 'Reply' : 'Write a comment';
+    field.setAttribute('aria-label', t ? 'Reply' : 'Comment');
+    field.maxLength = 4000;
+    field.value = draftText;
+    const send = element('button', 'thread-send', t ? 'Reply' : 'Comment');
+    send.type = 'submit';
+    const row = element('div', 'thread-row');
+    row.append(element('span', 'thread-hint', 'Ctrl+Enter'), send);
+    form.append(field, row);
+    parts.push(form);
+  }
+  threadCard.dataset.for = t ? t.id : 'draft';
+  threadCard.classList.toggle('is-resolved', Boolean(t && t.resolved));
+  threadCard.replaceChildren(...parts);
+  threadCard.hidden = false;
+  positionThreadCard();
+  if (typing) {
+    const field = threadCard.querySelector('textarea');
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(field.value.length, field.value.length);
+  }
+}
+
+function positionThreadCard() {
+  if (!cardFor) return;
+  const t = cardFor.id ? threads.find((entry) => entry.id === cardFor.id) : null;
+  const anchor = t ? t.anchor : cardFor.draft;
+  let box = null;
+  if (anchor.kind === 'board') {
+    const pin = pinEls.get(t ? t.id : 'draft');
+    if (pin) box = pin.getBoundingClientRect();
+  } else if (t && placed.has(t.id)) {
+    box = placed.get(t.id).range.getBoundingClientRect();
+  } else if (cardFor.box) box = cardFor.box;
+  if (!box || (!box.width && !box.height && !box.top)) box = { left: window.innerWidth - 400, right: window.innerWidth - 40, top: 120, bottom: 120, width: 360, height: 0 };
+  placeOver(threadCard, box, true);
+}
+
+threadCard.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const field = threadCard.querySelector('.thread-reply textarea');
+  const body = field.value.trim();
+  if (!body || !cardFor) return;
+  const button = threadCard.querySelector('.thread-send');
+  button.disabled = true;
+  if (cardFor.draft) {
+    const data = await postComments({ action: 'start', anchor: cardFor.draft, body });
+    if (data && data.threadId) {
+      field.value = '';
+      openThread(data.threadId);
+    } else button.disabled = false;
+  } else {
+    const data = await postComments({ action: 'reply', threadId: cardFor.id, body });
+    if (data) {
+      const again = threadCard.querySelector('.thread-reply textarea');
+      if (again) {
+        again.value = '';
+        again.focus({ preventScroll: true });
+      }
+    } else button.disabled = false;
+  }
+});
+
+threadCard.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    const editing = event.target.closest('.thread-edit');
+    if (editing) renderThreadCard();
+    else closeThreadCard();
+  } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && event.target.tagName === 'TEXTAREA') {
+    event.preventDefault();
+    const form = event.target.closest('form');
+    if (form) form.requestSubmit();
+  }
+});
+
+threadCard.addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-comment]');
+  if (!button || !cardFor) return;
+  const action = button.dataset.comment;
+  if (action === 'close') closeThreadCard();
+  else if (action === 'resolve') {
+    const t = threads.find((entry) => entry.id === cardFor.id);
+    if (!t) return;
+    const data = await postComments({ action: 'resolve', threadId: t.id, resolved: !t.resolved });
+    if (data && !t.resolved && !showResolved) closeThreadCard();
+  } else if (action === 'delete') {
+    if (!window.confirm('Delete this comment? This cannot be undone.')) return;
+    await postComments({ action: 'delete', commentId: button.dataset.id });
+  } else if (action === 'edit') {
+    const t = threads.find((entry) => entry.id === cardFor.id);
+    const c = t && t.comments.find((entry) => entry.id === button.dataset.id);
+    const item = button.closest('.thread-comment');
+    if (!c || !item) return;
+    const form = element('form', 'thread-edit');
+    const field = element('textarea');
+    field.value = c.body;
+    field.rows = 2;
+    field.setAttribute('aria-label', 'Edit the comment');
+    const row = element('div', 'thread-row');
+    const cancel = element('button', '', 'Cancel');
+    cancel.type = 'button';
+    cancel.addEventListener('click', () => renderThreadCard());
+    const save = element('button', 'thread-send', 'Save');
+    save.type = 'submit';
+    row.append(cancel, save);
+    form.append(field, row);
+    form.addEventListener('submit', async (submitEvent) => {
+      submitEvent.preventDefault();
+      submitEvent.stopPropagation();
+      if (field.value.trim()) await postComments({ action: 'edit', commentId: c.id, body: field.value });
+    });
+    item.querySelector('.thread-body').replaceWith(form);
+    button.closest('.thread-actions').remove();
+    field.focus();
+  }
+});
+
+function renderPanel() {
+  if (commentPanel.hidden) return;
+  const head = element('div', 'panel-head');
+  head.append(element('h2', '', 'Comments'));
+  const toggle = element('label', 'panel-toggle');
+  const box = element('input');
+  box.type = 'checkbox';
+  box.checked = showResolved;
+  box.dataset.panel = 'resolved';
+  toggle.append(box, element('span', '', 'Show resolved'));
+  const close = element('button', 'thread-close');
+  close.type = 'button';
+  close.dataset.panel = 'close';
+  close.setAttribute('aria-label', 'Close comments');
+  close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  head.append(toggle, close);
+  const shown = threads.filter((t) => showResolved || !t.resolved).slice().reverse();
+  const list = element('ol', 'panel-list');
+  for (const t of shown) {
+    const first = t.comments[0];
+    const item = element('li');
+    const button = element('button', `panel-thread${t.resolved ? ' is-resolved' : ''}${cardFor && cardFor.id === t.id ? ' is-open' : ''}`);
+    button.type = 'button';
+    button.dataset.thread = t.id;
+    button.append(element('span', 'panel-where', whereOf(t.anchor)));
+    if (t.anchor.kind === 'text') button.append(element('span', 'panel-quote', t.anchor.quote));
+    if (first) {
+      const line = element('span', 'panel-first');
+      const who = element('span', 'who', first.author);
+      who.style.setProperty('--peer', `var(--${colourFor(first.authorId || first.id)})`);
+      line.append(who, document.createTextNode(` ${first.body}`));
+      button.append(line);
+    }
+    const replies = t.comments.length - 1;
+    button.append(element('span', 'panel-meta', [first ? when(first.createdAt) : '', replies ? `${replies} ${replies === 1 ? 'reply' : 'replies'}` : '', t.resolved ? 'Resolved' : ''].filter(Boolean).join(' · ')));
+    item.append(button);
+    list.append(item);
+  }
+  const empty = shown.length
+    ? []
+    : [element('p', 'panel-empty', canComment ? 'No comments yet. Select words on a page and choose Comment, or press C on a board and click where it belongs.' : 'No comments yet.')];
+  commentPanel.replaceChildren(head, ...empty, list);
+}
+
+function toggleCommentPanel(open = commentPanel.hidden) {
+  commentPanel.hidden = !open;
+  if (commentsButton) commentsButton.setAttribute('aria-expanded', String(open));
+  root.classList.toggle('is-commenting', open);
+  if (open) {
+    loadThreads();
+    renderPanel();
+  }
+}
+
+/** Waits for a moment the engine reaches, then acts: a page opened, the board reached. */
+function whenReady(condition, then, tries = 150) {
+  if (destroyed) return;
+  if (condition()) then();
+  else if (tries > 0) setTimeout(() => whenReady(condition, then, tries - 1), 60);
+}
+
+/** Climbs back to the surface's own board, one level at a time, then acts. */
+function toRootThen(then) {
+  whenReady(
+    () => {
+      if (mode === 'board' && activeId === ROOT && !nav.length) return true;
+      if (mode === 'reading' || (mode === 'board' && activeId !== ROOT)) requestBack();
+      return false;
+    },
+    then,
+  );
+}
+
+/** Takes the reader to a thread: opens its page or board and shows its card. */
+function goToThread(id) {
+  const t = threads.find((entry) => entry.id === id);
+  if (!t) return;
+  const anchor = t.anchor;
+  if (anchor.kind === 'text') {
+    const i = pages.findIndex((page) => page.slug === anchor.page);
+    const show = () => {
+      renderTextMarks();
+      const spot = placed.get(id);
+      if (spot) spot.el.scrollIntoView({ block: 'center', behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+      setTimeout(() => openThread(id), reduceMotion.matches ? 0 : 320);
+    };
+    if (i < 0 || (mode === 'reading' && focus === i)) {
+      if (i < 0) openThread(id);
+      else show();
+      return;
+    }
+    toRootThen(() => {
+      requestOpenPage(i);
+      whenReady(() => mode === 'reading' && focus === i, () => setTimeout(show, 120));
+    });
+    return;
+  }
+  const there = () => {
+    const k = layout.W / CANON;
+    flyTo({ x: anchor.x * k, y: anchor.y * k, w: 1, h: 1 });
+    setTimeout(() => openThread(id), reduceMotion.matches ? 0 : 480);
+  };
+  if (mode === 'board' && activeId === anchor.space) {
+    there();
+    return;
+  }
+  if (anchor.space !== ROOT && !(doc && doc.spaces[anchor.space])) {
+    openThread(id);
+    return;
+  }
+  toRootThen(() => {
+    if (anchor.space !== ROOT) openLocation({ space: anchor.space });
+    whenReady(() => mode === 'board' && activeId === anchor.space, () => setTimeout(there, 60));
+  });
+}
+
+commentPanel.addEventListener('click', (event) => {
+  const control = event.target.closest('[data-panel]');
+  if (control && control.dataset.panel === 'close') {
+    toggleCommentPanel(false);
+    if (commentsButton) commentsButton.focus();
+    return;
+  }
+  const item = event.target.closest('[data-thread]');
+  if (item) goToThread(item.dataset.thread);
+});
+commentPanel.addEventListener('change', (event) => {
+  if (event.target.dataset.panel !== 'resolved') return;
+  showResolved = event.target.checked;
+  renderComments();
+});
+commentPanel.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  event.preventDefault();
+  event.stopPropagation();
+  toggleCommentPanel(false);
+  if (commentsButton) commentsButton.focus();
+});
+if (commentsButton) commentsButton.addEventListener('click', () => toggleCommentPanel());
+
+commentPins.addEventListener('click', (event) => {
+  const pin = event.target.closest('[data-thread]');
+  if (pin) openThread(pin.dataset.thread);
+});
+// Clicking on words that carry a comment shows its thread.
+listen(host, 'click', (event) => {
+  if (mode !== 'reading' || !placed.size || !event.target.closest) return;
+  const el = event.target.closest('[data-text]');
+  if (!el) return;
+  const range = offsetsIn(el);
+  if (!range || range.start !== range.end) return;
+  for (const [id, spot] of placed) {
+    if (spot.el === el && range.start > spot.start && range.start < spot.end) {
+      openThread(id);
+      return;
+    }
+  }
+});
+// A click anywhere else closes the card.
+listen(document, 'pointerdown', (event) => {
+  if (!cardFor || threadCard.contains(event.target) || commentPins.contains(event.target) || commentPanel.contains(event.target) || formatBar.contains(event.target)) return;
+  if (cardFor.draft && threadCard.querySelector('textarea') && threadCard.querySelector('textarea').value.trim()) return;
+  closeThreadCard();
+}, true);
+
+cleanups.push(store.onComments(loadThreads));
+listen(window, 'focus', loadThreads);
+listen(document, 'visibilitychange', () => {
+  if (document.visibilityState === 'visible') loadThreads();
+});
+cleanups.push(() => {
+  if (typeof CSS !== 'undefined' && CSS.highlights) CSS.highlights.delete(COMMENT_MARK);
+});
+
 const unsubscribeTexts = store.onText((key, text, changes) => {
   const cut = key.indexOf('/');
   const i = pages.findIndex((page) => page.slug === key.slice(0, cut));
@@ -5730,6 +6307,7 @@ function renderPageMarks(i) {
     sheet.style.height = 'auto';
     document.body.style.height = `${layout.pageTop + heights[i] + layout.L.pageBottom}px`;
   }
+  renderTextMarks();
 }
 
 function deletePageMarks(i, ids) {
@@ -5949,7 +6527,8 @@ listen(window, 'keydown', (event) => {
     return;
   }
   const mod = event.ctrlKey || event.metaKey;
-  if (viewOnly && (mod || ['Delete', 'Backspace'].includes(event.key) || event.key.startsWith('Arrow') || /^[a-z]$/i.test(event.key))) {
+  const commentKey = canComment && !mod && /^[vc]$/i.test(event.key) && mode === 'board';
+  if (viewOnly && !commentKey && (mod || ['Delete', 'Backspace'].includes(event.key) || event.key.startsWith('Arrow') || /^[a-z]$/i.test(event.key))) {
     if (mod && event.key.toLowerCase() === 'f' && mode === 'board') {
       event.preventDefault();
       openSearch();
@@ -6011,6 +6590,11 @@ listen(window, 'keydown', (event) => {
   if ((event.key === 'Enter' || event.key === ' ') && focused && focused.matches('.board-card .thumb, .board-block .thumb')) {
     event.preventDefault();
     openFocusedThumb(focused);
+    return;
+  }
+  if (event.key === 'Escape' && cardFor) {
+    event.preventDefault();
+    closeThreadCard();
     return;
   }
   if (event.key === 'F2' && mode === 'board' && activeId === ROOT && selectedCards().length === 1 && !viewOnly) {
@@ -6126,7 +6710,7 @@ listen(window,
       if (mode === 'board') for (const id of ['preview-link', 'preview-ink', 'preview-draw', 'preview-marquee']) clearPreview(id);
       drawingPointer = null;
     }
-    if (event.touches.length === 1 && tool !== 'select' && !viewOnly) {
+    if (event.touches.length === 1 && tool !== 'select' && (!viewOnly || (canComment && tool === 'comment'))) {
       touch = null;
       return;
     }
@@ -6308,6 +6892,7 @@ async function start() {
   doc = engineDoc(unflatten(storeRecords));
   unsubscribeStore = store.subscribe(onStoreChanges);
   root.classList.toggle('is-view-only', viewOnly);
+  root.classList.toggle('can-comment', canComment);
   host.surfaceDoc = () => recordsDoc(doc);
   if (canRename && !viewOnly) {
     boardTitle.contentEditable = 'plaintext-only';
@@ -6344,6 +6929,7 @@ async function start() {
     history.replaceState({ level: 0 }, '', location.pathname + location.search);
   }
   reveal();
+  loadThreads();
 }
 
 start();

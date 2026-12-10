@@ -31,6 +31,7 @@ export default async function SurfacePage({ params, searchParams }: Props) {
       live={liveEnabled()}
       readOnly={surface.access === 'view' || surface.access === 'comment'}
       canShare={surface.access === 'owner'}
+      canComment={surface.access !== 'view'}
       copyFrom={copyFrom}
     />
   );
