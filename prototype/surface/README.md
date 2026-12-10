@@ -7,7 +7,7 @@ Pages and boards on one surface. A card is either a page or a board, and every c
 - Drag cards and items to move them. Lines tied to them follow.
 - Click a page card, or press Enter on it, to read it. Click a board card to open that board.
 - Zoom with a pinch or Ctrl + scroll. Zoom far enough into a card and it opens; zoom out of a board and you return to the one around it.
-- Scroll or drag empty space to move around.
+- Scroll, or hold Space and drag, to move around.
 
 Tools:
 
