@@ -51,6 +51,12 @@ The board opens in vivid mode: a bright surface with colour. Pick a colour from 
 - P: pen, H: highlighter, S: sticky note. Marks stay with the paragraph they were made on.
 - B: adds a board after the paragraph in the middle of the screen. Click it to open it; leave it and you are back at the same place in the page.
 
+## Links and sharing
+
+- Every page and board has its own address. Opening it, or reloading, goes straight there, even several boards deep, and Back climbs out one level at a time.
+- Share, at the top, makes a link that carries a copy of the surface and opens where you are. "Can view" opens it read only; "Can edit their copy" lets the person change their copy. A shared copy is not saved until they choose Keep a copy, which replaces what their browser had. Large images are left out of the link.
+- Live sharing, where everyone works on the same boards at once with roles and comments, comes with the shared app.
+
 ## Leaving
 
 Esc first leaves what you are typing, then the tool, then the selection, then one level: a page or a board. The Back button, the browser's Back and pinching small do the same, one level at a time.

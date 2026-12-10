@@ -196,6 +196,19 @@ const outline = document.querySelector('.outline');
 const toolbar = document.querySelector('.toolbar');
 const modeSwitch = document.querySelector('.mode-switch');
 const selectionBar = document.querySelector('.selection-bar');
+const zoomControl = document.querySelector('.zoom-control');
+const zoomLevel = zoomControl.querySelector('.zoom-level');
+const searchForm = document.querySelector('.search');
+const searchInput = searchForm.querySelector('input');
+const searchResults = searchForm.querySelector('.search-results');
+const keysDialog = document.querySelector('.keys');
+const shareButton = document.querySelector('.share-button');
+const shareDialog = document.querySelector('.share');
+const shareLink = shareDialog.querySelector('.share-link');
+const shareNote = shareDialog.querySelector('.share-note');
+const shareBanner = document.querySelector('.share-banner');
+const SHARE_PREFIX = '#share=';
+const SHARE_MAX_CHARS = 600000;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const cardEls = [];
@@ -228,6 +241,9 @@ let spaceHeld = false;
 let clipboard = null;
 let pointerAt = null;
 let hoverTarget = null;
+let sessionOnly = false;
+let shareHash = '';
+let viewOnly = false;
 const edits = { undo: [], redo: [], last: null };
 const toolColours = { sticky: 'lemon', shape: 'sky', section: 'mint', pen: 'ink', marker: 'lemon', sticker: 'coral' };
 let stickerKind = 'plus';
@@ -290,7 +306,7 @@ function svgElement(tag, attributes = {}) {
 
 function isEditing() {
   const active = document.activeElement;
-  return Boolean(active && active.isContentEditable);
+  return Boolean(active && (active.isContentEditable || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA'));
 }
 
 function buildSheet(page) {
@@ -517,6 +533,7 @@ function commit() {
 }
 
 function saveDoc() {
+  if (sessionOnly) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     try {
@@ -552,6 +569,7 @@ function applyCamera(id = activeId) {
   rt.world.style.transform = `translate(${x}px, ${y}px) scale(${z})`;
   rt.world.style.setProperty('--z', String(z));
   if (id === activeId && rt.dots) renderDots();
+  if (id === activeId) zoomLevel.textContent = `${Math.round(z * 100)}%`;
   if (id === activeId && !selectionBar.hidden) positionSelectionBar();
   for (const child of childSpaces(id)) {
     const crt = spaces.get(child.space);
@@ -1050,6 +1068,7 @@ function focusProgress(z) {
 
 function updateChrome() {
   buildSelectionBar();
+  zoomControl.hidden = mode === 'reading';
   const inBoard = activeId !== ROOT;
   const reading = mode === 'reading';
   const showBack = reading || inBoard;
@@ -1208,7 +1227,7 @@ function leaveReading() {
   document.body.style.height = '';
   window.scrollTo(0, 0);
   sheetEls[i].setAttribute('aria-hidden', 'true');
-  cardEls[i].href = `#/${pages[i].slug}`;
+  cardEls[i].href = navHash(`#/${pages[i].slug}`);
   cardEls[i].setAttribute('aria-label', `Open ${pages[i].title}`);
   cardEls[i].removeAttribute('tabindex');
   wordmark.removeAttribute('href');
@@ -1235,7 +1254,7 @@ function landOnRoot({ keepOthers = false } = {}) {
 
 function openPage(i, returnCamera) {
   if (mode !== 'board' || activeId !== ROOT) return;
-  nav.push({ type: 'page', page: i, returnCamera, hash: `#/${pages[i].slug}` });
+  nav.push({ type: 'page', page: i, returnCamera, hash: navHash(`#/${pages[i].slug}`) });
   focus = i;
   pageScroll = 0;
   mode = 'travel';
@@ -1269,6 +1288,14 @@ function closePage() {
   });
 }
 
+function navHash(hash) {
+  return shareHash || hash;
+}
+
+function surfaceUrl() {
+  return location.pathname + location.search + shareHash;
+}
+
 function slugFromHash() {
   const match = location.hash.match(/^#\/([\w-]+)$/);
   return match ? match[1] : null;
@@ -1277,7 +1304,7 @@ function slugFromHash() {
 function requestOpenPage(i) {
   if (mode !== 'board' || activeId !== ROOT) return;
   const camera = { ...runtime(ROOT).camera };
-  history.pushState({ level: nav.length + 1 }, '', `#/${pages[i].slug}`);
+  history.pushState({ level: nav.length + 1 }, '', navHash(`#/${pages[i].slug}`));
   openPage(i, camera);
 }
 
@@ -1324,7 +1351,7 @@ function liftChild(childId) {
   crt.host = null;
 }
 
-function openBoard(child, { returnCamera, viaZoom = false } = {}) {
+function openBoard(child, { returnCamera, viaZoom = false, instant = false } = {}) {
   if (mode !== 'board' && mode !== 'reading' && !viaZoom) return;
   const parentId = child.block ? ROOT : activeId;
   const prt = runtime(parentId);
@@ -1346,7 +1373,7 @@ function openBoard(child, { returnCamera, viaZoom = false } = {}) {
     host: child.block ? { kind: 'block', page: child.page, block: child.block.id } : { kind: 'item', item: child.item.id },
     returnCamera: returnCamera || { ...prt.camera },
     reading,
-    hash: `#/b/${child.space}`,
+    hash: navHash(`#/b/${child.space}`),
   };
   nav.push(frame);
   mode = 'travel';
@@ -1367,6 +1394,11 @@ function openBoard(child, { returnCamera, viaZoom = false } = {}) {
     updateChrome();
     history.pushState({ level: nav.length }, '', frame.hash);
   };
+  if (instant) {
+    crt.camera = target;
+    finish();
+    return;
+  }
   if (reduceMotion.matches) {
     fadeSwap(() => {
       crt.camera = target;
@@ -1452,7 +1484,7 @@ function recordClosed() {
     history.back();
   } else {
     const previous = nav[nav.length - 2];
-    history.pushState({ level: level - 1 }, '', previous ? previous.hash : location.pathname + location.search);
+    history.pushState({ level: level - 1 }, '', previous ? previous.hash : surfaceUrl());
   }
 }
 
@@ -1474,7 +1506,7 @@ window.addEventListener('popstate', () => {
   const top = nav[nav.length - 1];
   const below = nav[nav.length - 2];
   const hash = location.hash;
-  if (top && hash === (below ? below.hash : '')) {
+  if (top && hash === (below ? below.hash : shareHash)) {
     if (mode === 'reading') closePage();
     else if (mode === 'board' && activeId !== ROOT) closeBoard();
     return;
@@ -1611,7 +1643,7 @@ function enterPageFromZoom(i) {
   const start = zoomGesture.startCamera;
   clearTimeout(zoomGesture.idle);
   zoomGesture = null;
-  nav.push({ type: 'page', page: i, returnCamera: start, hash: `#/${pages[i].slug}` });
+  nav.push({ type: 'page', page: i, returnCamera: start, hash: navHash(`#/${pages[i].slug}`) });
   focus = i;
   pageScroll = 0;
   mode = 'travel';
@@ -1621,7 +1653,7 @@ function enterPageFromZoom(i) {
   const remaining = 1 - runtime(ROOT).camera.z;
   travelRoot(pageCamera(i, 0), Math.max(MOTION.settleMinMs, MOTION.pushInMs * remaining), MOTION.settle, { unroll: true }, () => {
     enterReading();
-    history.pushState({ level: nav.length }, '', `#/${pages[i].slug}`);
+    history.pushState({ level: nav.length }, '', navHash(`#/${pages[i].slug}`));
   });
 }
 
@@ -1692,7 +1724,7 @@ function recordClosedAfterGesture() {
     history.back();
   } else {
     const previous = nav[nav.length - 1];
-    history.pushState({ level: nav.length }, '', previous ? previous.hash : location.pathname + location.search);
+    history.pushState({ level: nav.length }, '', previous ? previous.hash : surfaceUrl());
   }
 }
 
@@ -1824,6 +1856,7 @@ function currentTools() {
 }
 
 function setTool(next) {
+  if (viewOnly && next !== 'select') return;
   const set = currentTools();
   const entry = set.find((t) => t.tool === next);
   if (!entry) return;
@@ -2013,7 +2046,7 @@ function editItem(spaceId, item) {
 }
 
 viewport.addEventListener('dblclick', (event) => {
-  if (mode !== 'board' || tool !== 'select') return;
+  if (mode !== 'board' || tool !== 'select' || viewOnly) return;
   const node = event.target.closest('[data-item]');
   if (!node || node.dataset.space !== activeId) return;
   const item = findItem(activeId, node.dataset.item);
@@ -2128,6 +2161,22 @@ function onPointerDown(event) {
   const node = event.target.closest('[data-item]');
   const item = node && node.dataset.space === activeId ? findItem(activeId, node.dataset.item) : null;
 
+  if (viewOnly) {
+    const boardEl = event.target.closest('.board-card');
+    const boardItem = boardEl && boardEl.dataset.space === activeId ? findItem(activeId, boardEl.dataset.item) : null;
+    gesture = {
+      type: 'view',
+      start,
+      origin: { ...runtime(activeId).camera },
+      card: cardEl ? Number(cardEl.dataset.index) : -1,
+      board: event.target.closest('.thumb') ? boardItem : null,
+      moved: false,
+      pointerId: event.pointerId,
+      captureOn: viewport,
+    };
+    event.preventDefault();
+    return;
+  }
   const handle = event.target.closest('.resize-handle');
   const dot = event.target.closest('.connect-dot');
   const linkHandle = event.target.closest('.link-handle');
@@ -2202,7 +2251,7 @@ function onPointerMove(event) {
   const wy = dy / rt.camera.z;
   const at = toWorld(activeId, event.clientX, event.clientY);
 
-  if (gesture.type === 'pan') {
+  if (gesture.type === 'pan' || gesture.type === 'view') {
     viewport.classList.add('is-panning');
     rt.camera = { ...rt.camera, x: gesture.origin.x + dx, y: gesture.origin.y + dy };
     applyCamera(activeId);
@@ -2264,7 +2313,10 @@ function onPointerUp(event) {
   const W = layout.W;
   const big = (w, h) => Math.min(w, h) * rt.camera.z >= BOARD.minDrawPx;
 
-  if (g.type === 'group') {
+  if (g.type === 'view') {
+    if (!g.moved && g.card >= 0) requestOpenPage(g.card);
+    else if (!g.moved && g.board) requestOpenBoard(g.board);
+  } else if (g.type === 'group') {
     cardEls.forEach((card) => card.classList.remove('is-dragging'));
     if (g.moved) {
       commit();
@@ -2491,7 +2543,7 @@ function barGroup(...buttons) {
 }
 
 function buildSelectionBar() {
-  const items = mode === 'board' && selection && selection.space === activeId ? selectedItems() : [];
+  const items = mode === 'board' && !viewOnly && selection && selection.space === activeId ? selectedItems() : [];
   const cards = mode === 'board' ? selectedCards() : [];
   if (!items.length && !cards.length) {
     selectionBar.hidden = true;
@@ -2665,7 +2717,7 @@ selectionBar.addEventListener('click', (event) => {
 });
 
 function connectTarget(event) {
-  if (mode !== 'board' || tool !== 'select' || gesture) return null;
+  if (mode !== 'board' || tool !== 'select' || gesture || viewOnly) return null;
   if (event.target.closest('.connect-dot')) return hoverTarget;
   const cardEl = activeId === ROOT ? event.target.closest('.card') : null;
   if (cardEl) return { card: Number(cardEl.dataset.index) };
@@ -2932,7 +2984,7 @@ function resetToRoot() {
   root.classList.add('is-board');
   runtime(ROOT).camera = rootStartCamera();
   applyCamera(ROOT);
-  history.replaceState({ level: 0 }, '', location.pathname + location.search);
+  history.replaceState({ level: 0 }, '', surfaceUrl());
 }
 
 function restore(json) {
@@ -2962,6 +3014,7 @@ document.body.append(imagePicker);
 imagePicker.addEventListener('change', () => {
   const files = [...imagePicker.files];
   imagePicker.value = '';
+  imagePicker.blur();
   placeImages(files, { x: layout.vw / 2, y: layout.vh / 2 });
 });
 
@@ -3015,19 +3068,272 @@ viewport.addEventListener('dragover', (event) => {
   if (mode === 'board' && [...event.dataTransfer.types].includes('Files')) event.preventDefault();
 });
 viewport.addEventListener('drop', (event) => {
-  if (mode !== 'board') return;
+  if (mode !== 'board' || viewOnly) return;
   event.preventDefault();
   placeImages([...event.dataTransfer.files], { x: event.clientX, y: event.clientY });
 });
 
 let pastePending = false;
 window.addEventListener('paste', (event) => {
-  if (mode !== 'board' || isEditing()) return;
+  if (mode !== 'board' || isEditing() || viewOnly) return;
   const files = [...(event.clipboardData?.files || [])].filter((file) => file.type.startsWith('image/'));
   event.preventDefault();
   pastePending = false;
   if (files.length) placeImages(files, pointerAt || { x: layout.vw / 2, y: layout.vh / 2 });
   else paste();
+});
+
+zoomControl.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-zoom]');
+  if (!button || mode !== 'board') return;
+  const z = runtime(activeId).camera.z;
+  const action = button.dataset.zoom;
+  if (action === 'in') zoomAround(z * BOARD.zoomStep);
+  if (action === 'out') zoomAround(z / BOARD.zoomStep);
+  if (action === 'actual') zoomAround(1);
+  if (action === 'fit') fitView();
+  if (action === 'keys') keysDialog.showModal();
+});
+
+function searchableText(item) {
+  return [item.text, item.label, item.title].filter(Boolean).join(' ');
+}
+
+function searchMatches(query) {
+  const needle = query.trim().toLocaleLowerCase();
+  if (!needle) return [];
+  const found = [];
+  if (activeId === ROOT) {
+    pages.forEach((page, i) => {
+      const words = `${page.title} ${page.meta} ${page.blocks.map((b) => b.p || b.h || '').join(' ')}`;
+      if (words.toLocaleLowerCase().includes(needle)) found.push({ label: page.title, kind: 'Page', rect: cardRect(i) });
+    });
+  }
+  for (const item of spaceData(activeId).items) {
+    const words = searchableText(item);
+    if (words && words.toLocaleLowerCase().includes(needle)) {
+      const kinds = { sticky: 'Sticky', text: 'Text', section: 'Section', shape: 'Shape', board: 'Board', link: 'Connector' };
+      const rect = item.type === 'link' ? selectionRectOf(item) : itemRect(activeId, item);
+      found.push({ label: words, kind: kinds[item.type] || 'Item', rect, id: item.id });
+    }
+  }
+  return found.slice(0, 8);
+}
+
+function selectionRectOf(link) {
+  const g = linkGeometry(activeId, link);
+  return { x: Math.min(g.p1.x, g.p2.x), y: Math.min(g.p1.y, g.p2.y), w: Math.abs(g.p2.x - g.p1.x) || 1, h: Math.abs(g.p2.y - g.p1.y) || 1 };
+}
+
+function flyTo(rect) {
+  const pad = layout.W * 0.3;
+  const target = fitCamera({ x: rect.x - pad, y: rect.y - pad, w: rect.w + pad * 2, h: rect.h + pad * 2 }, 1);
+  animateCamera(target);
+}
+
+function renderSearch() {
+  const matches = searchMatches(searchInput.value);
+  searchResults.replaceChildren();
+  matches.forEach((match, k) => {
+    const li = element('li');
+    const button = element('button');
+    button.type = 'button';
+    button.dataset.index = String(k);
+    button.append(element('span', 'result-kind', match.kind), element('span', 'result-label', match.label));
+    li.append(button);
+    searchResults.append(li);
+  });
+  searchForm.matches = matches;
+}
+
+function openSearch() {
+  if (mode !== 'board') return;
+  searchForm.hidden = false;
+  searchInput.placeholder = activeId === ROOT ? 'Search pages and this board' : 'Search this board';
+  searchInput.value = '';
+  renderSearch();
+  searchInput.focus();
+}
+
+function closeSearch() {
+  searchForm.hidden = true;
+  searchInput.blur();
+}
+
+function chooseResult(k) {
+  const match = (searchForm.matches || [])[k];
+  if (!match) return;
+  closeSearch();
+  if (match.id) select(activeId, match.id);
+  flyTo(match.rect);
+}
+
+searchInput.addEventListener('input', renderSearch);
+searchInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeSearch();
+  }
+});
+searchForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  chooseResult(0);
+});
+searchResults.addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-index]');
+  if (button) chooseResult(Number(button.dataset.index));
+});
+searchInput.addEventListener('blur', () => {
+  setTimeout(() => {
+    if (!searchForm.contains(document.activeElement)) searchForm.hidden = true;
+  }, 150);
+});
+
+function hostOfSpace(spaceId) {
+  for (const space of Object.values(doc.spaces)) {
+    const item = space.items.find((it) => it.type === 'board' && it.space === spaceId);
+    if (item) return { parent: space.id, child: { space: spaceId, item } };
+  }
+  for (let i = 0; i < pages.length; i += 1) {
+    const block = pageMarks(i).blocks.find((b) => b.space === spaceId);
+    if (block) return { parent: ROOT, page: i, child: { space: spaceId, block, page: i } };
+  }
+  return null;
+}
+
+function pathToSpace(spaceId) {
+  const steps = [];
+  let current = spaceId;
+  while (current && current !== ROOT) {
+    const host = hostOfSpace(current);
+    if (!host) return null;
+    steps.unshift(host);
+    current = host.parent;
+  }
+  return steps;
+}
+
+function openPageInstant(i) {
+  nav.push({ type: 'page', page: i, returnCamera: { ...runtime(ROOT).camera }, hash: navHash(`#/${pages[i].slug}`) });
+  focus = i;
+  markOpen(i, true);
+  buildOutline(i);
+  history.pushState({ level: nav.length }, '', navHash(`#/${pages[i].slug}`));
+  enterReading();
+}
+
+function openLocation(location) {
+  if (!location) return;
+  if (location.page) {
+    const i = pages.findIndex((page) => page.slug === location.page);
+    if (i >= 0) openPageInstant(i);
+    return;
+  }
+  const steps = location.space ? pathToSpace(location.space) : null;
+  if (!steps) return;
+  for (const step of steps) {
+    if (step.page !== undefined && mode !== 'reading') openPageInstant(step.page);
+    openBoard(step.child, { instant: true });
+  }
+}
+
+function currentLocation() {
+  const top = nav[nav.length - 1];
+  if (!top) return null;
+  if (top.type === 'page') return { page: pages[top.page].slug };
+  return { space: top.child };
+}
+
+async function encodeShare(payload) {
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  const packed = new Uint8Array(await new Response(stream).arrayBuffer());
+  let binary = '';
+  for (let k = 0; k < packed.length; k += 0x8000) binary += String.fromCharCode(...packed.subarray(k, k + 0x8000));
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function decodeShare(text) {
+  const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
+  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return JSON.parse(await new Response(stream).text());
+}
+
+function withoutImages(data) {
+  const copy = JSON.parse(JSON.stringify(data));
+  for (const space of Object.values(copy.spaces)) space.items = space.items.filter((it) => it.type !== 'image');
+  return copy;
+}
+
+let shareRole = 'view';
+
+async function refreshShareLink() {
+  const base = `${location.origin}${location.pathname}${SHARE_PREFIX}`;
+  const payload = { v: 1, role: shareRole, at: currentLocation(), doc };
+  let code = await encodeShare(payload);
+  let note = '';
+  if (code.length > SHARE_MAX_CHARS) {
+    code = await encodeShare({ ...payload, doc: withoutImages(doc) });
+    note = 'Images are left out of this link to keep it short enough to send.';
+  }
+  shareLink.value = base + code;
+  shareNote.textContent = note;
+  shareNote.hidden = !note;
+}
+
+function setShareRole(role) {
+  shareRole = role;
+  for (const option of shareDialog.querySelectorAll('[data-role]')) option.setAttribute('aria-checked', String(option.dataset.role === role));
+  refreshShareLink();
+}
+
+shareButton.addEventListener('click', () => {
+  if (mode === 'travel' || mode === 'zoom') return;
+  clearSelection();
+  shareDialog.showModal();
+  setShareRole(shareRole);
+});
+shareDialog.addEventListener('click', async (event) => {
+  const option = event.target.closest('[data-role]');
+  if (option) setShareRole(option.dataset.role);
+  if (event.target.closest('.share-copy')) {
+    try {
+      await navigator.clipboard.writeText(shareLink.value);
+      event.target.closest('.share-copy').textContent = 'Copied';
+    } catch {
+      shareLink.select();
+    }
+  }
+});
+shareDialog.addEventListener('close', () => {
+  shareDialog.querySelector('.share-copy').textContent = 'Copy link';
+});
+
+function applyShareMode(role) {
+  sessionOnly = true;
+  viewOnly = role === 'view';
+  root.classList.toggle('is-view-only', viewOnly);
+  shareBanner.hidden = false;
+  shareBanner.querySelector('.share-banner-text').textContent = viewOnly
+    ? 'A shared copy, view only. Nothing here is saved.'
+    : 'A shared copy. Your changes stay in this tab.';
+}
+
+shareBanner.querySelector('.keep-copy').addEventListener('click', () => {
+  const replace = window.confirm('Keep this copy? It replaces the boards saved in this browser.');
+  if (!replace) return;
+  sessionOnly = false;
+  viewOnly = false;
+  root.classList.remove('is-view-only');
+  shareBanner.hidden = true;
+  shareHash = '';
+  for (const frame of nav) frame.hash = frame.type === 'page' ? `#/${pages[frame.page].slug}` : `#/b/${frame.child}`;
+  saveDoc();
+  const top = nav[nav.length - 1];
+  history.replaceState({ level: nav.length }, '', top ? top.hash : surfaceUrl());
+  updateChrome();
 });
 
 function requestOpenBoard(item) {
@@ -3201,6 +3507,14 @@ function onPagePointerDown(event) {
   const i = focus;
   const sheet = sheetEls[i];
   if (!sheet.contains(event.target)) return;
+  if (viewOnly) {
+    const block = event.target.closest('.board-block');
+    if (block && event.target.closest('.thumb')) {
+      const data = pageMarks(i).blocks.find((b) => b.id === block.dataset.id);
+      gesture = { type: 'open-block', data, start: { x: event.clientX, y: event.clientY }, moved: false, pointerId: event.pointerId, captureOn: sheet };
+    }
+    return;
+  }
   if (event.target.closest('[contenteditable="true"]')) return;
   if (isEditing()) document.activeElement.blur();
   const at = sheetPoint(i, event);
@@ -3292,7 +3606,7 @@ function onPagePointerUp(event) {
 }
 
 document.addEventListener('dblclick', (event) => {
-  if (mode !== 'reading' || tool !== 'select') return;
+  if (mode !== 'reading' || tool !== 'select' || viewOnly) return;
   const i = focus;
   const stickyEl = event.target.closest('.page-sticky');
   if (stickyEl) {
@@ -3308,11 +3622,19 @@ document.addEventListener('dblclick', (event) => {
 });
 
 window.addEventListener('keydown', (event) => {
+  if (keysDialog.open) return;
   if (isEditing()) {
     if (event.key === 'Escape') document.activeElement.blur();
     return;
   }
   const mod = event.ctrlKey || event.metaKey;
+  if (viewOnly && (mod || ['Delete', 'Backspace'].includes(event.key) || event.key.startsWith('Arrow') || /^[a-z]$/i.test(event.key))) {
+    if (mod && event.key.toLowerCase() === 'f' && mode === 'board') {
+      event.preventDefault();
+      openSearch();
+    }
+    return;
+  }
   if (mod && !event.altKey) {
     const key = event.key.toLowerCase();
     if (key === 'z') {
@@ -3327,6 +3649,11 @@ window.addEventListener('keydown', (event) => {
       return;
     }
     if (mode !== 'board') return;
+    if (key === 'f') {
+      event.preventDefault();
+      openSearch();
+      return;
+    }
     if (key === 'c') {
       if (copySelection()) event.preventDefault();
     } else if (key === 'x') {
@@ -3380,6 +3707,16 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     spaceHeld = true;
     viewport.classList.add('is-space');
+    return;
+  }
+  if (mode === 'board' && event.key === '/') {
+    event.preventDefault();
+    openSearch();
+    return;
+  }
+  if (event.key === '?') {
+    event.preventDefault();
+    keysDialog.showModal();
     return;
   }
   if (mode === 'board' && event.shiftKey && event.code === 'Digit1') {
@@ -3619,7 +3956,25 @@ async function start() {
   await Promise.all(FACES_TO_MEASURE.map((face) => document.fonts.load(face)));
   await document.fonts.ready;
   measureLayout();
-  doc = loadDoc() || initialDoc();
+  let shared = null;
+  if (location.hash.startsWith(SHARE_PREFIX)) {
+    try {
+      shared = await decodeShare(location.hash.slice(SHARE_PREFIX.length));
+      if (!shared.doc || !shared.doc.spaces || !Array.isArray(shared.doc.cards) || shared.doc.cards.length !== pages.length) shared = null;
+    } catch {
+      shared = null;
+    }
+  }
+  if (shared) {
+    doc = shared.doc;
+    doc.pageMarks = doc.pageMarks || {};
+    if (doc.width && doc.width !== layout.W) scaleDoc(doc, layout.W / doc.width);
+    const ids = Object.values(doc.spaces).flatMap((space) => [space.id, ...space.items.map((item) => item.id)]);
+    nextId = Math.max(nextId, ...ids.map((id) => Number(String(id).replace(/^\D+/, '')) || 0), 0) + 1;
+    applyShareMode(shared.role);
+  } else {
+    doc = loadDoc() || initialDoc();
+  }
   edits.last = JSON.stringify(doc);
   runtime(ROOT);
   pages.forEach((_, i) => renderPageMarks(i));
@@ -3632,13 +3987,21 @@ async function start() {
   setTool('select');
   updateChrome();
   const i = pages.findIndex((page) => page.slug === slugFromHash());
-  if (i >= 0) {
-    nav.push({ type: 'page', page: i, returnCamera: null, hash: `#/${pages[i].slug}` });
+  const boardMatch = location.hash.match(/^#\/b\/([\w-]+)$/);
+  if (shared) {
+    shareHash = location.hash;
+    history.replaceState({ level: 0 }, '', surfaceUrl());
+    openLocation(shared.at);
+  } else if (i >= 0) {
+    nav.push({ type: 'page', page: i, returnCamera: null, hash: navHash(`#/${pages[i].slug}`) });
     focus = i;
     markOpen(i, true);
     buildOutline(i);
-    history.replaceState({ level: 1 }, '', `#/${pages[i].slug}`);
+    history.replaceState({ level: 1 }, '', navHash(`#/${pages[i].slug}`));
     enterReading();
+  } else if (boardMatch && doc.spaces[boardMatch[1]]) {
+    history.replaceState({ level: 0 }, '', location.pathname + location.search);
+    openLocation({ space: boardMatch[1] });
   } else if (location.hash) {
     history.replaceState({ level: 0 }, '', location.pathname + location.search);
   }
