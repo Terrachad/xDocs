@@ -73,6 +73,7 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 | Comments on words and on boards, with a comment-only role | Done |
 | Sharing with roles, by email or link, with guest entry | Done |
 | Live cursors and who is here | Done |
+| Own sync server on Cloudflare (Yjs), images kept with their surface | Done |
 
 ## Stack
 
@@ -81,7 +82,8 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 | App | Next.js 16 (App Router), React 19, TypeScript |
 | Accounts | Better Auth: email and password, GitHub, Google |
 | Database | Postgres through Drizzle ORM: Neon in production, a local Postgres file (PGlite) otherwise |
-| Live sync | Liveblocks |
+| Live sync | Yjs, kept in step by the app's own sync server: one Cloudflare Durable Object per surface (`sync/`) |
+| Hosting | Vercel for the app, Cloudflare Workers for the sync server, Neon for the database |
 | Surface engine | Plain DOM and SVG with a camera transform, no canvas library |
 | Tests | Vitest, Playwright |
 | Type | Unbounded and Onest, both with Cyrillic |
@@ -95,7 +97,7 @@ npm install
 npm run dev
 ```
 
-The app opens at http://localhost:3200. With no configuration at all it runs on a local database under `.data/` and a development sign-in secret, so you can make an account and use it straight away.
+The app opens at http://localhost:3200, with its sync server beside it on port 3210 (the same Worker the site uses, run locally by Wrangler). With no configuration at all it runs on a local database under `.data/`, a development sign-in secret and live sync on this machine, so you can make an account and open the same surface in two browsers straight away. No Cloudflare account is needed until you deploy. `npm run dev:app` starts the app alone; each browser then keeps its own copy of a surface.
 
 To connect real services, copy `.env.example` to `.env.local` and fill in what you need. Each entry says where its value comes from and what happens while it is empty.
 
@@ -106,7 +108,8 @@ To connect real services, copy `.env.example` to `.env.local` and fill in what y
 | `BETTER_AUTH_URL` | The site's public address. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub sign-in. Empty: the button is hidden. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. Empty: the button is hidden. |
-| `LIVEBLOCKS_SECRET_KEY` | Live sync. Empty: each browser keeps its own copy, and its tabs stay in step. |
+| `SYNC_URL` | The sync server's address, `wss://…`. Set by `npm run dev` on this machine. Empty: each browser keeps its own copy, and its tabs stay in step. |
+| `SYNC_SECRET` | The secret the app and the sync server share, 32 characters or more. Set by `npm run dev` on this machine. |
 
 With a Neon database set, create its tables once, and again after pulling new migrations:
 
@@ -118,10 +121,13 @@ npm run db:migrate
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Development server on port 3200 |
+| `npm run dev` | The app on port 3200 and its sync server on 3210 |
+| `npm run dev:app` | The app alone, without live sync |
+| `npm run sync:dev` | The sync server alone, on port 3210 |
+| `npm run sync:deploy` | Put the sync server on Cloudflare |
 | `npm run build`, `npm start` | Production build and server |
-| `npm run check` | Type check, lint and unit tests |
-| `npm run test:e2e` | Browser tests on their own server and database |
+| `npm run check` | Type check (the app and the sync server), lint and unit tests |
+| `npm run test:e2e` | Browser tests on their own server, database and sync server |
 | `npm run db:generate` | New migration from the schema |
 | `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
 | `npm run prototype` | Serve the design prototypes on port 8947 |
@@ -129,15 +135,15 @@ npm run db:migrate
 
 ## Testing
 
-- **Unit tests** (`src/**/*.test.ts`) cover sign-in rules, ids, room names, templates, where comments sit and how they find their words again, the surface records (round trips, merges, undo, drawing order, table rows added at once), styled text (slicing, styles over ranges, what new typing inherits, safe links), the local store's undo of words, and pasting markup and markdown.
-- **Browser tests** (`e2e/`) start the app on port 3201 with a throwaway local database and every outside service switched off, so a run never touches real data. They cover signing up, signing in and out, a wrong password, miniatures, renaming and deleting a surface, access to someone else's surface, sharing by link and by email, joining as a guest, view-only access, turning a link off, two tabs of one surface following each other, undo, writing with styles, markdown and the block menu, lists and to-dos, Enter, Backspace and undo while writing, pasting, tables, naming pages, the page menu and its Markdown, templates, finding, pinning, renaming and copying surfaces, the account page, comments on words and on boards with the comment and view roles, and the phone layout.
+- **Unit tests** (`src/**/*.test.ts`, `sync/*.test.ts`) cover the sync server's rooms (two people in step, a document that outlives its room, viewers and commenters who cannot write, names on presence vouched for by the app, ended access notes, deleted rooms, batched writes and snapshots), the access notes themselves, the shared-document store (exact styles, what other screens hear, undo of typing runs and groups, dropped texts coming back, presence), sign-in rules, ids, templates, where comments sit and how they find their words again, the surface records (round trips, merges, undo, drawing order, table rows added at once), styled text (slicing, styles over ranges, what new typing inherits, safe links), the local store's undo of words, and pasting markup and markdown.
+- **Browser tests** (`e2e/`) start the app on port 3201 with a throwaway local database and its own sync server on port 3211 (the Worker, run locally), and every outside service switched off, so a run never touches real data. Every test runs on real live sync. They cover two people on one surface (an image placed by one shown to the other and copied with the surface, a comment on page words from someone who may only comment arriving for the owner), signing up, signing in and out, a wrong password, miniatures, renaming and deleting a surface, access to someone else's surface, sharing by link and by email, joining as a guest, view-only access, turning a link off, two tabs of one surface following each other, undo, writing with styles, markdown and the block menu, lists and to-dos, Enter, Backspace and undo while writing, pasting, tables, naming pages, the page menu and its Markdown, templates, finding, pinning, renaming and copying surfaces, the account page, comments on words and on boards with the comment and view roles, and the phone layout.
 - **Surface checks** (`prototype/checks/`) drive the board through about 80 scripted interactions: cards, nested boards, editing, connectors, stickers and images, search, links, reduced motion and touch. They run against the prototype, or against a signed-in sample surface in the app:
 
 ```
 npm run prototype:check -- --app
 ```
 
-The `--app` run expects the test server on port 3201, which `npm run test:e2e` starts for its own run.
+The `--app` run gives each suite a sample surface of its own, and expects the test server on port 3201 with its sync server on 3211, which `npm run test:e2e` starts for its own run.
 
 ## Project layout
 
@@ -149,8 +155,10 @@ src/
     home/              the list of surfaces
     surface/           the engine, its markup and styles, the records and the stores they live in, styled text
                        (rich.ts), drawing it into the page (text-dom.js), pasting (paste.js), the sample pages
-  server/              auth, database, sessions, surface access, sharing
-  lib/                 rules and helpers shared by server and client
+  server/              auth, database, sessions, surface access, sharing, comments, images, notes for the sync server
+  lib/                 rules and helpers shared by server and client, the access notes (sync-token.ts)
+sync/                  the sync server: a surface's live room (room.ts) and the Cloudflare Worker around it (worker.ts)
+scripts/               the development command that runs the app and the sync server together
 drizzle/               SQL migrations
 e2e/                   browser tests
 prototype/
@@ -161,9 +169,22 @@ prototype/
 
 ## How live sync works
 
-A surface is one Liveblocks room. Its content is kept as flat records, one for each page, space, item, page card and page mark, with geometry in units that are the same on every screen. The engine edits its own copy; on every finished change it sends only the records that differ, as one step of undo. Changes from other people wait while you are in the middle of a drag, then land together. The words on pages are different: each title, text block and table cell is a Liveblocks shared text with inline styles kept as attributes on its characters, so two people typing in the same paragraph merge letter by letter, a style set by one person survives the other's typing, and edits reach you while you type, with your caret and selection kept in place. On screen each block is its own editable element: what you type is read back as one edit and written to the shared text with the styles it should carry, and the element is drawn again from the shared text whenever the two differ, never in the middle of composing a word on a phone keyboard. A table's rows and columns are records of their own, so adding a row never overwrites a row someone else just added. The server checks each person's access to a surface before it lets them into the room, and people who can only view or comment get a read-only room. A new room starts with its storage made by Liveblocks itself, and the page keeps one connection to it, so two screens opening a new surface at once never make two copies of it.
+A surface is one shared Yjs document. Its content is kept as flat records, one for each page, block, table row and column, space, item, page card and page mark, with geometry in units that are the same on every screen. The engine edits its own copy; on every finished change it sends only the records that differ, as one step of undo. Changes from other people wait while you are in the middle of a drag, then land together. The words on pages are different: each title, text block and table cell is a shared Yjs text with inline styles kept as attributes on its characters, so two people typing in the same paragraph merge letter by letter, a style set by one person survives the other's typing, and edits reach you while you type, with your caret and selection kept in place. On screen each block is its own editable element: what you type is read back as one edit and written to the shared text with exactly the styles it should carry, and the element is drawn again from the shared text whenever the two differ, never in the middle of composing a word on a phone keyboard. A table's rows and columns are records of their own, so adding a row never overwrites a row someone else just added, and the text for a new block or cell is made by whoever makes it, so two people's first keystrokes never each make their own. Undo is each person's own, and a run of typing is one step.
 
-Comments are not in the room: they live in the app's database, because people who may only comment cannot write to a room, and because they should not depend on live sync. A thread on a page keeps the words it was left on with a few words either side, and finds them again by those words, so it follows them as the page changes. When someone posts, their screen raises a counter in its presence in the room, which everyone may write; the other screens see it change and fetch the comments again.
+The sync server is the app's own (`sync/`): a Cloudflare Worker with one Durable Object per surface, holding the surface's room. It speaks the standard Yjs sync and presence protocol, so the browser uses the stock Yjs client, which reconnects by itself and sends anything typed while offline. The app hands each person a short signed note saying who they are, which surface, and what they may do there; the room checks it, takes changes only from owners and editors (viewers and commenters read), puts the name from the note on each person's pointer so nobody can pass for someone else, and closes a connection whose note has ended so the browser asks the app again, which checks access again. The room writes its document out in batches and keeps it as a snapshot plus the changes since, compacted as they pile up; connections use the hibernation API, so a quiet room costs nothing while people keep it open. Deleting a surface deletes its room and tells everyone in it.
+
+Images are not in the shared document: the app keeps them with their surface in its database and serves them with long browser caching, so a surface stays light to open on a phone. A copy of a surface gets its own copies of its images.
+
+Comments are not in the room either: they live in the app's database, because people who may only comment cannot write to a room, and because they should not depend on live sync. A thread on a page keeps the words it was left on with a few words either side, and finds them again by those words, so it follows them as the page changes. When someone posts, their screen raises a counter in its presence in the room, which everyone may write; the other screens see it change and fetch the comments again.
+
+## Deploying
+
+The app goes on Vercel, the sync server on Cloudflare, and the database stays on Neon. All three have free plans that fit a personal site; Vercel's Hobby plan and Cloudflare's free plan are for non-commercial use.
+
+1. **Sync server.** With a Cloudflare account, run `npx wrangler login`, then `npm run sync:deploy`. Make a secret with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` and give it to the Worker with `npx wrangler secret put SYNC_SECRET --config sync/wrangler.toml`. The Worker's address (`https://xdocs-sync.<your-subdomain>.workers.dev`) becomes `SYNC_URL` with `wss://` in front instead of `https://`.
+2. **Database.** `npm run db:migrate` with the Neon `DATABASE_URL`.
+3. **App.** Import the repository on Vercel and set `DATABASE_URL`, `BETTER_AUTH_SECRET` (a new random string), `BETTER_AUTH_URL` (the site's address), `SYNC_URL` and `SYNC_SECRET` (the same secret as the Worker's), and the GitHub or Google sign-in keys if used.
+4. **Domain.** Add the domain in the Vercel project's settings and enter the DNS records Vercel shows at the domain's registrar (for example Hostinger's DNS zone editor). Then update `BETTER_AUTH_URL` and the GitHub and Google callback addresses to the domain.
 
 ## Design
 
