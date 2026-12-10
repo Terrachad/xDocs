@@ -2920,6 +2920,10 @@ html.kind-phone .share-button ~ .page-menu-button {
 }
 
 /* Printing a page prints the page alone, as a plain document. */
+@page {
+  margin: 18mm 16mm;
+}
+
 @media print {
   html.is-surface,
   html.is-surface body {
