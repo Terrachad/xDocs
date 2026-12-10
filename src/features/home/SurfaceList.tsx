@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState, useSyncExternalStore, useTransition, type KeyboardEvent } from 'react';
 import type { SurfaceSummary } from '@/server/surfaces';
+import { confirmAction } from '@/lib/confirm';
 import { duplicate, leave, removeSurface, rename, setPinned } from '@/server/surface-actions';
 import { Miniature } from './Miniature';
 import styles from './Home.module.css';
@@ -179,9 +180,9 @@ function SurfaceCard({ item }: { item: SurfaceSummary }) {
               type="button"
               role="menuitem"
               className={styles.danger}
-              onClick={() => {
-                if (window.confirm(`Delete “${item.title}”? Its pages and boards go for everyone it is shared with. This cannot be undone.`)) act(() => removeSurface(item.id));
-                else setMenu(false);
+              onClick={async () => {
+                setMenu(false);
+                if (await confirmAction({ title: `Delete “${item.title}”?`, body: 'Its pages and boards go for everyone it is shared with. This cannot be undone.', confirm: 'Delete surface' })) act(() => removeSurface(item.id));
               }}
             >
               Delete
@@ -191,9 +192,9 @@ function SurfaceCard({ item }: { item: SurfaceSummary }) {
               type="button"
               role="menuitem"
               className={styles.danger}
-              onClick={() => {
-                if (window.confirm(`Leave “${item.title}”? It goes from your list until someone shares it with you again.`)) act(() => leave(item.id));
-                else setMenu(false);
+              onClick={async () => {
+                setMenu(false);
+                if (await confirmAction({ title: `Leave “${item.title}”?`, body: 'It goes from your list until someone shares it with you again.', confirm: 'Leave surface' })) act(() => leave(item.id));
               }}
             >
               Leave

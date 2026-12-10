@@ -37,8 +37,8 @@ test('the account page renames you, changes the password and deletes the account
 
   await page.goto('/settings');
   await page.getByLabel('Your password, to confirm').fill(second);
-  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Delete my account' }).click();
+  await page.getByRole('dialog', { name: 'Delete your account?' }).getByRole('button', { name: 'Delete my account' }).click();
   await expect(page).toHaveURL(/\/sign-in/);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill(second);

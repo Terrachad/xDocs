@@ -73,9 +73,9 @@ test('the page menu counts words, exports Markdown, copies the page and deletes 
   await expect(page.locator('.card.is-open .sheet strong')).toHaveText('bold');
   await expect(page.locator('.card.is-open .sheet .li.is-bullet')).toHaveText('an item');
 
-  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Page options' }).click();
   await menu.getByRole('menuitem', { name: 'Delete page' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete page' }).click();
   await onBoard(page);
   await expect(page.locator('.label .t')).toHaveText(['Export me']);
 });

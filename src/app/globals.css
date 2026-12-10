@@ -78,3 +78,100 @@ kbd {
     animation-duration: 1ms !important;
   }
 }
+
+/* The question before a step that cannot easily be taken back (src/lib/confirm.ts). */
+.confirm {
+  width: min(440px, calc(100vw - 32px));
+  max-width: none;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+  font-family: var(--text);
+}
+
+.confirm::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.confirm[open] {
+  animation: confirm-in 220ms var(--hover-curve);
+}
+
+.confirm-box {
+  display: grid;
+  gap: 12px;
+  padding: 28px 28px 24px;
+}
+
+.confirm h2 {
+  margin: 0;
+  font: 500 22px/1.2 var(--display);
+  overflow-wrap: anywhere;
+}
+
+.confirm p {
+  margin: 0;
+  color: var(--muted-on-paper);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.confirm-actions button {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  font: 600 15px/1 var(--text);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.confirm-cancel {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.confirm-go {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.confirm-actions button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .confirm-cancel:hover {
+    background: rgba(0, 0, 0, 0.06);
+  }
+
+  .confirm-go:hover {
+    background: #222;
+  }
+}
+
+@keyframes confirm-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confirm[open] {
+    animation: none;
+  }
+}
+

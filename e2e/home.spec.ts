@@ -40,9 +40,9 @@ test('home shows a miniature of each surface, and the owner renames and deletes 
   }).toBe(1);
   await expect(page.locator(`a[href="${surface}"]`)).toContainText('Trip to Milan');
 
-  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Options for Trip to Milan' }).click();
   await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await page.getByRole('dialog', { name: 'Delete “Trip to Milan”?' }).getByRole('button', { name: 'Delete surface' }).click();
   await expect(page.locator(`a[href="${surface}"]`)).toHaveCount(0);
   const response = await page.goto(surface);
   expect(response?.status()).toBe(404);

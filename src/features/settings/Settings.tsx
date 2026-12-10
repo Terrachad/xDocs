@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Wordmark } from '@/components/Wordmark';
 import { authClient } from '@/lib/auth-client';
+import { confirmAction } from '@/lib/confirm';
 import { authErrorMessage, MIN_PASSWORD_LENGTH } from '@/lib/auth-rules';
 import sheet from '@/features/auth/AuthForm.module.css';
 import styles from './Settings.module.css';
@@ -115,7 +116,7 @@ export function Settings({ name, email, hasPassword }: { name: string; email: st
           action="Delete my account"
           danger
           onSubmit={async () => {
-            if (!window.confirm('Delete your account and every surface you own? This cannot be undone.')) return null;
+            if (!(await confirmAction({ title: 'Delete your account?', body: 'Every surface you own goes with it, for everyone it is shared with. This cannot be undone.', confirm: 'Delete my account' }))) return null;
             const { error } = await authClient.deleteUser(hasPassword ? { password: confirm } : {});
             if (error) return { tone: 'error', text: error.code === 'INVALID_PASSWORD' ? 'The password is not right.' : error.code === 'SESSION_EXPIRED' ? 'Sign in again first, then delete the account.' : authErrorMessage(error) };
             router.replace('/sign-in');
