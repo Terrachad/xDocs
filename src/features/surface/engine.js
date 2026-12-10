@@ -539,7 +539,9 @@ function nameTab() {
   const surface = (doc && spaceData(ROOT).title) || title;
   const page = focus >= 0 && pages[focus] ? titleOf(pages[focus]).trim() || UNTITLED : null;
   const board = activeId !== ROOT && doc && doc.spaces[activeId] ? doc.spaces[activeId].title || 'Board' : null;
-  document.title = [page && mode === 'reading' ? page : board, surface, 'xDocs'].filter(Boolean).join(' · ');
+  // A page named like its surface is said once.
+  const parts = [page && mode === 'reading' ? page : board, surface, 'xDocs'].filter(Boolean);
+  document.title = parts.filter((part, i) => part !== parts[i - 1]).join(' · ');
 }
 
 function setHover(i, on) {
