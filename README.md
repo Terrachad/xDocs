@@ -1,45 +1,130 @@
 # xDocs
 
-Documents and boards on one live surface. Pull back from a page and it shrinks, in one move, into its card on the board. Push into any card and you are back in the page.
+Pages and boards on one surface. A surface holds pages and boards side by side. Pull back from a page and it shrinks into its card on the board; push into any card and you are back inside it. Boards open into boards of their own, and pages take mark-up and boards between their paragraphs.
 
-## Where it stands
+## Features
 
-The prototypes set the design; the app is being built from them.
+**Accounts and surfaces**
+- Sign up with email and password, or with GitHub and Google once their keys are set.
+- Home lists every surface you own or were let into. Start one empty, or open the sample: five case pages arranged on a board.
+- A surface opens only for its owner and the people it is shared with.
 
-- `prototype/seed-a`: the page-to-surface move on its own, with real pages.
-- `prototype/surface`: pages and boards on one surface. Boards open from their cards and hold boards of their own, with sticky notes, shapes, connectors, text, sections, pen and highlighter; pages take mark-up and boards between paragraphs. A Focus switch moves between a bright colour mode and black and white.
+**On a board**
+- Sticky notes, shapes (rectangle, rounded, ellipse, diamond, triangle, slanted), text, sections, pen, highlighter, stickers and images.
+- Connectors attach to anything. Elbow lines round their corners, curved and straight lines are one press away, and an end dragged onto empty space comes loose.
+- Boards inside boards, shown live in their cards, to any depth.
+- Box selection, resize handles, alignment, front and back, copy, cut, paste, duplicate, nudge, and undo with redo.
+- Zoom with a pinch, Ctrl + scroll or the zoom control. Move around with scroll, Space + drag or the middle mouse button.
+- Search the board you are on, pages included.
 
-Run both from the repository root:
+**On a page**
+- Reading mode with native scrolling and an outline that follows you.
+- Pen, highlighter and sticky notes that stay with their paragraph.
+- Boards placed between paragraphs.
 
-```
-npm run prototype
-```
+**Throughout**
+- Every page and board has its own address; reload or Back climbs out one level at a time.
+- A vivid mode in colour, and a Focus switch for black and white.
+- The full keyboard set is behind the `?` button.
 
-Then open http://127.0.0.1:8947/seed-a/ or http://127.0.0.1:8947/surface/. With it running, `npm run prototype:check` drives the surface prototype through its checks in a headless browser.
+## Status
 
-## The app
+| Part | State |
+| --- | --- |
+| Accounts, surfaces, access checks | Done |
+| Board and page engine in the app | Done, saved in the browser for now |
+| Shared storage with live sync (Liveblocks) | In progress |
+| Editable pages | Next |
+| Sharing with roles (view, comment, edit) and live cursors | After live sync |
 
-Next.js with Better Auth for accounts, Postgres through Drizzle, and Liveblocks for live editing.
+## Stack
+
+| Concern | Choice |
+| --- | --- |
+| App | Next.js 16 (App Router), React 19, TypeScript |
+| Accounts | Better Auth: email and password, GitHub, Google |
+| Database | Postgres through Drizzle ORM: Neon in production, a local Postgres file (PGlite) otherwise |
+| Live sync | Liveblocks |
+| Surface engine | Plain DOM and SVG with a camera transform, no canvas library |
+| Tests | Vitest, Playwright |
+| Type | Unbounded and Onest, both with Cyrillic |
+
+## Getting started
+
+Requires Node.js 22 or later.
 
 ```
 npm install
 npm run dev
 ```
 
-It opens at http://localhost:3200. Copy `.env.example` to `.env.local` to connect your own services; each entry says where its value comes from. Every entry can stay empty: the database then lives in a Postgres file under `.data/` and sign-in uses a development secret.
+The app opens at http://localhost:3200. With no configuration at all it runs on a local database under `.data/` and a development sign-in secret, so you can make an account and use it straight away.
 
-With a Neon database set, create its tables once:
+To connect real services, copy `.env.example` to `.env.local` and fill in what you need. Each entry says where its value comes from and what happens while it is empty.
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Neon connection string. Empty: local Postgres file. |
+| `BETTER_AUTH_SECRET` | Signing secret, 32 characters or more. Required for production builds. |
+| `BETTER_AUTH_URL` | The site's public address. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub sign-in. Empty: the button is hidden. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. Empty: the button is hidden. |
+| `LIVEBLOCKS_SECRET_KEY` | Live sync. |
+
+With a Neon database set, create its tables once, and again after pulling new migrations:
 
 ```
 npm run db:migrate
 ```
 
-`npm run check` runs the type check, the linter and the unit tests.
+## Scripts
 
-## Type
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server on port 3200 |
+| `npm run build`, `npm start` | Production build and server |
+| `npm run check` | Type check, lint and unit tests |
+| `npm run test:e2e` | Browser tests on their own server and database |
+| `npm run db:generate` | New migration from the schema |
+| `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
+| `npm run prototype` | Serve the design prototypes on port 8947 |
+| `npm run prototype:check` | Run the surface checks against the prototype |
 
-Unbounded for display and Onest for text. Both cover Latin with accents and Cyrillic, Ukrainian included.
+## Testing
+
+- **Unit tests** (`src/**/*.test.ts`) cover sign-in rules, ids and the surface document model.
+- **Browser tests** (`e2e/`) start the app on port 3201 with a throwaway local database and every outside service switched off, so a run never touches real data. They cover signing up, signing in and out, a wrong password, access to someone else's surface, and the phone layout.
+- **Surface checks** (`prototype/checks/`) drive the board through 80 scripted interactions: cards, nested boards, editing, connectors, stickers and images, search, links, reduced motion and touch. They run against the prototype, or against a signed-in sample surface in the app:
+
+```
+npm run prototype:check -- --app
+```
+
+The `--app` run expects the test server on port 3201, which `npm run test:e2e` starts for its own run.
+
+## Project layout
+
+```
+src/
+  app/                 routes: home, sign-in, /s/[id] for a surface, the auth API
+  features/
+    auth/              the sign-in sheet
+    home/              the list of surfaces
+    surface/           the engine, its markup and styles, the document model, the sample pages
+  server/              auth, database, sessions, surface access
+  lib/                 rules and helpers shared by server and client
+drizzle/               SQL migrations
+e2e/                   browser tests
+prototype/
+  seed-a/              the page-to-card move on its own
+  surface/             the full surface prototype the engine came from
+  checks/              the scripted surface checks
+```
+
+## Design
+
+The motion and geometry live in named constants at the top of the engine (`MOTION`, `BOARD`, `LAYOUTS`), so every duration and curve has one place. Shapes come from the wordmark: page cards are cut with the bowl of its D, buttons and tools are rounded like its o, and arrowheads and the slanted shape lean at the angle of its x.
 
 ## Licence
 
-Not chosen yet.
+No licence has been chosen yet.
