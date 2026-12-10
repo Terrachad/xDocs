@@ -7,9 +7,17 @@ import './globals.css';
 const unbounded = Unbounded({ subsets: ['latin', 'latin-ext', 'cyrillic', 'cyrillic-ext'], weight: ['400', '500'], variable: '--font-unbounded' });
 const onest = Onest({ subsets: ['latin', 'latin-ext', 'cyrillic', 'cyrillic-ext'], weight: ['400', '500', '600'], variable: '--font-onest' });
 
+// The site's own address, so link previews point at absolute URLs.
+const SITE = process.env.BETTER_AUTH_URL ?? 'http://localhost:3200';
+const DESCRIPTION = 'Pages and boards on one live surface.';
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE),
   title: 'xDocs',
-  description: 'Pages and boards on one live surface.',
+  applicationName: 'xDocs',
+  description: DESCRIPTION,
+  openGraph: { type: 'website', siteName: 'xDocs', title: 'xDocs', description: DESCRIPTION, url: '/' },
+  twitter: { card: 'summary_large_image', title: 'xDocs', description: DESCRIPTION },
 };
 
 export const viewport: Viewport = {
