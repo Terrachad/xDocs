@@ -1,0 +1,194 @@
+import { expect, test, type Page } from '@playwright/test';
+
+async function signUp(page: Page) {
+  await page.goto('/sign-in?mode=create');
+  await page.getByLabel('Name').fill('Writing Tester');
+  await page.getByLabel('Email').fill(`writing-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.test`);
+  await page.getByLabel(/^Password/).fill(`pw-${Math.random().toString(36).slice(2, 12)}`);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/');
+}
+
+const ready = (page: Page) =>
+  page.waitForFunction(() => document.querySelector('.surface-host .viewport') && !document.documentElement.classList.contains('is-loading'));
+
+/** A new surface with one new page, open and ready to write in its first paragraph. */
+async function openNewPage(page: Page) {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await ready(page);
+  await page.keyboard.press('n');
+  await page.locator('.card').click();
+  await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
+  await page.waitForTimeout(900);
+  await page.keyboard.type('Styled page');
+  await page.keyboard.press('Enter');
+  return page.locator('.sheet').first();
+}
+
+const blocks = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelector('.sheet')!.querySelectorAll(':scope > [data-block]')]
+      .filter((el) => !['title', 'meta'].includes((el as HTMLElement).dataset.block!))
+      .map((el) => `${el.tagName.toLowerCase()}${el.className ? `.${el.className.split(' ').join('.')}` : ''}:${el.textContent}`),
+  );
+
+test('styles from keys, the format bar and markdown, kept after a reload', async ({ page }) => {
+  const sheet = await openNewPage(page);
+  await page.keyboard.type('Plain then ');
+  await page.keyboard.press('Control+b');
+  await page.keyboard.type('bold');
+  await page.keyboard.press('Control+b');
+  await page.keyboard.type(' and **marked** words');
+  const paragraph = sheet.locator(':scope > p:not(.meta)').first();
+  await expect(paragraph).toHaveText('Plain then bold and marked words');
+  await expect(paragraph.locator('strong')).toHaveText(['bold', 'marked']);
+
+  // Select the last word and make it italic from the format bar.
+  await page.keyboard.down('Shift');
+  for (let k = 0; k < 'words'.length; k += 1) await page.keyboard.press('ArrowLeft');
+  await page.keyboard.up('Shift');
+  const bar = page.locator('.format-bar');
+  await expect(bar).toBeVisible();
+  await bar.getByRole('button', { name: /^Italic/ }).click();
+  await expect(paragraph.locator('em')).toHaveText('words');
+  await expect(bar.getByRole('button', { name: /^Italic/ })).toHaveAttribute('aria-pressed', 'true');
+
+  // A link from Ctrl+K on the selection.
+  await page.keyboard.press('Control+k');
+  await page.locator('.link-editor input').fill('example.com/notes');
+  await page.keyboard.press('Enter');
+  await expect(paragraph.locator('a')).toHaveAttribute('href', 'https://example.com/notes');
+
+  await page.reload();
+  await ready(page);
+  await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
+  const again = page.locator('.sheet').first().locator(':scope > p:not(.meta)').first();
+  await expect(again.locator('strong')).toHaveText(['bold', 'marked']);
+  await expect(again.locator('a em')).toHaveText('words');
+});
+
+test('markdown at the start of a line and the slash menu make blocks', async ({ page }) => {
+  await openNewPage(page);
+  await page.keyboard.type('## Plan');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('- first');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('second');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('1. one');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('two');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('[] task');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('/quo');
+  const blockMenu = page.getByRole('listbox', { name: 'Insert a block' });
+  await expect(blockMenu).toBeVisible();
+  await expect(blockMenu.locator('[aria-selected="true"]')).toContainText('Quote');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Said well');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('---');
+  await page.keyboard.type('After the line');
+
+  expect(await blocks(page)).toEqual([
+    'h3:Plan',
+    'div.li.is-bullet:first',
+    'div.li.is-bullet:second',
+    'div.li.is-number:1.one',
+    'div.li.is-number:2.two',
+    'div.li.is-todo:task',
+    'blockquote:Said well',
+    'hr:',
+    'p:After the line',
+  ]);
+  await expect(page.locator('.li.is-bullet').nth(1)).toHaveAttribute('data-depth', '1');
+
+  // Ticking the to-do survives a reload.
+  await page.locator('.li.is-todo .check').click();
+  await expect(page.locator('.li.is-todo')).toHaveClass(/is-done/);
+  await page.reload();
+  await ready(page);
+  await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
+  await expect(page.locator('.li.is-todo')).toHaveClass(/is-done/);
+  await expect(page.locator('.li.is-todo .check')).toHaveAttribute('aria-checked', 'true');
+});
+
+test('Enter, Backspace and undo while writing', async ({ page }) => {
+  const sheet = await openNewPage(page);
+  const paragraphs = sheet.locator(':scope > p:not(.meta)');
+  await page.keyboard.type('One two');
+  for (let k = 0; k < 3; k += 1) await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  await expect(paragraphs).toHaveText(['One ', 'two']);
+  await page.keyboard.press('Backspace');
+  await expect(paragraphs).toHaveText(['One two']);
+  await page.waitForTimeout(900);
+  await page.keyboard.press('End');
+  await page.keyboard.type(' three');
+  await expect(paragraphs).toHaveText(['One two three']);
+  // A run of typing is one step of undo, and undo while writing never leaves the page.
+  await page.keyboard.press('Control+z');
+  await expect(paragraphs).toHaveText(['One two']);
+  await page.keyboard.press('Control+Shift+z');
+  await expect(paragraphs).toHaveText(['One two three']);
+  await expect(page).toHaveURL(/#\/p\w+$/);
+});
+
+test('pasted markup keeps its headings, lists and styles', async ({ page }) => {
+  await openNewPage(page);
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData('text/html', '<h2>Pasted</h2><p>With <b>bold</b> words</p><ul><li>Item</li></ul>');
+    data.setData('text/plain', 'Pasted\nWith bold words\nItem');
+    document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  expect(await blocks(page)).toEqual(['h3:Pasted', 'p:With bold words', 'div.li.is-bullet:Item']);
+  await expect(page.locator('.sheet p strong')).toHaveText('bold');
+});
+
+test('a table from the block menu: Tab moves on, new rows and columns, kept after a reload', async ({ page }) => {
+  await openNewPage(page);
+  await page.keyboard.type('/table');
+  await expect(page.getByRole('listbox', { name: 'Insert a block' }).locator('[aria-selected="true"]')).toContainText('Table');
+  await page.keyboard.press('Enter');
+  const table = page.locator('.sheet .table-block table');
+  await expect(table.locator('tr')).toHaveCount(3);
+  await expect(table.locator('tr').first().locator('th')).toHaveCount(3);
+  await page.keyboard.type('Name');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('Role');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('Since');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('Ada');
+  await page.keyboard.press('Control+b');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('Lead');
+  // Enter goes down a row; off the last row it adds one.
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(table.locator('tr')).toHaveCount(4);
+  await page.locator('.sheet .table-block').hover();
+  await page.locator('.table-add.is-col').click();
+  await expect(table.locator('tr').first().locator('th')).toHaveCount(4);
+
+  await page.reload();
+  await ready(page);
+  await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
+  const again = page.locator('.sheet .table-block table');
+  await expect(again.locator('tr')).toHaveCount(4);
+  await expect(again.locator('tr').nth(0)).toHaveText('NameRoleSince');
+  await expect(again.locator('tr').nth(1)).toHaveText('AdaLead');
+
+  // The table menu deletes a row.
+  await again.locator('tr').nth(3).locator('.cell').first().click({ button: 'right' });
+  await page.locator('.table-menu').getByRole('menuitem', { name: 'Delete row' }).click();
+  await expect(again.locator('tr')).toHaveCount(3);
+});

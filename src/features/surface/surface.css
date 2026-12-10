@@ -1558,6 +1558,16 @@ html.kind-phone .zoom-control {
   font: 500 22px/1.2 var(--display);
 }
 
+.keys h3 {
+  margin: 26px 0 12px;
+  font: 500 16px/1.2 var(--display);
+}
+
+.keys {
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+
 .keys dl {
   margin: 0;
 }
@@ -2026,7 +2036,7 @@ html:not(.is-vivid) .here-tag {
   caret-color: var(--ink);
 }
 
-.sheet [data-placeholder]:empty::before {
+.sheet [data-placeholder]:empty:is(:focus, h1, .is-lonely)::before {
   content: attr(data-placeholder);
   color: var(--muted-on-paper);
   pointer-events: none;
@@ -2051,4 +2061,743 @@ html:not(.is-vivid) .here-tag {
 
 .board-title h1[contenteditable]:focus {
   box-shadow: 0 0 0 calc(var(--page-w) * 0.012) var(--lemon);
+}
+
+
+/* Page blocks: headings at three levels, lists, to-dos, quotes, code, callouts and dividers. */
+:root {
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", "Roboto Mono", Consolas, monospace;
+}
+
+.sheet [data-text] {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.sheet h3 {
+  margin: 48px 0 12px;
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: calc(var(--t-head) * 0.74);
+  line-height: 1.25;
+}
+
+.sheet h4 {
+  margin: 32px 0 8px;
+  font-family: var(--text);
+  font-weight: 650;
+  font-size: calc(var(--t-body) * 1.08);
+  line-height: 1.4;
+}
+
+.sheet .meta + h3,
+.sheet .meta + h4,
+.sheet .meta + .li,
+.sheet .meta + blockquote,
+.sheet .meta + pre,
+.sheet .meta + .callout {
+  margin-top: 88px;
+}
+
+.sheet .li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55em;
+  max-width: 34em;
+  margin: 0 0 6px;
+  padding-left: calc(var(--indent, 0) * 1.55em);
+  font-size: var(--t-body);
+  line-height: 1.6;
+}
+
+.sheet .li + :not(.li) {
+  margin-top: 16px;
+}
+
+.sheet .li-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.sheet .li .marker {
+  flex: none;
+  position: relative;
+  width: 1.05em;
+  height: 1.6em;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* A bullet leans at the angle of the x in the wordmark; deeper ones go hollow, then small. */
+.sheet .li.is-bullet .marker::before {
+  content: "";
+  position: absolute;
+  right: 0.18em;
+  top: 0.62em;
+  width: 0.36em;
+  height: 0.36em;
+  background: currentColor;
+  transform: skewX(-18deg);
+}
+
+.sheet .li.is-bullet[data-depth="1"] .marker::before,
+.sheet .li.is-bullet[data-depth="3"] .marker::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.sheet .li.is-bullet[data-depth="2"] .marker::before,
+.sheet .li.is-bullet[data-depth="4"] .marker::before {
+  width: 0.26em;
+  height: 0.26em;
+  top: 0.67em;
+}
+
+.sheet .li.is-number .marker {
+  width: auto;
+  min-width: 1.05em;
+}
+
+.sheet .check {
+  flex: none;
+  position: relative;
+  width: 1.1em;
+  height: 1.1em;
+  margin: 0.25em 0.05em 0 0;
+  padding: 0;
+  border: 2px solid currentColor;
+  border-radius: 0.3em;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sheet .check[aria-checked="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.sheet .check[aria-checked="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0.28em;
+  top: 0.08em;
+  width: 0.26em;
+  height: 0.5em;
+  border: solid var(--paper);
+  border-width: 0 2px 2px 0;
+  transform: rotate(42deg);
+}
+
+.sheet .check:disabled {
+  cursor: default;
+}
+
+.sheet .li.is-done .li-text {
+  color: var(--muted-on-paper);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+.sheet blockquote {
+  max-width: 32em;
+  margin: 24px 0;
+  padding: 2px 0 2px 22px;
+  border-left: 3px solid var(--ink);
+  font-size: calc(var(--t-body) * 1.08);
+  line-height: 1.6;
+}
+
+.sheet pre {
+  max-width: 100%;
+  margin: 20px 0;
+  padding: 18px 22px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.05);
+  overflow-x: auto;
+}
+
+.sheet pre code {
+  display: block;
+  font: 400 calc(var(--t-body) * 0.84) / 1.65 var(--mono);
+  tab-size: 2;
+}
+
+.sheet .callout {
+  display: flex;
+  gap: 14px;
+  max-width: 34em;
+  margin: 20px 0;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--lemon) 34%, transparent);
+  font-size: var(--t-body);
+  line-height: 1.6;
+}
+
+html:not(.is-vivid) .sheet .callout {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.sheet .callout-mark {
+  flex: none;
+  width: 4px;
+  margin: 0.25em 4px;
+  background: var(--ink);
+  transform: skewX(-18deg);
+}
+
+.sheet .callout-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.sheet hr {
+  max-width: 34em;
+  height: 2px;
+  margin: 36px 0;
+  border: 0;
+  background: var(--rule-on-paper);
+}
+
+/* Inline styles. */
+.sheet strong {
+  font-weight: 650;
+}
+
+.sheet u {
+  text-underline-offset: 0.16em;
+  text-decoration-thickness: 1.5px;
+}
+
+.sheet s {
+  text-decoration-thickness: 1.5px;
+}
+
+.sheet :not(pre) > code {
+  padding: 0.08em 0.32em;
+  border-radius: 0.3em;
+  background: rgba(0, 0, 0, 0.065);
+  font: 400 0.88em/1 var(--mono);
+}
+
+.sheet mark {
+  padding: 0.04em 0;
+  border-radius: 0.15em;
+  background: color-mix(in srgb, var(--c, var(--lemon)) 58%, transparent);
+  color: inherit;
+}
+
+.sheet mark[data-c="lemon"] { --c: var(--lemon); }
+.sheet mark[data-c="mint"] { --c: var(--mint); }
+.sheet mark[data-c="sky"] { --c: var(--sky); }
+.sheet mark[data-c="lilac"] { --c: var(--lilac); }
+.sheet mark[data-c="coral"] { --c: var(--coral); }
+.sheet mark[data-c="tangerine"] { --c: var(--tangerine); }
+
+html:not(.is-vivid) .sheet mark {
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.sheet a[href] {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.18em;
+}
+
+html.is-vivid .sheet a[href] {
+  text-decoration-color: var(--sky);
+}
+
+.sheet [contenteditable] a[href] {
+  cursor: text;
+}
+
+html.is-view-only .sheet a[href] {
+  cursor: pointer;
+}
+
+.outline button.is-sub {
+  padding-left: 30px;
+  font-size: 14px;
+}
+
+/* The format bar over selected words, the link editor and the block menu. */
+.format-bar,
+.block-menu,
+.link-editor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 20;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  font: 500 14px/1.2 var(--text);
+}
+
+.format-bar[hidden],
+.block-menu[hidden],
+.link-editor[hidden] {
+  display: none;
+}
+
+.format-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+}
+
+.format-bar button {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: 500 16px/1 var(--display);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.format-bar button b {
+  font-weight: 700;
+}
+
+.format-bar button i {
+  font-family: var(--text);
+  font-style: italic;
+  font-weight: 600;
+}
+
+.format-bar .mono {
+  font: 500 14px/1 var(--mono);
+}
+
+.format-bar button.turn {
+  display: flex;
+  gap: 8px;
+  padding: 0 10px 0 12px;
+  font: 500 14px/1 var(--text);
+  white-space: nowrap;
+}
+
+.format-bar .caret {
+  width: 7px;
+  height: 7px;
+  margin-top: -3px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.format-bar .rule {
+  width: 2px;
+  height: 20px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.format-bar svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.format-bar button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.format-bar .swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--c, transparent);
+  box-shadow: inset 0 0 0 2px var(--paper);
+}
+
+.format-bar .swatches {
+  display: flex;
+  gap: 4px;
+  padding: 0 4px 0 6px;
+  border-left: 2px solid rgba(255, 255, 255, 0.24);
+}
+
+.format-bar .swatches button {
+  min-width: 24px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  background: var(--c);
+}
+
+.format-bar .swatches button[data-highlight="none"] {
+  background: linear-gradient(135deg, transparent 45%, var(--paper) 45% 55%, transparent 55%);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.4);
+}
+
+@media (hover: hover) {
+  .format-bar button[aria-pressed="false"]:hover,
+  .format-bar button:not([aria-pressed]):hover,
+  .block-menu .choice:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
+}
+
+.format-bar button:focus-visible,
+.block-menu .choice:focus-visible,
+.link-editor button:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+}
+
+.block-menu {
+  display: grid;
+  width: 272px;
+  max-height: min(380px, 52vh);
+  padding: 6px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.block-menu .choice {
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px 6px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.block-menu .choice[aria-selected="true"] {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.block-menu .glyph {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 600 13px/1 var(--display);
+}
+
+.block-menu .glyph.is-bullet::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  background: currentColor;
+  transform: skewX(-18deg);
+}
+
+.block-menu .glyph.is-todo::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-radius: 4px;
+}
+
+.block-menu .glyph.is-quote {
+  font-size: 22px;
+  padding-top: 8px;
+}
+
+.block-menu .glyph.is-code {
+  font: 600 13px/1 var(--mono);
+}
+
+.block-menu .glyph.is-callout::before {
+  content: "";
+  width: 4px;
+  height: 16px;
+  background: currentColor;
+  transform: skewX(-18deg);
+}
+
+.block-menu .glyph.is-divider::before {
+  content: "";
+  width: 18px;
+  height: 2px;
+  background: currentColor;
+}
+
+.block-menu .glyph.is-board::before {
+  content: "";
+  width: 18px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-radius: 4px;
+}
+
+.block-menu .name {
+  font-weight: 500;
+}
+
+.block-menu kbd {
+  color: rgba(255, 255, 255, 0.56);
+  font: 400 12px/1 var(--mono);
+}
+
+.block-menu .empty {
+  margin: 0;
+  padding: 10px 12px;
+  color: rgba(255, 255, 255, 0.64);
+}
+
+.link-editor {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: min(420px, calc(100vw - 16px));
+  padding: 5px;
+}
+
+.link-editor input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  color: inherit;
+  font: 400 14px/1 var(--text);
+  outline: none;
+}
+
+.link-editor input:focus {
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.5);
+}
+
+.link-editor button {
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: 500 14px/1 var(--text);
+  cursor: pointer;
+}
+
+.link-editor button[type="submit"] {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.link-editor button[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .format-bar,
+  .block-menu,
+  .link-editor {
+    animation: float-in 140ms var(--hover-curve);
+  }
+}
+
+@keyframes float-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Tables on pages. Widths are shares of the measure; a narrow screen scrolls the table sideways. */
+.sheet .table-block {
+  position: relative;
+  max-width: 100%;
+  margin: 24px 0 28px;
+}
+
+.sheet .table-scroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.sheet .table-inner {
+  position: relative;
+  min-width: max(100%, calc(var(--cols) * 120px));
+}
+
+.sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: calc(var(--t-body) * 0.9);
+  line-height: 1.5;
+}
+
+.sheet th,
+.sheet td {
+  padding: 10px 12px;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  text-align: left;
+  vertical-align: top;
+}
+
+.sheet th {
+  background: rgba(0, 0, 0, 0.045);
+  font-weight: 600;
+}
+
+.sheet td:focus-within,
+.sheet th:focus-within {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.sheet .cell {
+  min-height: 1.5em;
+}
+
+.sheet .col-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  margin-left: -4.5px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.sheet .col-grip::after {
+  content: "";
+  position: absolute;
+  left: 3.5px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--ink);
+  opacity: 0;
+  transition: opacity var(--hover-ms) var(--hover-curve);
+}
+
+.sheet .col-grip:hover::after,
+.sheet .col-grip.is-dragging::after {
+  opacity: 1;
+}
+
+.sheet .table-add,
+.sheet .table-more {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--ink);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--hover-ms) var(--hover-curve), background var(--hover-ms) var(--hover-curve);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sheet .table-add.is-row {
+  left: 0;
+  right: 0;
+  bottom: -26px;
+  height: 20px;
+}
+
+.sheet .table-add.is-col {
+  top: 0;
+  bottom: 0;
+  right: -26px;
+  width: 20px;
+}
+
+.sheet .table-more {
+  top: -30px;
+  right: 0;
+  width: 28px;
+  height: 24px;
+}
+
+.sheet .table-add svg,
+.sheet .table-more svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.sheet .table-more svg {
+  stroke-width: 3;
+}
+
+.sheet .table-block:hover .table-add,
+.sheet .table-block:hover .table-more,
+.sheet .table-block:focus-within .table-add,
+.sheet .table-block:focus-within .table-more {
+  opacity: 1;
+}
+
+.sheet .table-add:hover,
+.sheet .table-more:hover {
+  background: rgba(0, 0, 0, 0.12);
+}
+
+@media (pointer: coarse) {
+  .sheet .table-block:focus-within .table-add,
+  .sheet .table-block:focus-within .table-more {
+    opacity: 1;
+  }
+
+  .sheet .table-add.is-col {
+    right: -24px;
+  }
+}
+
+.block-menu.table-menu {
+  width: 232px;
+}
+
+.block-menu .choice.is-danger .name {
+  color: var(--coral);
+}
+
+html:not(.is-vivid) .block-menu .choice.is-danger .name {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.table-menu .choice {
+  grid-template-columns: 1fr auto;
+  padding: 9px 12px;
+}
+
+.block-menu .glyph.is-table::before {
+  content: "";
+  width: 18px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-radius: 3px;
+  background:
+    linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat,
+    linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat;
 }

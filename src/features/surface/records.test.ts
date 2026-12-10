@@ -18,6 +18,73 @@ const doc = (): SurfaceDoc => ({
   pageMarks: { meetsphere: { ink: [], stickies: [{ id: 'p1', block: 'b3', dx: 0.2, dy: 4 }], blocks: [] } },
 });
 
+const withTable = (): SurfaceDoc => {
+  const d = doc();
+  d.pages![0]!.blocks!.push({
+    id: 't1',
+    kind: 'table',
+    header: true,
+    rows: [{ id: 'r1' }, { id: 'r2' }],
+    cols: [{ id: 'c1', w: 0.4 }, { id: 'c2', w: 0.6 }],
+  });
+  return d;
+};
+
+describe('tables in records', () => {
+  it('keep each row and column as a record of its own, and round-trip', () => {
+    const records = flatten(withTable());
+    expect([...records.keys()].filter((k) => k.startsWith('row/') || k.startsWith('col/')).sort()).toEqual([
+      'col/meetsphere/t1/c1',
+      'col/meetsphere/t1/c2',
+      'row/meetsphere/t1/r1',
+      'row/meetsphere/t1/r2',
+    ]);
+    expect(records.get('block/meetsphere/t1')).not.toHaveProperty('rows');
+    expect(unflatten(records)).toEqual(withTable());
+  });
+
+  it('merges two people adding rows to the same table', () => {
+    const base = flatten(withTable());
+    const mine = withTable();
+    (mine.pages![0]!.blocks![2]!.rows as { id: string }[]).push({ id: 'rMine' });
+    const theirs = withTable();
+    (theirs.pages![0]!.blocks![2]!.rows as { id: string }[]).splice(1, 0, { id: 'rTheirs' });
+    const shared = flatten(withTable());
+    applyChanges(shared, diff(base, flatten(mine, base)));
+    applyChanges(shared, diff(base, flatten(theirs, base)));
+    const rows = (unflatten(shared).pages![0]!.blocks![2]!.rows as { id: string }[]).map((row) => row.id);
+    expect(rows).toEqual(['r1', 'rTheirs', 'r2', 'rMine']);
+  });
+
+  it('rows added at once with the same order need no rewriting afterwards', () => {
+    const base = flatten(withTable());
+    const mine = withTable();
+    (mine.pages![0]!.blocks![2]!.rows as { id: string }[]).push({ id: 'rA' });
+    const theirs = withTable();
+    (theirs.pages![0]!.blocks![2]!.rows as { id: string }[]).push({ id: 'rB' });
+    const shared = flatten(withTable());
+    applyChanges(shared, diff(base, flatten(mine, base)));
+    applyChanges(shared, diff(base, flatten(theirs, base)));
+    expect((shared.get('row/meetsphere/t1/rA') as { z: number }).z).toBe((shared.get('row/meetsphere/t1/rB') as { z: number }).z);
+    // Reading the merged table back and saving it again changes nothing.
+    expect(diff(shared, flatten(unflatten(shared), shared))).toEqual([]);
+
+    // A row put between the two tied ones lands there, and so it stays after a reload.
+    const next = unflatten(shared);
+    const rows = next.pages![0]!.blocks![2]!.rows as { id: string }[];
+    expect(rows.map((row) => row.id)).toEqual(['r1', 'r2', 'rA', 'rB']);
+    rows.splice(3, 0, { id: 'rMid' });
+    const saved = flatten(next, shared);
+    expect((unflatten(saved).pages![0]!.blocks![2]!.rows as { id: string }[]).map((row) => row.id)).toEqual(['r1', 'r2', 'rA', 'rMid', 'rB']);
+  });
+
+  it('leave the sample readings, which also carry rows, as they are', () => {
+    const d = doc();
+    d.pages![0]!.blocks!.push({ id: 'b9', kind: 'rows', rows: [['WebRTC', 'Calls']] });
+    expect(unflatten(flatten(d))).toEqual(d);
+  });
+});
+
 describe('records', () => {
   it('round-trips a document, order included', () => {
     expect(unflatten(flatten(doc()))).toEqual(doc());

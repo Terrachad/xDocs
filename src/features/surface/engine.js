@@ -3,8 +3,11 @@
 // What it draws is kept in `store` (see store.ts) as flat records, so several people can edit at once.
 
 import { randomId } from '@/lib/ids';
+import { blocksFromHtml, blocksFromText } from './paste';
 import { applyChanges, diff, flatten, isKnown, unflatten } from './records';
+import { asRich, attrsForTyping, fromPlain, rangeHas, rangeValue, richLength, richText, safeHref, sliceRich } from './rich';
 import { textChange } from './store';
+import { caretOnEdgeLine, caretRect, offsetAtPoint, offsetsIn, renderRich, selectIn, showsRich } from './text-dom';
 
 /**
  * @param {HTMLElement} host
@@ -335,12 +338,40 @@ function isEditing() {
   return Boolean(active && (active.isContentEditable || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA'));
 }
 
-// A page's words: its title and each heading and paragraph are shared texts, keyed `page/block`.
+// A page's words: its title and each text block are shared texts with inline styles, keyed `page/block`.
 const textKey = (page, blockId) => `${page.slug}/${blockId}`;
 let seededTexts = {};
-const wordsOf = (key) => store.readText(key) || seededTexts[key] || '';
+const richOf = (key) => {
+  const stored = store.readRich(key);
+  return stored.length ? stored : asRich(seededTexts[key] || '');
+};
+const wordsOf = (key) => richText(richOf(key));
 const titleOf = (page) => wordsOf(textKey(page, 'title')) || page.title;
-const EDITABLE_KINDS = new Set(['h', 'p']);
+// Blocks that hold words. `list` and `rows` are the sample's first, fixed kinds, drawn as they were.
+const TEXT_KINDS = new Set(['h', 'p', 'bullet', 'number', 'todo', 'quote', 'code', 'callout']);
+const LIST_KINDS = new Set(['bullet', 'number', 'todo']);
+const MAX_INDENT = 4;
+const PLACEHOLDERS = {
+  title: 'Untitled',
+  p: 'Write, or press / for blocks',
+  h: 'Heading',
+  bullet: 'List',
+  number: 'List',
+  todo: 'To-do',
+  quote: 'Quote',
+  code: 'Code',
+  callout: 'Callout',
+};
+const indentOf = (block) => clamp(Math.round(Number(block.indent) || 0), 0, MAX_INDENT);
+const levelOf = (block) => clamp(Math.round(Number(block.level) || 1), 1, 3);
+
+function textElement(tag, className, page, id, placeholder) {
+  const el = element(tag, className);
+  el.dataset.text = id;
+  el.dataset.hint = placeholder;
+  renderRich(el, id === 'title' && !richOf(textKey(page, id)).length ? fromPlain(page.title) : richOf(textKey(page, id)));
+  return el;
+}
 
 function blockElements(page) {
   const nodes = [];
@@ -348,11 +379,59 @@ function blockElements(page) {
     node.dataset.block = id;
     nodes.push(node);
   };
-  add(element('h1', '', titleOf(page)), 'title');
+  add(textElement('h1', '', page, 'title', PLACEHOLDERS.title), 'title');
   add(element('p', 'meta', page.meta), 'meta');
+  // Numbers count up through a run of numbered items at one depth; anything else at that depth starts again.
+  const counters = [];
   for (const block of page.blocks) {
-    if (block.kind === 'h' || block.kind === 'p') {
-      add(element(block.kind === 'h' ? 'h2' : 'p', '', wordsOf(textKey(page, block.id))), block.id);
+    const indent = indentOf(block);
+    if (block.kind === 'number') {
+      counters.length = indent + 1;
+      counters[indent] = (counters[indent] || 0) + 1;
+    } else if (LIST_KINDS.has(block.kind)) counters.length = indent;
+    else counters.length = 0;
+    const hint = PLACEHOLDERS[block.kind];
+    if (block.kind === 'h') {
+      add(textElement(`h${levelOf(block) + 1}`, '', page, block.id, hint), block.id);
+    } else if (block.kind === 'p') {
+      add(textElement('p', '', page, block.id, hint), block.id);
+    } else if (LIST_KINDS.has(block.kind)) {
+      const item = element('div', `li is-${block.kind}`);
+      item.style.setProperty('--indent', String(indent));
+      item.dataset.depth = String(indent);
+      if (block.kind === 'todo') {
+        const check = element('button', 'check');
+        check.type = 'button';
+        check.tabIndex = -1;
+        check.setAttribute('role', 'checkbox');
+        check.setAttribute('aria-checked', String(Boolean(block.done)));
+        check.setAttribute('aria-label', 'Done');
+        check.disabled = viewOnly;
+        item.classList.toggle('is-done', Boolean(block.done));
+        item.append(check);
+      } else {
+        const marker = element('span', 'marker', block.kind === 'number' ? `${counters[indent]}.` : '');
+        marker.setAttribute('aria-hidden', 'true');
+        item.append(marker);
+      }
+      item.append(textElement('div', 'li-text', page, block.id, hint));
+      add(item, block.id);
+    } else if (block.kind === 'quote') {
+      add(textElement('blockquote', '', page, block.id, hint), block.id);
+    } else if (block.kind === 'code') {
+      const pre = element('pre');
+      pre.append(textElement('code', '', page, block.id, hint));
+      add(pre, block.id);
+    } else if (block.kind === 'callout') {
+      const box = element('div', 'callout');
+      const mark = element('span', 'callout-mark');
+      mark.setAttribute('aria-hidden', 'true');
+      box.append(mark, textElement('div', 'callout-text', page, block.id, hint));
+      add(box, block.id);
+    } else if (block.kind === 'divider') {
+      add(element('hr'), block.id);
+    } else if (block.kind === 'table') {
+      add(tableElement(page, block), block.id);
     } else if (block.kind === 'list') {
       const list = element('ol');
       for (const item of block.items || []) list.append(element('li', '', item));
@@ -367,6 +446,9 @@ function blockElements(page) {
       add(rows, block.id);
     }
   }
+  // A page with nothing written yet shows its prompt without being clicked first.
+  const texts = nodes.filter((node) => node.dataset.block !== 'title' && node.dataset.block !== 'meta');
+  if (texts.length === 1 && texts[0].matches('p') && !texts[0].textContent) texts[0].classList.add('is-lonely');
   return nodes;
 }
 
@@ -379,11 +461,12 @@ function buildSheet(page) {
   return sheet;
 }
 
-/** Draws a page's blocks again after its structure changed, keeping the caret where it was. */
+/** Draws a page's blocks again after its structure changed, keeping the caret and selection where they were. */
 function fillSheet(i) {
   const sheet = sheetEls[i];
-  const active = sheet.contains(document.activeElement) ? document.activeElement.dataset.block : null;
-  const caret = active ? caretIn(document.activeElement) : null;
+  const activeEl = sheet.contains(document.activeElement) ? document.activeElement : null;
+  const active = activeEl && activeEl.dataset.text;
+  const range = active ? offsetsIn(activeEl) : null;
   for (const el of sheet.querySelectorAll(':scope > [data-block]')) el.remove();
   sheet.prepend(...blockElements(pages[i]));
   labelEls[i].firstChild.textContent = titleOf(pages[i]);
@@ -392,10 +475,10 @@ function fillSheet(i) {
     buildOutline(i);
   }
   renderPageMarks(i);
-  const again = active && sheet.querySelector(`:scope > [data-block="${active}"]`);
+  const again = active && textElementOf(i, active);
   if (again) {
     again.focus({ preventScroll: true });
-    placeCaret(again, caret ?? 0);
+    selectIn(again, range ? range.start : 0, range ? range.end : 0);
   }
 }
 
@@ -595,13 +678,21 @@ function sampleSeed(sample) {
   const texts = {};
   const entries = sample.map((page) => {
     texts[`${page.slug}/title`] = page.title;
-    const blocks = page.blocks.map((block, n) => {
+    const blocks = page.blocks.flatMap((block, n) => {
       const id = `b${n + 1}`;
       if (block.h || block.p) texts[`${page.slug}/${id}`] = block.h || block.p;
-      if (block.h) return { id, kind: 'h' };
-      if (block.p) return { id, kind: 'p' };
-      if (block.list) return { id, kind: 'list', items: block.list };
-      return { id, kind: 'rows', rows: block.rows };
+      if (block.h) return [{ id, kind: 'h', level: 1 }];
+      if (block.p) return [{ id, kind: 'p' }];
+      if (block.list) {
+        return block.list.map((item, k) => {
+          texts[`${page.slug}/${id}-${k + 1}`] = item;
+          return { id: `${id}-${k + 1}`, kind: 'number' };
+        });
+      }
+      // The readings: a two-column table without a header row.
+      const table = { id, kind: 'table', header: false, rows: block.rows.map((_, r) => ({ id: `r${r + 1}` })), cols: [{ id: 'c1', w: 1 }, { id: 'c2', w: 1.5 }] };
+      block.rows.forEach((cells, r) => cells.forEach((cell, c) => (texts[`${page.slug}/${id}:r${r + 1}:c${c + 1}`] = cell)));
+      return [table];
     });
     return { id: page.slug, title: page.title, meta: page.meta, blocks };
   });
@@ -659,6 +750,17 @@ function createPage() {
 function deletePages(indexes) {
   const ids = new Set(indexes.map((i) => pages[i] && pages[i].slug).filter(Boolean));
   if (!ids.size || viewOnly) return;
+  const gone = indexes.map((i) => pages[i]).filter(Boolean);
+  store.group(() => {
+    for (const page of gone) {
+      store.dropText(textKey(page, 'title'));
+      for (const block of page.blocks) blockTextKeys(page, block).forEach((key) => store.dropText(key));
+    }
+    deletePageRecords(ids);
+  });
+}
+
+function deletePageRecords(ids) {
   editPages((next) => {
     next.pages = next.pages.filter((page) => !ids.has(page.id));
     for (const id of ids) {
@@ -3363,7 +3465,7 @@ function searchMatches(query) {
   const found = [];
   if (activeId === ROOT) {
     pages.forEach((page, i) => {
-      const words = `${titleOf(page)} ${page.meta} ${page.blocks.map((b) => (EDITABLE_KINDS.has(b.kind) ? wordsOf(textKey(page, b.id)) : '')).join(' ')}`;
+      const words = `${titleOf(page)} ${page.meta} ${page.blocks.map((b) => blockTextKeys(page, b).map((key) => wordsOf(key)).join(' ')).join(' ')}`;
       if (words.toLocaleLowerCase().includes(needle)) found.push({ label: page.title, kind: 'Page', rect: cardRect(i) });
     });
   }
@@ -3619,15 +3721,37 @@ viewport.addEventListener('auxclick', (event) => {
   if (event.button === 1) event.preventDefault();
 });
 
-const writable = (el) => el && el.dataset && (el.dataset.block === 'title' || el.tagName === 'H2' || (el.tagName === 'P' && !el.classList.contains('meta')));
+// ---- Writing on pages -------------------------------------------------------------------------
+// Every title and text block is its own editable element marked `data-text`. The stored words are the
+// truth: typing is read back as one edit, written to the store with the styles it should carry, and the
+// element is drawn again from the store whenever the two disagree (never in the middle of composing).
+
+const writable = (el) => Boolean(el && el.dataset && el.dataset.text !== undefined && sheetEls.some((sheet) => sheet.contains(el)));
+const writableFrom = (node) => {
+  const el = node && node.nodeType === Node.ELEMENT_NODE ? node : node && node.parentElement;
+  const found = el && el.closest('[data-text]');
+  return writable(found) ? found : null;
+};
+const textElementOf = (i, id) => sheetEls[i].querySelector(`[data-text="${CSS.escape(id)}"]`);
+const blockIndex = (page, id) => page.blocks.findIndex((block) => block.id === id);
+
+/** The page, block and store key behind an editable element. */
+function locate(el) {
+  const i = sheetEls.findIndex((sheet) => sheet.contains(el));
+  if (i < 0) return null;
+  const page = pages[i];
+  const id = el.dataset.text;
+  const blockEl = el.closest('[data-block]');
+  const block = id === 'title' ? null : page.blocks.find((b) => b.id === (blockEl && blockEl.dataset.block)) || null;
+  return { i, page, id, key: textKey(page, id), block, el };
+}
 
 function setWritable(i, on) {
-  for (const el of sheetEls[i].querySelectorAll(':scope > [data-block]')) {
-    if (!writable(el)) continue;
+  for (const el of sheetEls[i].querySelectorAll('[data-text]')) {
     if (on && !viewOnly) {
       el.contentEditable = 'plaintext-only';
-      el.spellcheck = true;
-      if (el.dataset.block !== 'title') el.dataset.placeholder = 'Write here';
+      el.spellcheck = el.tagName !== 'CODE';
+      el.dataset.placeholder = el.dataset.hint || '';
     } else {
       el.removeAttribute('contenteditable');
       delete el.dataset.placeholder;
@@ -3635,26 +3759,25 @@ function setWritable(i, on) {
   }
 }
 
-function caretIn(el) {
-  const selected = window.getSelection();
-  if (!selected || !selected.rangeCount) return null;
-  const range = selected.getRangeAt(0);
-  if (!el.contains(range.startContainer)) return null;
-  const before = range.cloneRange();
-  before.selectNodeContents(el);
-  before.setEnd(range.startContainer, range.startOffset);
-  return before.toString().length;
+function focusText(i, id, start, end = start) {
+  const el = textElementOf(i, id);
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  selectIn(el, start, end);
+  const box = el.getBoundingClientRect();
+  if (box.bottom > window.innerHeight - 96 || box.top < 72) el.scrollIntoView({ block: 'nearest', behavior: reduceMotion.matches ? 'auto' : 'smooth' });
 }
 
-function placeCaret(el, offset) {
-  const text = el.firstChild && el.firstChild.nodeType === Node.TEXT_NODE ? el.firstChild : null;
-  const range = document.createRange();
-  if (text) range.setStart(text, Math.min(offset, text.length));
-  else range.setStart(el, 0);
-  range.collapse(true);
-  const selected = window.getSelection();
-  selected.removeAllRanges();
-  selected.addRange(range);
+/** Draws stored words into an element if it shows something else, keeping the selection. */
+function settle(el, key, changes = null) {
+  const rich = store.readRich(key);
+  if (showsRich(el, rich)) return;
+  const range = document.activeElement === el ? offsetsIn(el) : null;
+  renderRich(el, rich);
+  if (!range) return;
+  const length = richLength(rich);
+  const move = (at) => Math.min(length, changes ? shiftCaret(at, changes) : at);
+  selectIn(el, move(range.start), move(range.end));
 }
 
 /** Where a caret ends up after someone else's edits: it moves with the text before it. */
@@ -3668,133 +3791,1529 @@ function shiftCaret(caret, changes) {
 }
 
 function afterWriting(i) {
+  const lonely = sheetEls[i].querySelector('.is-lonely');
+  if (lonely && lonely.textContent) lonely.classList.remove('is-lonely');
   renderPageMarks(i);
   if (mode === 'reading' && focus === i) buildOutline(i);
 }
 
-listen(host, 'input', (event) => {
-  const el = event.target;
-  const i = sheetEls.indexOf(el.parentElement);
-  if (i < 0 || !writable(el) || viewOnly) return;
-  const page = pages[i];
-  const key = textKey(page, el.dataset.block);
-  const text = el.textContent;
-  // '# ' at the start of a paragraph makes it a heading.
-  if (el.tagName === 'P' && text.startsWith('# ')) {
-    const block = page.blocks.find((b) => b.id === el.dataset.block);
-    store.editText(key, textChange(store.readText(key), text.slice(2)));
-    block.kind = 'h';
+const ALL_STYLES_OFF = { bold: null, italic: null, underline: null, strike: null, code: null, link: null, highlight: null };
+let composing = false;
+// Styles chosen with nothing selected wait for the next thing typed at that spot.
+let pending = null;
+
+/** Replaces the selection in a text with plain words carrying the styles around them. */
+function insertPlain(at, range, text) {
+  const rich = store.readRich(at.key);
+  store.editText(at.key, { index: range.start, remove: range.end - range.start, insert: text }, at.block && at.block.kind === 'code' ? {} : attrsForTyping(rich, range.start));
+  settle(at.el, at.key);
+  selectIn(at.el, range.start + text.length);
+  afterWriting(at.i);
+}
+
+/** Changes a block's kind (and level, depth or tick), cutting `cut` characters off its start first. */
+function turnInto(at, shape, { cut = 0 } = {}) {
+  if (!at.block || viewOnly) return;
+  const { i, page, block } = at;
+  const range = offsetsIn(at.el) || { start: cut, end: cut };
+  let focusId = block.id;
+  let caret = Math.max(0, range.start - cut);
+  store.group(() => {
+    if (cut) store.editText(at.key, { index: 0, remove: cut, insert: '' });
+    const at0 = blockIndex(page, block.id);
+    if (shape.kind === 'divider') {
+      const next = { id: newId('b'), kind: 'p' };
+      if (!store.readText(at.key)) {
+        for (const key of Object.keys(block)) if (key !== 'id') delete block[key];
+        block.kind = 'divider';
+        page.blocks.splice(at0 + 1, 0, next);
+        focusId = next.id;
+        caret = 0;
+      } else page.blocks.splice(at0 + 1, 0, { id: newId('b'), kind: 'divider' });
+    } else {
+      block.kind = shape.kind;
+      if (shape.kind === 'h') block.level = shape.level || 1;
+      else delete block.level;
+      if (!LIST_KINDS.has(shape.kind)) delete block.indent;
+      if (shape.kind === 'todo') block.done = Boolean(shape.done);
+      else delete block.done;
+      // Code is words as typed: no styles inside it.
+      if (shape.kind === 'code') store.formatText(at.key, 0, store.readText(at.key).length, ALL_STYLES_OFF);
+    }
     commit();
+  });
+  fillSheet(i);
+  focusText(i, focusId, caret);
+}
+
+function setIndent(at, indent) {
+  if (!at.block || viewOnly) return;
+  const range = offsetsIn(at.el);
+  at.block.indent = clamp(indent, 0, MAX_INDENT);
+  if (!at.block.indent) delete at.block.indent;
+  commit();
+  fillSheet(at.i);
+  if (range) focusText(at.i, at.block.id, range.start, range.end);
+}
+
+/** The kind a new block takes after Enter in this one. */
+function nextShape(block) {
+  if (LIST_KINDS.has(block.kind)) return { kind: block.kind, ...(block.indent ? { indent: block.indent } : {}) };
+  return { kind: 'p' };
+}
+
+function splitBlock(at, range) {
+  const { i, page, block } = at;
+  const rich = store.readRich(at.key);
+  const length = richLength(rich);
+  const index = blockIndex(page, block.id);
+  const fresh = { id: newId('b'), ...nextShape(block) };
+  // Enter at the very start of a block with words in it opens an empty line above and stays put.
+  if (range.start === 0 && range.end === 0 && length) {
+    store.group(() => {
+      page.blocks.splice(index, 0, LIST_KINDS.has(block.kind) ? fresh : { id: fresh.id, kind: 'p' });
+      commit();
+    });
     fillSheet(i);
-    placeCaret(sheetEls[i].querySelector(`:scope > [data-block="${block.id}"]`), 0);
+    focusText(i, block.id, 0);
     return;
   }
-  const change = textChange(store.readText(key), text);
-  if (change) store.editText(key, change);
-  if (el.dataset.block === 'title') {
-    page.title = text;
-    labelEls[i].firstChild.textContent = text;
+  const tail = sliceRich(rich, range.end);
+  store.group(() => {
+    if (range.start < length) store.editText(at.key, { index: range.start, remove: length - range.start, insert: '' });
+    if (tail.length) store.insertRich(textKey(page, fresh.id), 0, tail);
+    page.blocks.splice(index + 1, 0, fresh);
+    commit();
+  });
+  fillSheet(i);
+  focusText(i, fresh.id, 0);
+}
+
+function onEnter(at, range, { shift = false, mod = false } = {}) {
+  const { i, page, block } = at;
+  if (at.id === 'title') {
+    // Enter in the title goes on to the first text block, making one if the page has none.
+    const first = page.blocks.find((b) => TEXT_KINDS.has(b.kind));
+    if (!first) {
+      page.blocks.unshift({ id: newId('b'), kind: 'p' });
+      commit();
+      fillSheet(i);
+    }
+    focusText(i, (first || page.blocks[0]).id, 0);
+    return;
   }
+  if (!block) return;
+  if (isCell(at)) {
+    if (shift) insertPlain(at, range, '\n');
+    else moveCell(at, 1, 0, { grow: true });
+    return;
+  }
+  const text = store.readText(at.key);
+  if (block.kind === 'code' && !shift) {
+    // In code Enter is a new line; Enter on an empty last line, or Ctrl+Enter, leaves the block.
+    if (!mod && !(range.start === text.length && range.end === text.length && text.endsWith('\n'))) {
+      insertPlain(at, range, '\n');
+      return;
+    }
+    let fresh = null;
+    store.group(() => {
+      if (text.endsWith('\n') && !mod) store.editText(at.key, { index: text.length - 1, remove: 1, insert: '' });
+      fresh = { id: newId('b'), kind: 'p' };
+      page.blocks.splice(blockIndex(page, block.id) + 1, 0, fresh);
+      commit();
+    });
+    fillSheet(i);
+    focusText(i, fresh.id, 0);
+    return;
+  }
+  if (block.kind === 'todo' && mod) {
+    toggleDone(i, block);
+    return;
+  }
+  if (shift) {
+    insertPlain(at, range, '\n');
+    return;
+  }
+  if (LIST_KINDS.has(block.kind) && !text) {
+    // An empty item ends the list: one step out first, then a paragraph.
+    if (indentOf(block) > 0) setIndent(at, indentOf(block) - 1);
+    else turnInto(at, { kind: 'p' });
+    return;
+  }
+  splitBlock(at, range);
+}
+
+/** Removes a block with no words (a divider) from the page, as one step. */
+function dropBlock(i, block) {
+  const page = pages[i];
+  store.group(() => {
+    page.blocks.splice(blockIndex(page, block.id), 1);
+    commit();
+  });
+}
+
+function joinInto(i, target, source) {
+  const page = pages[i];
+  const targetKey = textKey(page, target.id);
+  const sourceKey = textKey(page, source.id);
+  const joinAt = store.readText(targetKey).length;
+  store.group(() => {
+    const rich = store.readRich(sourceKey);
+    if (rich.length) store.insertRich(targetKey, joinAt, target.kind === 'code' ? rich.map(([text]) => [text]) : rich);
+    if (rich.length) store.editText(sourceKey, { index: 0, remove: richLength(rich), insert: '' });
+    page.blocks.splice(blockIndex(page, source.id), 1);
+    // Marks on the block that went move to the one it joined.
+    const marks = pageMarks(i);
+    for (const mark of [...marks.ink, ...marks.stickies]) if (String(mark.block) === source.id) mark.block = target.id;
+    for (const board of marks.blocks) if (String(board.after) === source.id) board.after = target.id;
+    commit();
+  });
+  fillSheet(i);
+  focusText(i, target.id, joinAt);
+}
+
+function onBackspaceAtStart(at) {
+  const { i, page, block } = at;
+  if (!block) return false;
+  if (isCell(at)) return true;
+  if (LIST_KINDS.has(block.kind) && indentOf(block) > 0) {
+    setIndent(at, indentOf(block) - 1);
+    return true;
+  }
+  if (block.kind !== 'p') {
+    // The start of any other block turns it back into a paragraph, words kept.
+    turnInto(at, { kind: 'p' });
+    return true;
+  }
+  const index = blockIndex(page, block.id);
+  const previous = page.blocks[index - 1];
+  if (previous && previous.kind === 'divider') {
+    dropBlock(i, previous);
+    fillSheet(i);
+    focusText(i, block.id, 0);
+    return true;
+  }
+  const target = page.blocks.slice(0, index).reverse().find((b) => TEXT_KINDS.has(b.kind));
+  if (!target) {
+    if (!store.readText(at.key)) focusText(i, 'title', titleOf(page).length);
+    return Boolean(!store.readText(at.key));
+  }
+  joinInto(i, target, block);
+  return true;
+}
+
+function onDeleteAtEnd(at) {
+  const { i, page, block } = at;
+  if (!block) return false;
+  const index = blockIndex(page, block.id);
+  const next = page.blocks[index + 1];
+  if (!next) return false;
+  if (next.kind === 'divider') {
+    dropBlock(i, next);
+    fillSheet(i);
+    focusText(i, block.id, store.readText(at.key).length);
+    return true;
+  }
+  if (!TEXT_KINDS.has(next.kind)) return false;
+  joinInto(i, block, next);
+  return true;
+}
+
+function toggleDone(i, block) {
+  if (viewOnly) return;
+  block.done = !block.done;
+  commit();
+  const item = sheetEls[i].querySelector(`:scope > [data-block="${CSS.escape(block.id)}"]`);
+  if (!item) return;
+  item.classList.toggle('is-done', block.done);
+  item.querySelector('.check').setAttribute('aria-checked', String(block.done));
+}
+
+/** Arrow keys walk out of one text and into the next, as if the page were one long text. */
+function moveAcross(at, key) {
+  const all = [...sheetEls[at.i].querySelectorAll('[data-text]')];
+  const index = all.indexOf(at.el);
+  const target = all[key === 'ArrowUp' || key === 'ArrowLeft' ? index - 1 : index + 1];
+  if (!target) return false;
+  const caret = caretRect();
+  target.focus({ preventScroll: true });
+  if (key === 'ArrowLeft') selectIn(target, target.textContent.length);
+  else if (key === 'ArrowRight') selectIn(target, 0);
+  else {
+    const box = target.getBoundingClientRect();
+    const lineHalf = Math.min(box.height / 2, 12);
+    const y = key === 'ArrowUp' ? box.bottom - lineHalf : box.top + lineHalf;
+    selectIn(target, offsetAtPoint(target, caret ? caret.left : box.left, y));
+  }
+  const box = target.getBoundingClientRect();
+  if (box.bottom > window.innerHeight - 96 || box.top < 72) target.scrollIntoView({ block: 'nearest' });
+  return true;
+}
+
+// ---- Inline styles ----
+
+function selectionIn(at) {
+  return offsetsIn(at.el) || { start: 0, end: 0, collapsed: true };
+}
+
+const stylesAllowed = (at) => at.id !== 'title' && Boolean(at.block) && at.block.kind !== 'code';
+
+function toggleStyle(at, style, value = true) {
+  if (!stylesAllowed(at)) return;
+  const range = selectionIn(at);
+  const rich = store.readRich(at.key);
+  if (range.start === range.end) {
+    // Nothing selected: the style waits for what is typed next.
+    const attrs = pending && pending.key === at.key && pending.at === range.start ? pending.attrs : attrsForTyping(rich, range.start);
+    pending = { key: at.key, at: range.start, attrs: { ...attrs, [style]: attrs[style] ? null : value } };
+    return;
+  }
+  const on = style === 'highlight' ? rangeValue(rich, range.start, range.end, style) !== value : !rangeHas(rich, range.start, range.end, style);
+  store.formatText(at.key, range.start, range.end - range.start, { [style]: on ? value : null });
+  settle(at.el, at.key);
+  selectIn(at.el, range.start, range.end);
+  renderFormatBar();
+}
+
+/** The run of one link around an offset, for editing it with the caret anywhere inside. */
+function linkRun(rich, offset) {
+  const length = richLength(rich);
+  const hrefAt = (k) => (k >= 0 && k < length ? rangeValue(rich, k, k + 1, 'link') : null);
+  const href = hrefAt(offset) || hrefAt(offset - 1);
+  if (!href) return null;
+  let start = offset;
+  let end = offset;
+  while (start > 0 && hrefAt(start - 1) === href) start -= 1;
+  while (end < length && hrefAt(end) === href) end += 1;
+  return { start, end, href };
+}
+
+// ---- Floating controls: the format bar, the link editor and the block menu ----
+
+const BLOCK_CHOICES = [
+  { id: 'p', label: 'Text', hint: '', glyph: 'Aa', shape: { kind: 'p' }, words: 'text paragraph plain' },
+  { id: 'h1', label: 'Heading 1', hint: '#', glyph: 'H1', shape: { kind: 'h', level: 1 }, words: 'heading title h1 big' },
+  { id: 'h2', label: 'Heading 2', hint: '##', glyph: 'H2', shape: { kind: 'h', level: 2 }, words: 'heading subtitle h2' },
+  { id: 'h3', label: 'Heading 3', hint: '###', glyph: 'H3', shape: { kind: 'h', level: 3 }, words: 'heading small h3' },
+  { id: 'bullet', label: 'Bulleted list', hint: '-', glyph: '', shape: { kind: 'bullet' }, words: 'bullet list unordered ul' },
+  { id: 'number', label: 'Numbered list', hint: '1.', glyph: '1.', shape: { kind: 'number' }, words: 'numbered list ordered ol' },
+  { id: 'todo', label: 'To-do list', hint: '[]', glyph: '', shape: { kind: 'todo' }, words: 'todo to-do task check checkbox' },
+  { id: 'quote', label: 'Quote', hint: '>', glyph: '“', shape: { kind: 'quote' }, words: 'quote blockquote citation' },
+  { id: 'code', label: 'Code', hint: '```', glyph: '{}', shape: { kind: 'code' }, words: 'code snippet pre' },
+  { id: 'callout', label: 'Callout', hint: '', glyph: '', shape: { kind: 'callout' }, words: 'callout note aside info' },
+  { id: 'table', label: 'Table', hint: '', glyph: '', shape: { kind: 'table' }, words: 'table grid rows columns spreadsheet', insert: true },
+  { id: 'divider', label: 'Divider', hint: '---', glyph: '', shape: { kind: 'divider' }, words: 'divider line rule hr separator', insert: true },
+  { id: 'board', label: 'Board', hint: '', glyph: '', shape: { kind: 'board' }, words: 'board canvas sketch whiteboard', insert: true },
+];
+
+const formatBar = element('div', 'format-bar');
+formatBar.setAttribute('role', 'toolbar');
+formatBar.setAttribute('aria-label', 'Text style');
+formatBar.hidden = true;
+const blockMenu = element('div', 'block-menu');
+blockMenu.setAttribute('role', 'listbox');
+blockMenu.hidden = true;
+const linkEditor = element('form', 'link-editor');
+linkEditor.hidden = true;
+linkEditor.innerHTML =
+  '<input type="text" name="href" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste or type a link" aria-label="Link address">' +
+  '<button type="submit">Apply</button><button type="button" data-link="open">Open</button><button type="button" data-link="remove">Remove</button>';
+const linkInput = linkEditor.querySelector('input');
+host.append(formatBar, blockMenu, linkEditor);
+
+const STYLE_BUTTONS = [
+  { style: 'bold', label: 'Bold', keys: 'Ctrl+B', glyph: '<b>B</b>' },
+  { style: 'italic', label: 'Italic', keys: 'Ctrl+I', glyph: '<i>I</i>' },
+  { style: 'underline', label: 'Underline', keys: 'Ctrl+U', glyph: '<u>U</u>' },
+  { style: 'strike', label: 'Strikethrough', keys: 'Ctrl+Shift+X', glyph: '<s>S</s>' },
+  { style: 'code', label: 'Inline code', keys: 'Ctrl+E', glyph: '<span class="mono">{}</span>' },
+];
+const HIGHLIGHTS = ['lemon', 'mint', 'sky', 'lilac', 'coral', 'tangerine'];
+const LINK_GLYPH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.2 13.8a3.6 3.6 0 0 0 5.1 0l3.3-3.3a3.6 3.6 0 0 0-5.1-5.1l-1.3 1.3"/><path d="M13.8 10.2a3.6 3.6 0 0 0-5.1 0l-3.3 3.3a3.6 3.6 0 0 0 5.1 5.1l1.3-1.3"/></svg>';
+
+let barFor = null;
+let highlightOpen = false;
+function buildFormatBar() {
+  const block = barFor && barFor.block;
+  const current = block ? BLOCK_CHOICES.find((choice) => choice.shape.kind === block.kind && (block.kind !== 'h' || choice.shape.level === levelOf(block))) : null;
+  const turn =
+    block && block.kind !== 'table'
+      ? `<button type="button" class="turn" data-bar="turn" aria-haspopup="listbox" title="Turn into">${current ? current.label : 'Text'}<span class="caret" aria-hidden="true"></span></button><span class="rule" aria-hidden="true"></span>`
+      : '';
+  formatBar.innerHTML =
+    turn +
+    STYLE_BUTTONS.map((b) => `<button type="button" data-style="${b.style}" aria-pressed="false" aria-label="${b.label} (${b.keys})" title="${b.label} (${b.keys})">${b.glyph}</button>`).join('') +
+    `<button type="button" data-bar="link" aria-pressed="false" aria-label="Link (Ctrl+K)" title="Link (Ctrl+K)">${LINK_GLYPH}</button>` +
+    '<button type="button" data-bar="highlight" aria-label="Highlight (Ctrl+Shift+H)" title="Highlight (Ctrl+Shift+H)" aria-haspopup="true"><span class="swatch"></span></button>' +
+    (highlightOpen
+      ? `<span class="swatches">${HIGHLIGHTS.map((c) => `<button type="button" data-highlight="${c}" style="--c: var(--${c})" aria-label="Highlight ${c}" title="${c}"></button>`).join('')}<button type="button" data-highlight="none" aria-label="No highlight" title="No highlight"></button></span>`
+      : '');
+}
+
+/** Shows the format bar over a selection of words, or hides it. */
+function renderFormatBar() {
+  const selected = document.getSelection();
+  const el = writableFrom(selected && selected.anchorNode);
+  const at = el && mode === 'reading' && !viewOnly ? locate(el) : null;
+  const range = at ? offsetsIn(el) : null;
+  if (!at || !range || range.start === range.end || !stylesAllowed(at) || !blockMenu.hidden || !linkEditor.hidden) {
+    formatBar.hidden = true;
+    barFor = null;
+    highlightOpen = false;
+    return;
+  }
+  const same = barFor && barFor.key === at.key && barFor.block === at.block && barFor.kind === at.block.kind;
+  barFor = { ...at, kind: at.block.kind };
+  if (!same || !formatBar.childElementCount) buildFormatBar();
+  const rich = store.readRich(at.key);
+  for (const button of formatBar.querySelectorAll('[data-style]')) {
+    button.setAttribute('aria-pressed', String(rangeHas(rich, range.start, range.end, button.dataset.style)));
+  }
+  formatBar.querySelector('[data-bar="link"]').setAttribute('aria-pressed', String(Boolean(rangeValue(rich, range.start, range.end, 'link'))));
+  const lit = rangeValue(rich, range.start, range.end, 'highlight');
+  formatBar.querySelector('.swatch').style.setProperty('--c', lit ? `var(--${lit})` : 'transparent');
+  formatBar.hidden = false;
+  placeOver(formatBar, caretRect());
+}
+
+/** Places a floating control just above a box on screen (below it on touch screens, clear of the system menu). */
+function placeOver(panel, box, below = false) {
+  if (!box) return;
+  const gap = 10;
+  const w = panel.offsetWidth;
+  const h = panel.offsetHeight;
+  const under = below || matchMedia('(pointer: coarse)').matches || box.top - h - gap < 64;
+  const top = under ? box.bottom + gap : box.top - h - gap;
+  const left = clamp(box.left + box.width / 2 - w / 2, 8, window.innerWidth - w - 8);
+  panel.style.transform = `translate(${Math.round(left)}px, ${Math.round(clamp(top, 8, window.innerHeight - h - 8))}px)`;
+}
+
+formatBar.addEventListener('pointerdown', (event) => event.preventDefault());
+formatBar.addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (!button || !barFor) return;
+  const at = locate(barFor.el);
+  if (!at) return;
+  if (button.dataset.style) toggleStyle(at, button.dataset.style);
+  else if (button.dataset.bar === 'link') openLinkEditor(at);
+  else if (button.dataset.bar === 'highlight') {
+    highlightOpen = !highlightOpen;
+    buildFormatBar();
+    renderFormatBar();
+  } else if (button.dataset.highlight) {
+    const range = selectionIn(at);
+    store.formatText(at.key, range.start, range.end - range.start, { highlight: button.dataset.highlight === 'none' ? null : button.dataset.highlight });
+    settle(at.el, at.key);
+    selectIn(at.el, range.start, range.end);
+    highlightOpen = false;
+    buildFormatBar();
+    renderFormatBar();
+  } else if (button.dataset.bar === 'turn') {
+    openBlockMenu(at, { turn: true });
+  }
+});
+
+let linkFor = null;
+function openLinkEditor(at) {
+  const rich = store.readRich(at.key);
+  const range = selectionIn(at);
+  const run = range.start === range.end ? linkRun(rich, range.start) : null;
+  const current = run ? run.href : rangeValue(rich, range.start, range.end, 'link');
+  linkFor = { key: at.key, el: at.el, i: at.i, start: run ? run.start : range.start, end: run ? run.end : range.end };
+  linkInput.value = current || '';
+  linkInput.setCustomValidity('');
+  linkEditor.querySelector('[data-link="open"]').hidden = !current;
+  linkEditor.querySelector('[data-link="remove"]').hidden = !current;
+  const box = caretRect();
+  formatBar.hidden = true;
+  linkEditor.hidden = false;
+  placeOver(linkEditor, box);
+  linkInput.focus();
+  linkInput.select();
+}
+
+function closeLinkEditor({ refocus = true } = {}) {
+  if (linkEditor.hidden) return;
+  linkEditor.hidden = true;
+  const target = linkFor;
+  linkFor = null;
+  if (refocus && target && target.el.isConnected) {
+    target.el.focus({ preventScroll: true });
+    selectIn(target.el, target.start, target.end);
+  }
+}
+
+linkEditor.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!linkFor) return;
+  const typed = linkInput.value.trim();
+  const href = safeHref(typed);
+  const { key, el, start, end, i } = linkFor;
+  if (!href) {
+    if (!typed) {
+      closeLinkEditor();
+      return;
+    }
+    linkInput.setCustomValidity('That address cannot be opened');
+    linkInput.reportValidity();
+    return;
+  }
+  if (start === end) {
+    // A link with nothing selected writes its own address as the words.
+    store.insertRich(key, start, [[typed, { ...attrsForTyping(store.readRich(key), start), link: href }]]);
+    linkFor.end = start + typed.length;
+  } else store.formatText(key, start, end - start, { link: href });
+  settle(el, key);
   afterWriting(i);
+  closeLinkEditor();
+});
+linkEditor.addEventListener('click', (event) => {
+  const action = event.target.closest('[data-link]');
+  if (!action || !linkFor) return;
+  if (action.dataset.link === 'open') {
+    const href = safeHref(linkInput.value);
+    if (href) window.open(href, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  const { key, el, start, end } = linkFor;
+  store.formatText(key, start, end - start, { link: null });
+  settle(el, key);
+  closeLinkEditor();
+});
+linkEditor.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeLinkEditor();
+    return;
+  }
+  linkInput.setCustomValidity('');
+});
+linkInput.addEventListener('blur', () => {
+  setTimeout(() => {
+    if (!linkEditor.contains(document.activeElement)) closeLinkEditor({ refocus: false });
+  }, 0);
+});
+
+// The block menu: opened by typing / (it filters as you type on), or from the format bar to turn a block into another.
+let menu = null;
+function menuChoices() {
+  if (!menu) return [];
+  const query = menu.query.trim().toLowerCase();
+  const choices = BLOCK_CHOICES.filter((choice) => !(menu.turn && choice.insert));
+  if (!query) return choices;
+  return choices.filter((choice) => choice.label.toLowerCase().includes(query) || choice.words.includes(query));
+}
+
+function renderBlockMenu() {
+  if (!menu) return;
+  const choices = menuChoices();
+  if (!choices.length) {
+    blockMenu.replaceChildren(element('p', 'empty', 'No block by that name'));
+  } else {
+    menu.index = clamp(menu.index, 0, choices.length - 1);
+    blockMenu.replaceChildren(
+      ...choices.map((choice, k) => {
+        const option = element('button', 'choice');
+        option.type = 'button';
+        option.setAttribute('role', 'option');
+        option.setAttribute('aria-selected', String(k === menu.index));
+        option.dataset.choice = choice.id;
+        const glyph = element('span', `glyph is-${choice.id}`, choice.glyph);
+        glyph.setAttribute('aria-hidden', 'true');
+        option.append(glyph, element('span', 'name', choice.label));
+        if (choice.hint) option.append(element('kbd', '', choice.hint));
+        return option;
+      }),
+    );
+  }
+  blockMenu.hidden = false;
+  placeOver(blockMenu, menu.box, true);
+  const selected = blockMenu.querySelector('[aria-selected="true"]');
+  if (selected) selected.scrollIntoView({ block: 'nearest' });
+}
+
+function openBlockMenu(at, { turn = false, slashAt = -1 } = {}) {
+  formatBar.hidden = true;
+  menu = { key: at.key, el: at.el, i: at.i, turn, slashAt, query: '', index: 0, box: caretRect() || at.el.getBoundingClientRect() };
+  blockMenu.setAttribute('aria-label', turn ? 'Turn into' : 'Insert a block');
+  renderBlockMenu();
+}
+
+function closeBlockMenu() {
+  menu = null;
+  blockMenu.hidden = true;
+}
+
+function chooseBlock(choice) {
+  if (!menu || !choice) return;
+  const { el, turn, slashAt } = menu;
+  const at = locate(el);
+  closeBlockMenu();
+  if (!at || !at.block) return;
+  el.focus({ preventScroll: true });
+  if (!turn && slashAt >= 0) {
+    // The typed `/` and its filter go; the block takes the choice.
+    const range = selectionIn(at);
+    store.editText(at.key, { index: slashAt, remove: Math.max(1, range.start - slashAt), insert: '' });
+    settle(el, at.key);
+    selectIn(el, slashAt);
+  }
+  if (choice.shape.kind === 'board') {
+    addBoardBlock(at.block.id);
+    return;
+  }
+  if (choice.shape.kind === 'table') {
+    insertTable(locate(el) || at);
+    return;
+  }
+  turnInto(locate(el) || at, choice.shape);
+}
+
+/** Keeps the slash menu in step with what is typed after the `/`. */
+function updateMenu(at) {
+  if (!menu || menu.turn) return;
+  if (at.el !== menu.el) {
+    closeBlockMenu();
+    return;
+  }
+  const range = offsetsIn(at.el);
+  const text = at.el.textContent;
+  if (!range || range.start <= menu.slashAt || text[menu.slashAt] !== '/') {
+    closeBlockMenu();
+    return;
+  }
+  menu.query = text.slice(menu.slashAt + 1, range.start);
+  // A space after words that match nothing means this `/` was just a slash.
+  if (menu.query.length > 24 || (/\s/.test(menu.query) && !menuChoices().length)) {
+    closeBlockMenu();
+    return;
+  }
+  renderBlockMenu();
+}
+
+blockMenu.addEventListener('pointerdown', (event) => event.preventDefault());
+blockMenu.addEventListener('click', (event) => {
+  const option = event.target.closest('[data-choice]');
+  if (option) chooseBlock(BLOCK_CHOICES.find((choice) => choice.id === option.dataset.choice));
+});
+
+/** Markdown at the start of a paragraph turns it into that block as soon as its space is typed. */
+const BLOCK_SHORTCUTS = [
+  [/^#\s$/, { kind: 'h', level: 1 }],
+  [/^##\s$/, { kind: 'h', level: 2 }],
+  [/^###\s$/, { kind: 'h', level: 3 }],
+  [/^[-*+]\s$/, { kind: 'bullet' }],
+  [/^1[.)]\s$/, { kind: 'number' }],
+  [/^\[\s?\]\s$/, { kind: 'todo' }],
+  [/^\[x\]\s$/i, { kind: 'todo', done: true }],
+  [/^>\s$/, { kind: 'quote' }],
+  [/^```$/, { kind: 'code' }],
+  [/^---$/, { kind: 'divider' }],
+];
+
+function blockShortcut(at, change) {
+  if (!at.block || at.block.kind !== 'p' || change.remove || change.insert.length !== 1) return false;
+  const caret = change.index + 1;
+  const head = at.el.textContent.slice(0, caret);
+  const rule = BLOCK_SHORTCUTS.find(([pattern]) => pattern.test(head));
+  if (!rule) return false;
+  turnInto(at, rule[1], { cut: caret });
+  return true;
+}
+
+/** `**bold**`, `*italic*`, `_italic_`, `~~strike~~` and `` `code` `` take their style when the closing mark is typed. */
+const INLINE_SHORTCUTS = [
+  [/\*\*(?=\S)([^*]+?)(?<=\S)\*\*$/, 'bold', 2],
+  [/(?<![*\w])\*(?=[^\s*])([^*]+?)(?<=\S)\*$/, 'italic', 1],
+  [/(?<![_\w])_(?=[^\s_])([^_]+?)(?<=\S)_$/, 'italic', 1],
+  [/~~(?=\S)([^~]+?)(?<=\S)~~$/, 'strike', 2],
+  [/`([^`]+)`$/, 'code', 1],
+];
+
+function inlineShortcut(at, change) {
+  if (!stylesAllowed(at) || change.remove || change.insert.length !== 1 || !'*_~`'.includes(change.insert)) return false;
+  const caret = change.index + 1;
+  const head = at.el.textContent.slice(0, caret);
+  for (const [pattern, style, marks] of INLINE_SHORTCUTS) {
+    const match = head.match(pattern);
+    if (!match) continue;
+    const start = match.index;
+    const inner = match[1].length;
+    store.group(() => {
+      store.editText(at.key, { index: caret - marks, remove: marks, insert: '' });
+      store.editText(at.key, { index: start, remove: marks, insert: '' });
+      store.formatText(at.key, start, inner, { [style]: true });
+    });
+    settle(at.el, at.key);
+    selectIn(at.el, start + inner);
+    // What is typed next is plain again.
+    const attrs = attrsForTyping(store.readRich(at.key), start + inner);
+    delete attrs[style];
+    pending = { key: at.key, at: start + inner, attrs };
+    afterWriting(at.i);
+    return true;
+  }
+  return false;
+}
+
+listen(host, 'compositionstart', () => {
+  composing = true;
+});
+listen(host, 'compositionend', (event) => {
+  composing = false;
+  const el = writableFrom(event.target);
+  // Words that arrived while composing wait until now to be drawn.
+  if (el) {
+    setTimeout(() => {
+      const at = el.isConnected && !composing ? locate(el) : null;
+      if (at) settle(el, at.key);
+    }, 0);
+  }
+});
+
+listen(host, 'input', (event) => {
+  const el = writableFrom(event.target);
+  if (!el || viewOnly) return;
+  const at = locate(el);
+  if (!at) return;
+  const before = store.readRich(at.key);
+  const text = el.textContent;
+  const change = textChange(richText(before), text);
+  if (change) {
+    const attrs = pending && pending.key === at.key && pending.at === change.index ? pending.attrs : attrsForTyping(before, change.index);
+    pending = null;
+    store.editText(at.key, change, at.block && at.block.kind === 'code' ? {} : attrs);
+  }
+  if (at.id === 'title') {
+    at.page.title = text;
+    labelEls[at.i].firstChild.textContent = text;
+  }
+  if (composing || event.isComposing) return;
+  if (change && blockShortcut(at, change)) return;
+  if (change && inlineShortcut(at, change)) return;
+  settle(el, at.key);
+  if (change && !menu && change.insert === '/' && !change.remove && at.block && at.block.kind !== 'code' && !isCell(at) && (change.index === 0 || /\s/.test(text[change.index - 1]))) {
+    openBlockMenu(at, { slashAt: change.index });
+  } else updateMenu(at);
+  afterWriting(at.i);
 });
 
 listen(host, 'focusout', (event) => {
   // A page's title in the records follows its shared text, for lists and search elsewhere.
-  if (event.target.dataset && event.target.dataset.block === 'title' && sheetEls.includes(event.target.parentElement)) commit();
+  if (event.target.dataset && event.target.dataset.text === 'title' && sheetEls.some((sheet) => sheet.contains(event.target))) commit();
+  if (menu && event.target === menu.el) {
+    setTimeout(() => {
+      if (menu && document.activeElement !== menu.el) closeBlockMenu();
+    }, 0);
+  }
 });
+
+listen(document, 'selectionchange', () => {
+  if (pending) {
+    const selected = document.getSelection();
+    const el = writableFrom(selected && selected.anchorNode);
+    const range = el ? offsetsIn(el) : null;
+    if (!el || !range || locate(el).key !== pending.key || range.start !== pending.at) pending = null;
+  }
+  if (!composing) renderFormatBar();
+});
+
+/** Keys on the block menu while it is open. */
+function menuKey(event) {
+  if (!menu) return false;
+  const choices = menuChoices();
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    if (!choices.length) return false;
+    menu.index = (menu.index + (event.key === 'ArrowDown' ? 1 : -1) + choices.length) % choices.length;
+    renderBlockMenu();
+  } else if ((event.key === 'Enter' || event.key === 'Tab') && choices.length) {
+    chooseBlock(choices[menu.index]);
+  } else if (event.key === 'Escape') {
+    closeBlockMenu();
+  } else return false;
+  event.preventDefault();
+  event.stopPropagation();
+  return true;
+}
+
+const BLOCK_KEYS = { Digit0: { kind: 'p' }, Digit1: { kind: 'h', level: 1 }, Digit2: { kind: 'h', level: 2 }, Digit3: { kind: 'h', level: 3 } };
+const LIST_KEYS = { Digit7: { kind: 'number' }, Digit8: { kind: 'bullet' }, Digit9: { kind: 'todo' } };
+const STYLE_KEYS = { b: 'bold', i: 'italic', u: 'underline', e: 'code' };
 
 listen(
   host,
   'keydown',
   (event) => {
-    const el = event.target;
-    const i = sheetEls.indexOf(el.parentElement);
-    if (i < 0 || !writable(el) || viewOnly || event.isComposing) return;
-    const page = pages[i];
-    const caret = caretIn(el);
-    if (event.key === 'Enter' && !event.shiftKey && el.dataset.block === 'title') {
-      // Enter in the title goes on to the first paragraph, making one if the page has none.
+    const el = writableFrom(event.target);
+    if (!el || viewOnly || event.isComposing || composing) return;
+    const at = locate(el);
+    if (!at) return;
+    if (menuKey(event)) return;
+    const mod = event.ctrlKey || event.metaKey;
+    const key = event.key;
+    const lower = key.toLowerCase();
+    const range = selectionIn(at);
+    const handled = () => {
       event.preventDefault();
       event.stopPropagation();
-      const first = page.blocks.find((block) => EDITABLE_KINDS.has(block.kind));
-      if (!first) {
-        page.blocks.unshift({ id: newId('b'), kind: 'p' });
-        commit();
-        fillSheet(i);
-      }
-      const target = sheetEls[i].querySelector(`:scope > [data-block="${(first || page.blocks[0]).id}"]`);
-      target.focus();
-      placeCaret(target, 0);
-    } else if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault();
-      event.stopPropagation();
-      const id = newId('b');
-      const at = el.dataset.block === 'title' ? -1 : page.blocks.findIndex((b) => b.id === el.dataset.block);
-      if (el.dataset.block !== 'title') {
-        const key = textKey(page, el.dataset.block);
-        const text = store.readText(key);
-        const tail = text.slice(caret ?? text.length);
-        if (tail) {
-          store.editText(key, { index: text.length - tail.length, remove: tail.length, insert: '' });
-          store.editText(textKey(page, id), { index: 0, remove: 0, insert: tail });
+    };
+    if (mod && !event.altKey && (lower === 'z' || lower === 'y')) {
+      // Undo while writing goes through the shared history, like every other edit.
+      handled();
+      if (lower === 'y' || event.shiftKey) redo();
+      else undo();
+      return;
+    }
+    if (mod && !event.altKey && !event.shiftKey && STYLE_KEYS[lower]) {
+      handled();
+      toggleStyle(at, STYLE_KEYS[lower]);
+      return;
+    }
+    if (mod && event.shiftKey && !event.altKey && (lower === 'x' || lower === 's')) {
+      handled();
+      toggleStyle(at, 'strike');
+      return;
+    }
+    if (mod && event.shiftKey && !event.altKey && lower === 'h') {
+      handled();
+      toggleStyle(at, 'highlight', toolColours.marker || 'lemon');
+      return;
+    }
+    if (mod && !event.shiftKey && !event.altKey && lower === 'k') {
+      handled();
+      if (stylesAllowed(at)) openLinkEditor(at);
+      return;
+    }
+    if (isCell(at)) {
+      if (tableKey(event, at, range)) handled();
+      return;
+    }
+    if (mod && event.altKey && BLOCK_KEYS[event.code] && at.block) {
+      handled();
+      turnInto(at, BLOCK_KEYS[event.code]);
+      return;
+    }
+    if (mod && event.shiftKey && LIST_KEYS[event.code] && at.block) {
+      handled();
+      turnInto(at, LIST_KEYS[event.code]);
+      return;
+    }
+    if (key === 'Enter') {
+      handled();
+      onEnter(at, range, { shift: event.shiftKey, mod });
+      return;
+    }
+    if (key === 'Backspace' && !mod && range.start === 0 && range.end === 0 && at.id !== 'title') {
+      if (onBackspaceAtStart(at)) handled();
+      return;
+    }
+    if (key === 'Delete' && !mod && range.start === range.end && range.end === el.textContent.length && at.id !== 'title') {
+      if (onDeleteAtEnd(at)) handled();
+      return;
+    }
+    if (key === 'Tab' && !mod && !event.altKey) {
+      handled();
+      if (!at.block) return;
+      if (LIST_KINDS.has(at.block.kind)) {
+        const index = blockIndex(at.page, at.block.id);
+        const previous = at.page.blocks[index - 1];
+        const deepest = previous && LIST_KINDS.has(previous.kind) ? indentOf(previous) + 1 : 0;
+        setIndent(at, event.shiftKey ? indentOf(at.block) - 1 : Math.min(deepest, indentOf(at.block) + 1));
+      } else if (at.block.kind === 'code') {
+        const text = store.readText(at.key);
+        const lineStart = text.lastIndexOf('\n', range.start - 1) + 1;
+        if (!event.shiftKey) insertPlain(at, range, '  ');
+        else if (text.startsWith('  ', lineStart)) {
+          store.editText(at.key, { index: lineStart, remove: 2, insert: '' });
+          settle(el, at.key);
+          selectIn(el, Math.max(lineStart, range.start - 2));
         }
       }
-      page.blocks.splice(at + 1, 0, { id, kind: 'p' });
-      commit();
-      fillSheet(i);
-      const next = sheetEls[i].querySelector(`:scope > [data-block="${id}"]`);
-      next.focus();
-      placeCaret(next, 0);
-    } else if (event.key === 'Backspace' && caret === 0 && el.dataset.block !== 'title' && window.getSelection().isCollapsed) {
-      const at = page.blocks.findIndex((b) => b.id === el.dataset.block);
-      const block = page.blocks[at];
-      if (block.kind === 'h') {
-        // Backspace at the start of a heading turns it back into a paragraph.
-        event.preventDefault();
-        block.kind = 'p';
-        commit();
-        fillSheet(i);
-        return;
-      }
-      const previous = page.blocks.slice(0, at).reverse().find((b) => EDITABLE_KINDS.has(b.kind));
-      if (!previous) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const text = store.readText(textKey(page, block.id));
-      const joinAt = store.readText(textKey(page, previous.id)).length;
-      if (text) store.editText(textKey(page, previous.id), { index: joinAt, remove: 0, insert: text });
-      page.blocks.splice(at, 1);
-      // Marks on the paragraph that went move to the one it joined.
-      const marks = pageMarks(i);
-      for (const mark of [...marks.ink, ...marks.stickies]) if (String(mark.block) === block.id) mark.block = previous.id;
-      for (const board of marks.blocks) if (String(board.after) === block.id) board.after = previous.id;
-      commit();
-      fillSheet(i);
-      const joined = sheetEls[i].querySelector(`:scope > [data-block="${previous.id}"]`);
-      joined.focus();
-      placeCaret(joined, joinAt);
+      return;
+    }
+    if (!mod && !event.altKey && !event.shiftKey && range.start === range.end) {
+      const edge =
+        (key === 'ArrowUp' && caretOnEdgeLine(el, 'first')) ||
+        (key === 'ArrowDown' && caretOnEdgeLine(el, 'last')) ||
+        (key === 'ArrowLeft' && range.start === 0) ||
+        (key === 'ArrowRight' && range.end === el.textContent.length);
+      if (edge && moveAcross(at, key)) handled();
     }
   },
   true,
 );
 
+// Phone keyboards often send Enter and Backspace only as input events, without a key.
+listen(
+  host,
+  'beforeinput',
+  (event) => {
+    const el = writableFrom(event.target);
+    if (!el || viewOnly) return;
+    const at = locate(el);
+    if (!at) return;
+    const type = event.inputType;
+    if (type === 'historyUndo' || type === 'historyRedo') {
+      event.preventDefault();
+      if (type === 'historyUndo') undo();
+      else redo();
+    } else if (type === 'formatBold' || type === 'formatItalic' || type === 'formatUnderline') {
+      event.preventDefault();
+      toggleStyle(at, { formatBold: 'bold', formatItalic: 'italic', formatUnderline: 'underline' }[type]);
+    } else if ((type === 'insertParagraph' || type === 'insertLineBreak') && !composing) {
+      event.preventDefault();
+      if (menu) chooseBlock(menuChoices()[menu.index]);
+      else onEnter(at, selectionIn(at), { shift: type === 'insertLineBreak' });
+    } else if (type === 'deleteContentBackward' && at.id !== 'title') {
+      const range = selectionIn(at);
+      if (range.start === 0 && range.end === 0 && onBackspaceAtStart(at)) event.preventDefault();
+    }
+  },
+  true,
+);
+
+// Pasting: markup keeps the styles and blocks a page knows, plain text reads markdown, and a lone address
+// over selected words makes them a link.
+listen(
+  host,
+  'paste',
+  (event) => {
+    const el = writableFrom(event.target);
+    if (!el || viewOnly || !event.clipboardData) return;
+    const at = locate(el);
+    if (!at) return;
+    const html = event.clipboardData.getData('text/html');
+    const plain = event.clipboardData.getData('text/plain');
+    if (!html && !plain) return;
+    event.preventDefault();
+    const range = selectionIn(at);
+    const lone = plain.trim();
+    if (at.id === 'title' || (at.block && at.block.kind === 'code')) {
+      insertPlain(at, range, at.id === 'title' ? plain.replace(/\s*\n\s*/g, ' ') : plain.replace(/\r\n?/g, '\n'));
+      return;
+    }
+    if (!/\s/.test(lone) && /^https?:\/\//i.test(lone) && safeHref(lone)) {
+      if (range.start !== range.end) store.formatText(at.key, range.start, range.end - range.start, { link: safeHref(lone) });
+      else store.insertRich(at.key, range.start, [[lone, { link: safeHref(lone) }]]);
+      settle(el, at.key);
+      selectIn(el, range.start === range.end ? range.start + lone.length : range.end);
+      afterWriting(at.i);
+      return;
+    }
+    const blocks = (html ? blocksFromHtml(html) : blocksFromText(plain)).filter((block) => TEXT_KINDS.has(block.kind) || block.kind === 'divider' || block.kind === 'table');
+    if (!blocks.length) return;
+    if (isCell(at)) {
+      // A cell holds words only: pasted blocks become its lines.
+      const lines = blocks.flatMap((block) => (block.kind === 'table' ? block.rows.map((row) => row.map((cell) => richText(cell)).join('\t')) : block.rich ? [richText(block.rich)] : []));
+      if (blocks.length === 1 && blocks[0].rich) {
+        store.editText(at.key, { index: range.start, remove: range.end - range.start, insert: '' });
+        store.insertRich(at.key, range.start, blocks[0].rich);
+        settle(el, at.key);
+        selectIn(el, range.start + richLength(blocks[0].rich));
+        afterWriting(at.i);
+      } else insertPlain(at, range, lines.join('\n'));
+      return;
+    }
+    pasteBlocks(at, range, blocks);
+  },
+  true,
+);
+
+function pasteBlocks(at, range, blocks) {
+  const { i, page, block } = at;
+  if (!block) return;
+  const rich = store.readRich(at.key);
+  const length = richLength(rich);
+  const tail = sliceRich(rich, range.end);
+  const [first, ...rest] = blocks;
+  let focusId = block.id;
+  let caret = range.start;
+  store.group(() => {
+    const whole = first.kind === 'divider' || first.kind === 'table';
+    const cutTo = rest.length || whole ? length : range.end;
+    if (cutTo > range.start) store.editText(at.key, { index: range.start, remove: cutTo - range.start, insert: '' });
+    // The first piece joins the words at the caret; an empty paragraph also takes its kind.
+    if (!whole) {
+      if (!length && block.kind === 'p' && first.kind !== 'p') {
+        block.kind = first.kind;
+        if (first.level) block.level = first.level;
+        if (first.indent) block.indent = first.indent;
+        if (first.kind === 'todo') block.done = Boolean(first.done);
+      }
+      store.insertRich(at.key, range.start, first.rich);
+      caret = range.start + richLength(first.rich);
+    }
+    let index = blockIndex(page, block.id);
+    for (const piece of first.kind === 'divider' || first.kind === 'table' ? blocks : rest) {
+      if (piece.kind === 'table') {
+        const table = newTable(piece.rows.length, Math.max(1, ...piece.rows.map((row) => row.length)));
+        index += 1;
+        page.blocks.splice(index, 0, table);
+        piece.rows.forEach((cells, r) =>
+          cells.forEach((rich, c) => {
+            if (rich && rich.length) store.insertRich(textKey(page, cellKey(table.id, table.rows[r].id, table.cols[c].id)), 0, rich);
+          }),
+        );
+        continue;
+      }
+      const id = newId('b');
+      const next = { id, kind: piece.kind };
+      if (piece.level) next.level = piece.level;
+      if (piece.indent) next.indent = piece.indent;
+      if (piece.kind === 'todo') next.done = Boolean(piece.done);
+      index += 1;
+      page.blocks.splice(index, 0, next);
+      if (piece.rich && piece.rich.length) store.insertRich(textKey(page, id), 0, piece.rich);
+      if (piece.kind !== 'divider') {
+        focusId = id;
+        caret = richLength(piece.rich || []);
+      }
+    }
+    if ((rest.length || whole) && tail.length) {
+      // The words that were after the caret follow the last pasted piece.
+      const last = page.blocks[index];
+      if (!TEXT_KINDS.has(last.kind)) {
+        const id = newId('b');
+        page.blocks.splice(index + 1, 0, { id, kind: 'p' });
+        store.insertRich(textKey(page, id), 0, tail);
+        focusId = id;
+        caret = 0;
+      } else store.insertRich(textKey(page, last.id), richLength(store.readRich(textKey(page, last.id))), tail);
+    }
+    commit();
+  });
+  fillSheet(i);
+  focusText(i, focusId, caret);
+}
+
+listen(
+  host,
+  'click',
+  (event) => {
+    const check = event.target.closest('.sheet .li.is-todo > .check');
+    if (check) {
+      const i = sheetEls.findIndex((sheet) => sheet.contains(check));
+      const block = i >= 0 && pages[i].blocks.find((b) => b.id === check.parentElement.dataset.block);
+      if (block) toggleDone(i, block);
+      return;
+    }
+    // Links on a page open in a new tab: straight away for viewers, with Ctrl or Cmd held while writing.
+    const link = event.target.closest('.sheet a[href]');
+    if (link && mode === 'reading') {
+      event.preventDefault();
+      if (viewOnly || event.ctrlKey || event.metaKey) window.open(link.href, '_blank', 'noopener,noreferrer');
+    }
+  },
+  true,
+);
+
+listen(
+  host,
+  'pointerdown',
+  (event) => {
+    if (event.target.closest('.sheet .check')) event.preventDefault();
+  },
+  true,
+);
+
+listen(
+  window,
+  'scroll',
+  () => {
+    if (menu) closeBlockMenu();
+    if (!linkEditor.hidden) closeLinkEditor({ refocus: false });
+    if (!formatBar.hidden) renderFormatBar();
+  },
+  { passive: true },
+);
+
+// ---- Tables on pages ----------------------------------------------------------------------------
+// A table block keeps its rows and columns in order (each its own record) and one shared text per cell,
+// keyed `block:row:column`. Column widths are weights, so the table always fills the page's measure.
+
+const TABLE_DEFAULT = { rows: 3, cols: 3 };
+const cellKey = (blockId, rowId, colId) => `${blockId}:${rowId}:${colId}`;
+const isCell = (at) => Boolean(at && at.block && at.block.kind === 'table' && at.id.includes(':'));
+const cellPlace = (at) => {
+  const [, rowId, colId] = at.id.split(':');
+  const r = (at.block.rows || []).findIndex((row) => row.id === rowId);
+  const c = (at.block.cols || []).findIndex((col) => col.id === colId);
+  return { r, c, rowId, colId };
+};
+const tableCellKeys = (page, block) =>
+  (block.rows || []).flatMap((row) => (block.cols || []).map((col) => textKey(page, cellKey(block.id, row.id, col.id))));
+
+/** Every shared text a block owns: its words, or each of its cells. */
+function blockTextKeys(page, block) {
+  if (block.kind === 'table') return tableCellKeys(page, block);
+  return TEXT_KINDS.has(block.kind) ? [textKey(page, block.id)] : [];
+}
+
+function newTable(rows = TABLE_DEFAULT.rows, cols = TABLE_DEFAULT.cols) {
+  return {
+    id: newId('t'),
+    kind: 'table',
+    header: true,
+    rows: Array.from({ length: rows }, () => ({ id: newId('r') })),
+    cols: Array.from({ length: cols }, () => ({ id: newId('c'), w: 1 })),
+  };
+}
+
+const TABLE_ICONS = {
+  row: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>',
+  more: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg>',
+};
+
+function tableElement(page, block) {
+  const wrap = element('div', 'table-block');
+  const scroll = element('div', 'table-scroll');
+  const inner = element('div', 'table-inner');
+  const cols = block.cols || [];
+  const rows = block.rows || [];
+  const weights = cols.map((col) => Math.max(0.05, Number(col.w) || 1));
+  const total = weights.reduce((sum, w) => sum + w, 0) || 1;
+  inner.style.setProperty('--cols', String(Math.max(1, cols.length)));
+  const table = element('table');
+  const group = element('colgroup');
+  weights.forEach((w) => {
+    const col = element('col');
+    col.style.width = `${(w / total) * 100}%`;
+    group.append(col);
+  });
+  const body = element('tbody');
+  rows.forEach((row, r) => {
+    const tr = element('tr');
+    tr.dataset.row = row.id;
+    for (const col of cols) {
+      const cell = element(r === 0 && block.header !== false ? 'th' : 'td');
+      cell.dataset.col = col.id;
+      cell.append(textElement('div', 'cell', page, cellKey(block.id, row.id, col.id), ''));
+      tr.append(cell);
+    }
+    body.append(tr);
+  });
+  table.append(group, body);
+  inner.append(table);
+  if (!viewOnly) {
+    // Grips between columns resize them; the two around a grip trade width, the rest stay.
+    let left = 0;
+    weights.slice(0, -1).forEach((w, k) => {
+      left += w / total;
+      const grip = element('span', 'col-grip');
+      grip.dataset.grip = String(k);
+      grip.style.left = `${left * 100}%`;
+      grip.setAttribute('aria-hidden', 'true');
+      inner.append(grip);
+    });
+  }
+  scroll.append(inner);
+  wrap.append(scroll);
+  if (!viewOnly) {
+    const addRow = element('button', 'table-add is-row');
+    addRow.type = 'button';
+    addRow.tabIndex = -1;
+    addRow.dataset.table = 'add-row';
+    addRow.setAttribute('aria-label', 'Add a row');
+    addRow.title = 'Add a row';
+    addRow.innerHTML = TABLE_ICONS.row;
+    const addCol = element('button', 'table-add is-col');
+    addCol.type = 'button';
+    addCol.tabIndex = -1;
+    addCol.dataset.table = 'add-col';
+    addCol.setAttribute('aria-label', 'Add a column');
+    addCol.title = 'Add a column';
+    addCol.innerHTML = TABLE_ICONS.row;
+    const more = element('button', 'table-more');
+    more.type = 'button';
+    more.tabIndex = -1;
+    more.dataset.table = 'menu';
+    more.setAttribute('aria-label', 'Table options');
+    more.title = 'Table options';
+    more.setAttribute('aria-haspopup', 'menu');
+    more.innerHTML = TABLE_ICONS.more;
+    wrap.append(addRow, addCol, more);
+  }
+  return wrap;
+}
+
+/** Changes a table's shape as one step: rows, columns, the header row or the whole table. */
+function editTable(i, block, change, focusCell) {
+  if (viewOnly) return;
+  const page = pages[i];
+  store.group(() => {
+    change(page);
+    commit();
+  });
+  fillSheet(i);
+  if (focusCell) {
+    const target = focusCell();
+    if (target) focusText(i, target, 0);
+  }
+}
+
+function insertRow(i, block, index, then = 0) {
+  const row = { id: newId('r') };
+  editTable(i, block, () => block.rows.splice(index, 0, row), () => block.cols[then] && cellKey(block.id, row.id, block.cols[then].id));
+  return row;
+}
+
+function insertCol(i, block, index) {
+  const weights = block.cols.map((col) => Number(col.w) || 1);
+  const col = { id: newId('c'), w: weights.length ? weights.reduce((a, b) => a + b, 0) / weights.length : 1 };
+  editTable(i, block, () => block.cols.splice(index, 0, col), () => block.rows[0] && cellKey(block.id, block.rows[0].id, col.id));
+}
+
+function deleteRow(i, block, index) {
+  if (block.rows.length <= 1) {
+    deleteTable(i, block);
+    return;
+  }
+  const page = pages[i];
+  const row = block.rows[index];
+  editTable(
+    i,
+    block,
+    () => {
+      for (const col of block.cols) store.dropText(textKey(page, cellKey(block.id, row.id, col.id)));
+      block.rows.splice(index, 1);
+    },
+    () => block.cols[0] && cellKey(block.id, block.rows[Math.min(index, block.rows.length - 1)].id, block.cols[0].id),
+  );
+}
+
+function deleteCol(i, block, index) {
+  if (block.cols.length <= 1) {
+    deleteTable(i, block);
+    return;
+  }
+  const page = pages[i];
+  const col = block.cols[index];
+  editTable(
+    i,
+    block,
+    () => {
+      for (const row of block.rows) store.dropText(textKey(page, cellKey(block.id, row.id, col.id)));
+      block.cols.splice(index, 1);
+    },
+    () => block.rows[0] && cellKey(block.id, block.rows[0].id, block.cols[Math.min(index, block.cols.length - 1)].id),
+  );
+}
+
+function deleteTable(i, block) {
+  const page = pages[i];
+  const index = blockIndex(page, block.id);
+  let focusId = null;
+  editTable(i, block, () => {
+    for (const key of tableCellKeys(page, block)) store.dropText(key);
+    page.blocks.splice(index, 1);
+    // A page never ends up with nothing to write in.
+    if (!page.blocks.some((b) => TEXT_KINDS.has(b.kind))) page.blocks.splice(index, 0, { id: newId('b'), kind: 'p' });
+    const near = page.blocks[Math.min(index, page.blocks.length - 1)];
+    focusId = near && TEXT_KINDS.has(near.kind) ? near.id : null;
+  });
+  if (focusId) focusText(i, focusId, 0);
+}
+
+/** A table in place of an empty paragraph, or after one with words; a paragraph after it to carry on. */
+function insertTable(at, rowsOfRich = null) {
+  if (!at.block || viewOnly) return;
+  const { i, page, block } = at;
+  const shape = rowsOfRich ? { rows: rowsOfRich.length, cols: Math.max(1, ...rowsOfRich.map((row) => row.length)) } : TABLE_DEFAULT;
+  const table = newTable(shape.rows, shape.cols);
+  if (rowsOfRich) table.header = rowsOfRich.header !== false;
+  store.group(() => {
+    let index = blockIndex(page, block.id);
+    if (block.kind === 'p' && !store.readText(at.key)) page.blocks.splice(index, 1, table);
+    else page.blocks.splice(++index, 0, table);
+    const after = page.blocks[index + 1];
+    if (!after || !TEXT_KINDS.has(after.kind)) page.blocks.splice(index + 1, 0, { id: newId('b'), kind: 'p' });
+    if (rowsOfRich) {
+      rowsOfRich.forEach((cells, r) =>
+        cells.forEach((rich, c) => {
+          if (rich && rich.length) store.insertRich(textKey(page, cellKey(table.id, table.rows[r].id, table.cols[c].id)), 0, rich);
+        }),
+      );
+    }
+    commit();
+  });
+  fillSheet(i);
+  focusText(i, cellKey(table.id, table.rows[0].id, table.cols[0].id), 0);
+}
+
+/** Moves to another cell, adding a row when Tab or Enter runs off the end of the table. */
+function moveCell(at, dr, dc, { grow = false } = {}) {
+  const { i, block } = at;
+  const { r, c } = cellPlace(at);
+  let row = r + dr;
+  let col = c + dc;
+  if (col >= block.cols.length) {
+    col = 0;
+    row += 1;
+  } else if (col < 0) {
+    col = block.cols.length - 1;
+    row -= 1;
+  }
+  if (row >= block.rows.length) {
+    if (!grow) return false;
+    insertRow(i, block, block.rows.length, dc ? 0 : col);
+    return true;
+  }
+  if (row < 0) return false;
+  focusText(i, cellKey(block.id, block.rows[row].id, block.cols[col].id), 0);
+  const el = textElementOf(i, cellKey(block.id, block.rows[row].id, block.cols[col].id));
+  if (el && dc) selectIn(el, 0, el.textContent.length);
+  return true;
+}
+
+/** Up and down arrows in a table go to the cell above or below, then out of the table. */
+function moveVertically(at, key) {
+  const { i, block } = at;
+  const { r, c } = cellPlace(at);
+  const row = r + (key === 'ArrowUp' ? -1 : 1);
+  if (row >= 0 && row < block.rows.length) {
+    const target = textElementOf(i, cellKey(block.id, block.rows[row].id, block.cols[c].id));
+    const caret = caretRect();
+    target.focus({ preventScroll: true });
+    const box = target.getBoundingClientRect();
+    selectIn(target, offsetAtPoint(target, caret ? caret.left : box.left, key === 'ArrowUp' ? box.bottom - 8 : box.top + 8));
+    return true;
+  }
+  const all = [...sheetEls[i].querySelectorAll('[data-text]')];
+  const cells = all.filter((el) => el.closest('.table-block') === at.el.closest('.table-block'));
+  const outside = key === 'ArrowUp' ? all[all.indexOf(cells[0]) - 1] : all[all.indexOf(cells[cells.length - 1]) + 1];
+  if (!outside) return false;
+  outside.focus({ preventScroll: true });
+  selectIn(outside, key === 'ArrowUp' ? outside.textContent.length : 0);
+  return true;
+}
+
+/** Keys inside a table cell. Returns true when the key was used. */
+function tableKey(event, at, range) {
+  const mod = event.ctrlKey || event.metaKey;
+  if (event.key === 'Tab' && !mod && !event.altKey) {
+    moveCell(at, 0, event.shiftKey ? -1 : 1, { grow: !event.shiftKey });
+    return true;
+  }
+  if (event.key === 'Enter' && !mod) {
+    if (event.shiftKey) insertPlain(at, range, '\n');
+    else moveCell(at, 1, 0, { grow: true });
+    return true;
+  }
+  if (event.key === 'Enter' && mod) {
+    // Ctrl+Enter leaves the table for the paragraph after it.
+    const page = at.page;
+    const index = blockIndex(page, at.block.id);
+    const after = page.blocks[index + 1];
+    if (after && TEXT_KINDS.has(after.kind)) focusText(at.i, after.id, 0);
+    return true;
+  }
+  if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !mod && !event.shiftKey && !event.altKey && range.start === range.end) {
+    if (caretOnEdgeLine(at.el, event.key === 'ArrowUp' ? 'first' : 'last')) return moveVertically(at, event.key);
+    return false;
+  }
+  // Backspace at the start and Delete at the end of a cell stay in the cell.
+  if ((event.key === 'Backspace' && range.start === 0 && range.end === 0) || (event.key === 'Delete' && range.start === range.end && range.end === at.el.textContent.length)) {
+    return true;
+  }
+  return false;
+}
+
+// The table menu: rows, columns, the header row and the table itself, for the cell in use.
+const tableMenu = element('div', 'block-menu table-menu');
+tableMenu.setAttribute('role', 'menu');
+tableMenu.setAttribute('aria-label', 'Table');
+tableMenu.hidden = true;
+host.append(tableMenu);
+let tableFor = null;
+
+const TABLE_ACTIONS = [
+  ['row-above', 'Insert row above'],
+  ['row-below', 'Insert row below'],
+  ['col-left', 'Insert column left'],
+  ['col-right', 'Insert column right'],
+  ['header', 'Header row'],
+  ['delete-row', 'Delete row'],
+  ['delete-col', 'Delete column'],
+  ['delete-table', 'Delete table'],
+];
+
+function openTableMenu(i, block, place, box) {
+  tableFor = { i, block, place };
+  tableMenu.replaceChildren(
+    ...TABLE_ACTIONS.map(([action, label]) => {
+      const item = element('button', `choice${action.startsWith('delete') ? ' is-danger' : ''}`);
+      item.type = 'button';
+      item.setAttribute('role', action === 'header' ? 'menuitemcheckbox' : 'menuitem');
+      if (action === 'header') item.setAttribute('aria-checked', String(block.header !== false));
+      item.dataset.action = action;
+      item.append(element('span', 'name', label));
+      if (action === 'header') item.append(element('kbd', '', block.header !== false ? 'On' : 'Off'));
+      return item;
+    }),
+  );
+  formatBar.hidden = true;
+  tableMenu.hidden = false;
+  placeOver(tableMenu, box, true);
+  tableMenu.querySelector('button').focus({ preventScroll: true });
+}
+
+function closeTableMenu() {
+  tableMenu.hidden = true;
+  tableFor = null;
+}
+
+tableMenu.addEventListener('click', (event) => {
+  const item = event.target.closest('[data-action]');
+  if (!item || !tableFor) return;
+  const { i, block, place } = tableFor;
+  closeTableMenu();
+  const r = Math.max(0, place.r);
+  const c = Math.max(0, place.c);
+  const action = item.dataset.action;
+  if (action === 'row-above') insertRow(i, block, r, c);
+  else if (action === 'row-below') insertRow(i, block, r + 1, c);
+  else if (action === 'col-left') insertCol(i, block, c);
+  else if (action === 'col-right') insertCol(i, block, c + 1);
+  else if (action === 'delete-row') deleteRow(i, block, r);
+  else if (action === 'delete-col') deleteCol(i, block, c);
+  else if (action === 'delete-table') deleteTable(i, block);
+  else if (action === 'header') editTable(i, block, () => (block.header = block.header === false));
+});
+tableMenu.addEventListener('keydown', (event) => {
+  const items = [...tableMenu.querySelectorAll('button')];
+  const at = items.indexOf(document.activeElement);
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    const target = tableFor;
+    closeTableMenu();
+    if (target) {
+      const { block, place, i } = target;
+      const row = block.rows[Math.max(0, place.r)];
+      const col = block.cols[Math.max(0, place.c)];
+      if (row && col) focusText(i, cellKey(block.id, row.id, col.id), 0);
+    }
+  }
+});
+tableMenu.addEventListener('focusout', () => {
+  setTimeout(() => {
+    if (!tableMenu.contains(document.activeElement)) closeTableMenu();
+  }, 0);
+});
+
+function tableOf(el) {
+  const wrap = el.closest('.table-block');
+  const i = wrap ? sheetEls.findIndex((sheet) => sheet.contains(wrap)) : -1;
+  const block = i >= 0 ? pages[i].blocks.find((b) => b.id === wrap.dataset.block) : null;
+  return block ? { i, block, wrap } : null;
+}
+
+/** The cell last written in, so the table's buttons act where the person was. */
+let lastCell = null;
+listen(host, 'focusin', (event) => {
+  const el = writableFrom(event.target);
+  const at = el ? locate(el) : null;
+  if (isCell(at)) lastCell = { blockId: at.block.id, ...cellPlace(at) };
+});
+
+listen(
+  host,
+  'pointerdown',
+  (event) => {
+    const button = event.target.closest('.table-block [data-table]');
+    if (button) event.preventDefault();
+  },
+  true,
+);
+
+listen(host, 'click', (event) => {
+  const button = event.target.closest('.table-block [data-table]');
+  if (!button) return;
+  const found = tableOf(button);
+  if (!found) return;
+  const { i, block } = found;
+  const place = lastCell && lastCell.blockId === block.id ? lastCell : { r: 0, c: 0 };
+  if (button.dataset.table === 'add-row') insertRow(i, block, block.rows.length, 0);
+  else if (button.dataset.table === 'add-col') insertCol(i, block, block.cols.length);
+  else if (button.dataset.table === 'menu') openTableMenu(i, block, place, button.getBoundingClientRect());
+});
+
+listen(host, 'contextmenu', (event) => {
+  const el = writableFrom(event.target);
+  const at = el ? locate(el) : null;
+  if (!isCell(at) || viewOnly) return;
+  event.preventDefault();
+  openTableMenu(at.i, at.block, cellPlace(at), { left: event.clientX, right: event.clientX, top: event.clientY, bottom: event.clientY, width: 0, height: 0 });
+});
+
+// Dragging a grip between two columns trades width between them.
+listen(host, 'pointerdown', (event) => {
+  const grip = event.target.closest('.col-grip');
+  if (!grip || viewOnly || event.button !== 0) return;
+  const found = tableOf(grip);
+  if (!found) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const { i, block, wrap } = found;
+  const k = Number(grip.dataset.grip);
+  const inner = wrap.querySelector('.table-inner');
+  const width = inner.getBoundingClientRect().width;
+  const weights = block.cols.map((col) => Math.max(0.05, Number(col.w) || 1));
+  const total = weights.reduce((a, b) => a + b, 0);
+  const pair = weights[k] + weights[k + 1];
+  const startX = event.clientX;
+  const cols = wrap.querySelectorAll('col');
+  const minimum = (pair * 48) / width;
+  let next = weights.slice();
+  grip.setPointerCapture(event.pointerId);
+  grip.classList.add('is-dragging');
+  const move = (e) => {
+    const shift = ((e.clientX - startX) / width) * total;
+    const a = clamp(weights[k] + shift, minimum, pair - minimum);
+    next = weights.slice();
+    next[k] = a;
+    next[k + 1] = pair - a;
+    cols[k].style.width = `${(next[k] / total) * 100}%`;
+    cols[k + 1].style.width = `${(next[k + 1] / total) * 100}%`;
+    let left = 0;
+    for (let g = 0; g <= k; g += 1) left += next[g] / total;
+    grip.style.left = `${left * 100}%`;
+  };
+  const up = () => {
+    grip.removeEventListener('pointermove', move);
+    grip.removeEventListener('pointerup', up);
+    grip.removeEventListener('pointercancel', up);
+    grip.classList.remove('is-dragging');
+    block.cols.forEach((col, c) => {
+      col.w = Math.round(next[c] * 1000) / 1000;
+    });
+    commit();
+    renderPageMarks(i);
+  };
+  grip.addEventListener('pointermove', move);
+  grip.addEventListener('pointerup', up);
+  grip.addEventListener('pointercancel', up);
+}, true);
+
 const unsubscribeTexts = store.onText((key, text, changes) => {
   const cut = key.indexOf('/');
   const i = pages.findIndex((page) => page.slug === key.slice(0, cut));
   if (i < 0) return;
-  const blockId = key.slice(cut + 1);
-  const el = sheetEls[i].querySelector(`:scope > [data-block="${blockId}"]`);
+  const id = key.slice(cut + 1);
+  const el = textElementOf(i, id);
   if (!el) return;
-  if (el.textContent !== text) {
-    const caret = document.activeElement === el ? caretIn(el) : null;
-    el.textContent = text;
-    if (caret !== null) placeCaret(el, changes ? shiftCaret(caret, changes) : Math.min(caret, text.length));
-  }
-  if (blockId === 'title') {
+  // Someone else's words land around the caret, never in the middle of a word being composed here.
+  if (!(composing && el === document.activeElement)) settle(el, key, changes);
+  if (id === 'title') {
     pages[i].title = text;
     labelEls[i].firstChild.textContent = text;
   }
   afterWriting(i);
+  if (!formatBar.hidden) renderFormatBar();
 });
 cleanups.push(unsubscribeTexts);
 
@@ -3932,14 +5451,16 @@ function editBlockTitle(i, block) {
   });
 }
 
-function addBoardBlock() {
+/** A board between paragraphs: after the given block, or after the one in the middle of the screen. */
+function addBoardBlock(afterId) {
   if (mode !== 'reading') return;
   const i = focus;
   const line = window.scrollY + window.innerHeight * 0.45 - layout.pageTop;
-  let anchor = blockAnchor(i, line);
-  if (anchor.tagName === 'H1' || anchor.tagName === 'H2' || anchor.classList.contains('meta')) {
+  let anchor = afterId ? sheetEls[i].querySelector(`:scope > [data-block="${CSS.escape(afterId)}"]`) : blockAnchor(i, line);
+  if (!anchor) anchor = blockAnchor(i, line);
+  if (!afterId && (anchor.tagName === 'H1' || /^H[2-4]$/.test(anchor.tagName) || anchor.classList.contains('meta'))) {
     const blocks = contentBlocks(i);
-    anchor = blocks.slice(blocks.indexOf(anchor) + 1).find((el) => el.tagName !== 'H2') || anchor;
+    anchor = blocks.slice(blocks.indexOf(anchor) + 1).find((el) => !/^H[2-4]$/.test(el.tagName)) || anchor;
   }
   const space = newId('b');
   doc.spaces[space] = { id: space, title: '', items: [] };
@@ -3949,6 +5470,25 @@ function addBoardBlock() {
   mount(space, blockHost(i, block.id), 1);
   commit();
   editBlockTitle(i, block);
+}
+
+function writeAtEnd(i, event) {
+  const page = pages[i];
+  const blocks = contentBlocks(i);
+  const last = blocks[blocks.length - 1];
+  if (!last || event.clientY < last.getBoundingClientRect().bottom) return false;
+  event.preventDefault();
+  const tail = page.blocks[page.blocks.length - 1];
+  if (tail && TEXT_KINDS.has(tail.kind) && !wordsOf(textKey(page, tail.id))) {
+    focusText(i, tail.id, 0);
+    return true;
+  }
+  const id = newId('b');
+  page.blocks.push({ id, kind: 'p' });
+  commit();
+  fillSheet(i);
+  focusText(i, id, 0);
+  return true;
 }
 
 function onPagePointerDown(event) {
@@ -3965,7 +5505,9 @@ function onPagePointerDown(event) {
     }
     return;
   }
-  if (tool === 'select' && event.target.closest('[contenteditable]:not([contenteditable="false"])')) return;
+  if (tool === 'select' && event.target.closest('[contenteditable]:not([contenteditable="false"]), .check')) return;
+  // A click on the page below its last words carries on writing there.
+  if (tool === 'select' && event.target === sheet && event.pointerType !== 'touch' && writeAtEnd(i, event)) return;
   if (isEditing()) document.activeElement.blur();
   const at = sheetPoint(i, event);
   const block = event.target.closest('.board-block');
@@ -4333,9 +5875,9 @@ function headingY(heading) {
 
 function buildOutline(i) {
   outline.replaceChildren();
-  outlineHeadings = [...sheetEls[i].querySelectorAll(':scope > h2')];
+  outlineHeadings = [...sheetEls[i].querySelectorAll(':scope > h2, :scope > h3')].filter((heading) => heading.textContent.trim());
   for (const heading of outlineHeadings) {
-    const item = element('button', '', heading.textContent);
+    const item = element('button', heading.tagName === 'H3' ? 'is-sub' : '', heading.textContent);
     item.type = 'button';
     item.addEventListener('click', () => scrollToY(headingY(heading) - layout.pageTop));
     outline.append(item);

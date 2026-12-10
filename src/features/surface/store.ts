@@ -3,6 +3,7 @@
 
 import { LiveMap, LiveText, type LsonObject, type Room, type StorageUpdate } from '@liveblocks/client';
 import { applyChanges, diff, invert, type Change, type Json, type Records } from './records';
+import { applyRichEdit, asRich, formatRich, insertRich, richText, sameRich, type Attrs, type Rich } from './rich';
 
 /** A pointer on a board, in the store's canonical units. */
 export type Cursor = { space: string; x: number; y: number };
@@ -33,6 +34,7 @@ export function textChange(before: string, after: string): TextChange | null {
 
 export const applyText = (text: string, change: TextChange) => text.slice(0, change.index) + change.insert + text.slice(change.index + change.remove);
 
+/** Someone else's edits to a text, when known: null means take the whole text again, [] that only styles changed. */
 type TextListener = (key: string, text: string, changes: TextChange[] | null) => void;
 
 export interface SurfaceStore {
@@ -44,17 +46,27 @@ export interface SurfaceStore {
   apply(changes: Change[]): void;
   /** Writes a new surface's first content, outside undo. */
   seed(changes: Change[]): void;
+  /** Runs several edits, records and words alike, as one step of undo. */
+  group(edit: () => void): void;
   undo(): void;
   redo(): void;
   /** Changes that did not come from apply(): someone else, another tab, or undo and redo. */
   subscribe(listener: (changes: Change[]) => void): () => void;
-  /** The words of a page title or paragraph, by `page/block`. */
+  /** The words of a page title, block or table cell, by `page/block`. */
   readText(key: string): string;
-  /** One edit to a text, made here. */
-  editText(key: string, change: TextChange): void;
+  /** The same words with their inline styles. */
+  readRich(key: string): Rich;
+  /** One edit to a text, made here. What goes in takes the styles given. Typing in a run is one step of undo. */
+  editText(key: string, change: TextChange, attrs?: Attrs): void;
+  /** Puts styled words into a text at an offset. */
+  insertRich(key: string, index: number, rich: Rich): void;
+  /** Sets inline styles over a range; a style set to null comes off. */
+  formatText(key: string, index: number, length: number, patch: Attrs): void;
+  /** Forgets a text whose block is gone. Undo brings it back with the block. */
+  dropText(key: string): void;
   /** A new surface's first texts, outside undo. */
-  seedTexts(texts: Record<string, string>): void;
-  /** Texts edited elsewhere, with the edits when known (null: take the whole text). */
+  seedTexts(texts: Record<string, string | Rich>): void;
+  /** Texts edited elsewhere, with the edits when known. */
   onText(listener: TextListener): () => void;
   /** Where this person's pointer is, for the others to see. */
   setCursor(cursor: Cursor | null): void;
@@ -64,8 +76,19 @@ export interface SurfaceStore {
 }
 
 const HISTORY_DEPTH = 120;
+/** Typing that stops for this long ends one step of undo. */
+const TYPING_STEP_MS = 800;
 
-/** Records in this browser's localStorage. Other tabs of the same surface follow along. */
+type TextStep = { key: string; before: Rich; after: Rich };
+type Step = { records: Change[]; texts: TextStep[] };
+
+const noteText = (step: Step, key: string, before: Rich, after: Rich) => {
+  const known = step.texts.find((text) => text.key === key);
+  if (known) known.after = after;
+  else step.texts.push({ key, before, after });
+};
+
+/** Records and words in this browser's localStorage. Other tabs of the same surface follow along. */
 export function localStore(surfaceId: string): SurfaceStore {
   const key = `xdocs-surface-${surfaceId}`;
   const read = (): Records => {
@@ -77,9 +100,10 @@ export function localStore(surfaceId: string): SurfaceStore {
   };
   let records = read();
   const textKey = `${key}-text`;
-  const readTexts = (): Map<string, string> => {
+  // Words were plain strings before they had styles; both shapes read the same.
+  const readTexts = (): Map<string, Rich> => {
     try {
-      return new Map(Object.entries(JSON.parse(localStorage.getItem(textKey) ?? '{}') as Record<string, string>));
+      return new Map(Object.entries(JSON.parse(localStorage.getItem(textKey) ?? '{}') as Record<string, unknown>).map(([id, value]) => [id, asRich(value)]));
     } catch {
       return new Map();
     }
@@ -93,9 +117,12 @@ export function localStore(surfaceId: string): SurfaceStore {
       // As with the records: the words then last for this visit.
     }
   };
-  const undoStack: Change[][] = [];
-  const redoStack: Change[][] = [];
+  const undoStack: Step[] = [];
+  const redoStack: Step[] = [];
   const listeners = new Set<(changes: Change[]) => void>();
+  let grouping: Step | null = null;
+  let typing: Step | null = null;
+  let typingTimer = 0;
 
   const save = () => {
     try {
@@ -105,12 +132,60 @@ export function localStore(surfaceId: string): SurfaceStore {
     }
   };
   const emit = (changes: Change[]) => changes.length && listeners.forEach((listener) => listener(changes));
+  const emitText = (textId: string) => textListeners.forEach((listener) => listener(textId, richText(texts.get(textId) ?? []), null));
+  const endTyping = () => {
+    window.clearTimeout(typingTimer);
+    typing = null;
+  };
+  // A step is pushed before its edits land in it, so an empty step only ever comes from an empty group.
+  const push = (step: Step) => {
+    undoStack.push(step);
+    if (undoStack.length > HISTORY_DEPTH) undoStack.shift();
+    redoStack.length = 0;
+  };
+  /** Where an edit's undo goes: the open group, the run of typing, or a step of its own. */
+  const stepFor = (keepTyping: boolean): Step => {
+    if (grouping) return grouping;
+    if (keepTyping && typing) {
+      window.clearTimeout(typingTimer);
+      typingTimer = window.setTimeout(endTyping, TYPING_STEP_MS);
+      return typing;
+    }
+    endTyping();
+    const step: Step = { records: [], texts: [] };
+    push(step);
+    if (keepTyping) {
+      typing = step;
+      typingTimer = window.setTimeout(endTyping, TYPING_STEP_MS);
+    }
+    return step;
+  };
+  const setText = (textId: string, next: Rich, keepTyping: boolean) => {
+    const before = texts.get(textId) ?? [];
+    if (sameRich(before, next)) return;
+    texts.set(textId, next);
+    saveTexts();
+    noteText(stepFor(keepTyping), textId, before, next);
+  };
+  const replay = (step: Step, direction: 'forward' | 'back') => {
+    const changes = direction === 'forward' ? step.records : invert(step.records);
+    applyChanges(records, changes);
+    for (const text of step.texts) texts.set(text.key, direction === 'forward' ? text.after : text.before);
+    save();
+    saveTexts();
+    emit(changes);
+    step.texts.forEach((text) => emitText(text.key));
+  };
+
   const onStorage = (event: StorageEvent) => {
     if (event.key === textKey) {
       const next = readTexts();
-      for (const [textId, text] of next) {
-        const change = textChange(texts.get(textId) ?? '', text);
-        if (change) textListeners.forEach((listener) => listener(textId, text, [change]));
+      for (const [textId, rich] of next) {
+        const before = texts.get(textId) ?? [];
+        if (sameRich(before, rich)) continue;
+        const change = textChange(richText(before), richText(rich));
+        texts.set(textId, rich);
+        textListeners.forEach((listener) => listener(textId, richText(rich), change ? [change] : []));
       }
       texts = next;
       return;
@@ -129,43 +204,72 @@ export function localStore(surfaceId: string): SurfaceStore {
     apply(changes) {
       if (!changes.length) return;
       applyChanges(records, changes);
-      undoStack.push(changes);
-      if (undoStack.length > HISTORY_DEPTH) undoStack.shift();
-      redoStack.length = 0;
+      stepFor(false).records.push(...changes);
       save();
     },
     seed(changes) {
       applyChanges(records, changes);
       save();
     },
+    group(edit) {
+      if (grouping) {
+        edit();
+        return;
+      }
+      endTyping();
+      const step: Step = { records: [], texts: [] };
+      grouping = step;
+      try {
+        edit();
+      } finally {
+        grouping = null;
+        if (step.records.length || step.texts.length) push(step);
+      }
+    },
     undo() {
-      const changes = undoStack.pop();
-      if (!changes) return;
-      const back = invert(changes);
-      applyChanges(records, back);
-      redoStack.push(changes);
-      save();
-      emit(back);
+      endTyping();
+      const step = undoStack.pop();
+      if (!step) return;
+      replay(step, 'back');
+      redoStack.push(step);
     },
     redo() {
-      const changes = redoStack.pop();
-      if (!changes) return;
-      applyChanges(records, changes);
-      undoStack.push(changes);
-      save();
-      emit(changes);
+      endTyping();
+      const step = redoStack.pop();
+      if (!step) return;
+      replay(step, 'forward');
+      undoStack.push(step);
     },
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    readText: (textId) => texts.get(textId) ?? '',
-    editText(textId, change) {
-      texts.set(textId, applyText(texts.get(textId) ?? '', change));
+    readText: (textId) => richText(texts.get(textId) ?? []),
+    readRich: (textId) => texts.get(textId) ?? [],
+    editText(textId, change, attrs) {
+      setText(textId, applyRichEdit(texts.get(textId) ?? [], { ...change, attrs }), true);
+    },
+    insertRich(textId, index, rich) {
+      const before = texts.get(textId) ?? [];
+      let next = before;
+      let at = index;
+      for (const [text, attrs] of rich) {
+        next = insertRich(next, at, text, attrs);
+        at += text.length;
+      }
+      setText(textId, next, false);
+    },
+    formatText(textId, index, length, patch) {
+      setText(textId, formatRich(texts.get(textId) ?? [], index, length, patch), false);
+    },
+    dropText(textId) {
+      if (!texts.has(textId)) return;
+      setText(textId, [], false);
+      texts.delete(textId);
       saveTexts();
     },
     seedTexts(seed) {
-      for (const [textId, text] of Object.entries(seed)) texts.set(textId, text);
+      for (const [textId, text] of Object.entries(seed)) texts.set(textId, asRich(text));
       saveTexts();
     },
     onText(listener) {
@@ -176,6 +280,7 @@ export function localStore(surfaceId: string): SurfaceStore {
     setCursor() {},
     onPeers: () => () => {},
     destroy() {
+      endTyping();
       window.removeEventListener('storage', onStorage);
       listeners.clear();
       textListeners.clear();
@@ -184,10 +289,11 @@ export function localStore(surfaceId: string): SurfaceStore {
 }
 
 type RecordMap = LiveMap<string, Json>;
+type TextMap = LiveMap<string, LiveText>;
 // room.subscribe's overloads are too deep for the type checker with a plain LiveMap; this is the one we use.
-type SubscribeDeep = (node: RecordMap, callback: (updates: StorageUpdate[]) => void, options: { isDeep: true }) => () => void;
+type SubscribeDeep = <Node>(node: Node, callback: (updates: StorageUpdate[]) => void, options: { isDeep: true }) => () => void;
 
-/** Records in a Liveblocks room: everyone in the room sees each change as it lands. */
+/** Records and words in a Liveblocks room: everyone in the room sees each change as it lands. */
 export async function liveStore(room: Room): Promise<SurfaceStore> {
   const { root } = await room.getStorage();
   let map = root.get('records') as RecordMap | undefined;
@@ -196,7 +302,7 @@ export async function liveStore(room: Room): Promise<SurfaceStore> {
     root.set('records', map as unknown as LsonObject[string]);
   }
   const shared: RecordMap = map;
-  let textMap = root.get('texts') as LiveMap<string, LiveText> | undefined;
+  let textMap = root.get('texts') as TextMap | undefined;
   if (!textMap) {
     textMap = new LiveMap<string, LiveText>();
     root.set('texts', textMap as unknown as LsonObject[string]);
@@ -204,6 +310,21 @@ export async function liveStore(room: Room): Promise<SurfaceStore> {
   const texts = textMap;
   const textListeners = new Set<TextListener>();
   const listeners = new Set<(changes: Change[]) => void>();
+  let grouping = false;
+  let typingTimer = 0;
+  // While someone types, the room's history holds the keystrokes back and lands them as one step.
+  const endTyping = () => {
+    if (!typingTimer) return;
+    window.clearTimeout(typingTimer);
+    typingTimer = 0;
+    room.history.resume();
+  };
+  const keepTyping = () => {
+    if (grouping) return;
+    if (!typingTimer) room.history.pause();
+    window.clearTimeout(typingTimer);
+    typingTimer = window.setTimeout(endTyping, TYPING_STEP_MS);
+  };
   const write = (changes: Change[]) =>
     room.batch(() => {
       for (const change of changes) {
@@ -211,6 +332,19 @@ export async function liveStore(room: Room): Promise<SurfaceStore> {
         else shared.set(change.key, change.after);
       }
     });
+  const textNode = (textId: string) => {
+    let node = texts.get(textId);
+    if (!node) {
+      node = new LiveText('');
+      texts.set(textId, node);
+    }
+    return node;
+  };
+  // Styles switched off travel as null in a patch; new text simply goes in without them.
+  const styles = (attrs: Attrs | undefined) => {
+    const on = Object.entries(attrs ?? {}).filter(([, value]) => value !== null && value !== false && value !== undefined);
+    return on.length ? Object.fromEntries(on) : undefined;
+  };
 
   const subscribeDeep = room.subscribe.bind(room) as unknown as SubscribeDeep;
   const unsubscribe = subscribeDeep(
@@ -233,12 +367,7 @@ export async function liveStore(room: Room): Promise<SurfaceStore> {
     { isDeep: true },
   );
 
-  const subscribeTexts = room.subscribe.bind(room) as unknown as (
-    node: LiveMap<string, LiveText>,
-    callback: (updates: StorageUpdate[]) => void,
-    options: { isDeep: true },
-  ) => () => void;
-  const unsubscribeTexts = subscribeTexts(
+  const unsubscribeTexts = subscribeDeep(
     texts,
     (updates) => {
       for (const update of updates) {
@@ -246,12 +375,13 @@ export async function liveStore(room: Room): Promise<SurfaceStore> {
         if (update.type === 'LiveText') {
           const textId = [...texts.entries()].find(([, node]) => node === update.node)?.[0];
           if (!textId) continue;
+          // Style changes move no text, so they come through as an empty list of edits.
           const changes: TextChange[] = [];
           for (const change of update.updates) {
             if (change.type === 'insert') changes.push({ index: change.index, remove: 0, insert: change.text });
             else if (change.type === 'delete') changes.push({ index: change.index, remove: change.length, insert: '' });
           }
-          if (changes.length) textListeners.forEach((listener) => listener(textId, update.node.toString(), changes));
+          textListeners.forEach((listener) => listener(textId, update.node.toString(), changes));
         } else if (update.type === 'LiveMap') {
           for (const textId of Object.keys(update.updates)) {
             textListeners.forEach((listener) => listener(textId, texts.get(textId)?.toString() ?? '', null));
@@ -265,31 +395,72 @@ export async function liveStore(room: Room): Promise<SurfaceStore> {
   return {
     live: true,
     records: () => new Map([...shared.entries()].map(([recordKey, value]) => [recordKey, value as Json])),
-    apply: write,
+    apply(changes) {
+      endTyping();
+      write(changes);
+    },
     seed(changes) {
       write(changes);
       room.history.clear();
     },
-    undo: () => room.history.undo(),
-    redo: () => room.history.redo(),
+    group(edit) {
+      if (grouping) {
+        edit();
+        return;
+      }
+      endTyping();
+      grouping = true;
+      try {
+        room.batch(edit);
+      } finally {
+        grouping = false;
+      }
+    },
+    undo() {
+      endTyping();
+      room.history.undo();
+    },
+    redo() {
+      endTyping();
+      room.history.redo();
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     readText: (textId) => texts.get(textId)?.toString() ?? '',
-    editText(textId, change) {
+    readRich: (textId) => {
+      const node = texts.get(textId);
+      return node ? asRich(node.toJSON()) : [];
+    },
+    editText(textId, change, attrs) {
+      keepTyping();
+      room.batch(() => textNode(textId).replace(change.index, change.remove, change.insert, styles(attrs)));
+    },
+    insertRich(textId, index, rich) {
+      endTyping();
       room.batch(() => {
-        let node = texts.get(textId);
-        if (!node) {
-          node = new LiveText('');
-          texts.set(textId, node);
+        const node = textNode(textId);
+        let at = Math.min(index, node.length);
+        for (const [text, attrs] of rich) {
+          node.insert(at, text, styles(attrs));
+          at += text.length;
         }
-        node.replace(change.index, change.remove, change.insert);
       });
+    },
+    formatText(textId, index, length, patch) {
+      if (length <= 0) return;
+      endTyping();
+      room.batch(() => textNode(textId).format(index, length, patch));
+    },
+    dropText(textId) {
+      if (!texts.has(textId)) return;
+      endTyping();
+      room.batch(() => texts.delete(textId));
     },
     seedTexts(seed) {
       room.batch(() => {
-        for (const [textId, text] of Object.entries(seed)) texts.set(textId, new LiveText(text));
+        for (const [textId, text] of Object.entries(seed)) texts.set(textId, new LiveText(typeof text === 'string' ? text : asRich(text)));
       });
       room.history.clear();
     },
@@ -314,6 +485,7 @@ export async function liveStore(room: Room): Promise<SurfaceStore> {
       return room.subscribe('others', send);
     },
     destroy() {
+      endTyping();
       unsubscribe();
       unsubscribeTexts();
       listeners.clear();

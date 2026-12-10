@@ -25,8 +25,14 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 **Pages**
 - New page (N) on the surface's board places a page card in view; select it and press Delete to remove it, with any boards between its paragraphs.
 - Pages sync live like everything else: a page made or deleted in one place appears or goes everywhere.
-- Write on any page: its title, headings and paragraphs. Enter starts a new paragraph, Backspace at the start of one joins it to the one above, and `# ` at the start of a paragraph makes it a heading. Several people can type in the same paragraph at once; every word survives.
-- Reading mode with native scrolling and an outline that follows you.
+- Blocks: text, headings at three levels, bulleted, numbered and to-do lists that nest five deep, quotes, code, callouts, dividers, tables and boards.
+- Inline styles: bold, italic, underline, strikethrough, inline code, links and highlights in the board's colours. Select words for the format bar, or use the keys (Ctrl+B, I, U, E, K, Ctrl+Shift+X, Ctrl+Shift+H).
+- Type `/` for the block menu, which filters as you type. Markdown works as you write: `#`, `##`, `###`, `-`, `1.`, `[]`, `>`, ```` ``` ```` and `---` at the start of a line, and `**bold**`, `*italic*`, `` `code` `` and `~~strike~~` inside one.
+- Tables: Tab and Enter move between cells and grow the table at its end, columns resize by dragging the line between them, and the table menu (right click, or the button above the table) inserts and deletes rows and columns and turns the header row on and off. Two people adding rows at once both keep theirs.
+- Enter splits a block and Backspace at its start joins or unwraps it; arrow keys move from block to block as if the page were one text. Undo and redo while writing go through the same history as the board, and a run of typing is one step.
+- Pasting keeps headings, lists, tables, links and styles from other apps; plain text is read as markdown, and a pasted address over selected words links them.
+- Several people can type in the same paragraph or cell at once; every word and every style survives.
+- Reading mode with native scrolling and an outline of the page's headings that follows you.
 - Pen, highlighter and sticky notes that stay with their paragraph.
 - Boards placed between paragraphs.
 
@@ -44,6 +50,8 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 | Live sync: every sticky, card and line is its own record, so edits merge | Done |
 | Pages made and deleted on the surface | Done |
 | Writing on pages, together | Done |
+| Rich text: inline styles, links, lists, to-dos, quotes, code, callouts | Done |
+| Tables on pages | Done |
 | Miniatures, renaming and deleting surfaces | Done |
 | Drawing tools on phones | Done |
 | Comments | Next |
@@ -105,8 +113,8 @@ npm run db:migrate
 
 ## Testing
 
-- **Unit tests** (`src/**/*.test.ts`) cover sign-in rules, ids, room names and the surface records: round trips, merges, undo and drawing order.
-- **Browser tests** (`e2e/`) start the app on port 3201 with a throwaway local database and every outside service switched off, so a run never touches real data. They cover signing up, signing in and out, a wrong password, miniatures, renaming and deleting a surface, access to someone else's surface, sharing by link and by email, joining as a guest, view-only access, turning a link off, two tabs of one surface following each other, undo, and the phone layout.
+- **Unit tests** (`src/**/*.test.ts`) cover sign-in rules, ids, room names, the surface records (round trips, merges, undo, drawing order, table rows added at once), styled text (slicing, styles over ranges, what new typing inherits, safe links), the local store's undo of words, and pasting markup and markdown.
+- **Browser tests** (`e2e/`) start the app on port 3201 with a throwaway local database and every outside service switched off, so a run never touches real data. They cover signing up, signing in and out, a wrong password, miniatures, renaming and deleting a surface, access to someone else's surface, sharing by link and by email, joining as a guest, view-only access, turning a link off, two tabs of one surface following each other, undo, writing with styles, markdown and the block menu, lists and to-dos, Enter, Backspace and undo while writing, pasting, tables, and the phone layout.
 - **Surface checks** (`prototype/checks/`) drive the board through about 80 scripted interactions: cards, nested boards, editing, connectors, stickers and images, search, links, reduced motion and touch. They run against the prototype, or against a signed-in sample surface in the app:
 
 ```
@@ -123,7 +131,8 @@ src/
   features/
     auth/              the sign-in sheet
     home/              the list of surfaces
-    surface/           the engine, its markup and styles, the records and the stores they live in, the sample pages
+    surface/           the engine, its markup and styles, the records and the stores they live in, styled text
+                       (rich.ts), drawing it into the page (text-dom.js), pasting (paste.js), the sample pages
   server/              auth, database, sessions, surface access, sharing
   lib/                 rules and helpers shared by server and client
 drizzle/               SQL migrations
@@ -136,7 +145,7 @@ prototype/
 
 ## How live sync works
 
-A surface is one Liveblocks room. Its content is kept as flat records, one for each page, space, item, page card and page mark, with geometry in units that are the same on every screen. The engine edits its own copy; on every finished change it sends only the records that differ, as one step of undo. Changes from other people wait while you are in the middle of a drag, then land together. The words on pages are different: each title, heading and paragraph is a Liveblocks shared text, so two people typing in the same paragraph merge letter by letter, and their edits reach you while you type, with your caret kept in place. The server checks each person's access to a surface before it lets them into the room, and people who can only view or comment get a read-only room.
+A surface is one Liveblocks room. Its content is kept as flat records, one for each page, space, item, page card and page mark, with geometry in units that are the same on every screen. The engine edits its own copy; on every finished change it sends only the records that differ, as one step of undo. Changes from other people wait while you are in the middle of a drag, then land together. The words on pages are different: each title, text block and table cell is a Liveblocks shared text with inline styles kept as attributes on its characters, so two people typing in the same paragraph merge letter by letter, a style set by one person survives the other's typing, and edits reach you while you type, with your caret and selection kept in place. On screen each block is its own editable element: what you type is read back as one edit and written to the shared text with the styles it should carry, and the element is drawn again from the shared text whenever the two differ, never in the middle of composing a word on a phone keyboard. A table's rows and columns are records of their own, so adding a row never overwrites a row someone else just added. The server checks each person's access to a surface before it lets them into the room, and people who can only view or comment get a read-only room.
 
 ## Design
 

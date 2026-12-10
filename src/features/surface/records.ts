@@ -9,7 +9,8 @@ export type Space = { id: string; title: string; items: Item[] } & JsonObject;
 export type PageMarks = { ink: Item[]; stickies: Item[]; blocks: Item[] };
 /**
  * A page: its title, a line under it, and its blocks in reading order. Each block is a record of
- * its own (its kind and place); the words in it live in the store's shared text.
+ * its own (its kind and place); the words in it live in the store's shared text. A table's rows and
+ * columns are records of their own too, so two people adding rows at once both keep theirs.
  */
 export type PageEntry = Item & { title: string; blocks?: Item[] };
 export type SurfaceDoc = {
@@ -27,7 +28,11 @@ const MARK_KINDS = ['ink', 'stickies', 'blocks'] as const;
 // Order inside a space or a page's marks is drawing order; it travels as `z`.
 const ORDER = 'z';
 const SEP = '/';
-const KNOWN = new Set(['page', 'block', 'space', 'item', 'card', 'mark']);
+const KNOWN = new Set(['page', 'block', 'row', 'col', 'space', 'item', 'card', 'mark']);
+const TABLE_PARTS = [
+  ['row', 'rows'],
+  ['col', 'cols'],
+] as const;
 
 const key = (...parts: string[]) => parts.join(SEP);
 
@@ -39,17 +44,21 @@ const orderOf = (previous: Records | undefined, recordKey: string) => {
   return value && typeof value === 'object' && !Array.isArray(value) && typeof value[ORDER] === 'number' ? (value[ORDER] as number) : undefined;
 };
 
-/** Indexes of the longest run of values that already increase: those items keep their place. */
-function keptInOrder(values: (number | undefined)[]): Set<number> {
+/**
+ * Indexes of the longest run of items already in order: those keep their place. Order is the value, then
+ * the id, the same as reading them back, so two items added at once with the same value stay as they are.
+ */
+function keptInOrder(values: (number | undefined)[], ids: string[]): Set<number> {
   const tails: number[] = [];
   const parent = new Array<number>(values.length).fill(-1);
+  const before = (a: number, b: number) => values[a]! < values[b]! || (values[a] === values[b] && ids[a]! < ids[b]!);
   values.forEach((value, i) => {
     if (value === undefined) return;
     let lo = 0;
     let hi = tails.length;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (values[tails[mid]!]! < value) lo = mid + 1;
+      if (before(tails[mid]!, i)) lo = mid + 1;
       else hi = mid;
     }
     if (lo > 0) parent[i] = tails[lo - 1]!;
@@ -66,7 +75,23 @@ function keptInOrder(values: (number | undefined)[]): Set<number> {
  */
 function ordersFor(ids: string[], keyOf: (id: string) => string, previous?: Records): number[] {
   const old = ids.map((id) => orderOf(previous, keyOf(id)));
-  const kept = keptInOrder(old);
+  const kept = keptInOrder(old, ids);
+  // Items going in between two kept items need room between their values; two equal values leave none,
+  // so the later of the two takes a new value as well.
+  let lastKept = -1;
+  let gap = false;
+  for (let i = 0; i < ids.length; i += 1) {
+    if (!kept.has(i)) {
+      gap = true;
+      continue;
+    }
+    if (gap && lastKept >= 0 && old[lastKept] === old[i]) {
+      kept.delete(i);
+      continue;
+    }
+    lastKept = i;
+    gap = false;
+  }
   const orders = new Array<number>(ids.length);
   ids.forEach((_, i) => {
     if (kept.has(i)) orders[i] = old[i]!;
@@ -93,7 +118,22 @@ export function flatten(doc: SurfaceDoc, previous?: Records): Records {
     records.set(pageKey(page.id), { ...meta, [ORDER]: pageOrders[i]! });
     const blockKey = (id: string) => key('block', page.id, id);
     const blockOrders = ordersFor(blocks.map((block) => block.id), blockKey, previous);
-    blocks.forEach((block, j) => records.set(blockKey(block.id), { ...block, [ORDER]: blockOrders[j]! }));
+    blocks.forEach((block, j) => {
+      if (block.kind !== 'table') {
+        records.set(blockKey(block.id), { ...block, [ORDER]: blockOrders[j]! });
+        return;
+      }
+      const { rows: _rows, cols: _cols, ...table } = block;
+      void _rows;
+      void _cols;
+      records.set(blockKey(block.id), { ...table, [ORDER]: blockOrders[j]! });
+      for (const [type, field] of TABLE_PARTS) {
+        const parts = (Array.isArray(block[field]) ? block[field] : []) as Item[];
+        const partKey = (id: string) => key(type, page.id, block.id, id);
+        const orders = ordersFor(parts.map((part) => part.id), partKey, previous);
+        parts.forEach((part, k) => records.set(partKey(part.id), { ...part, [ORDER]: orders[k]! }));
+      }
+    });
   });
   for (const space of Object.values(doc.spaces)) {
     const { items, ...meta } = space;
@@ -125,20 +165,34 @@ export function unflatten(records: Records): SurfaceDoc {
   const doc: SurfaceDoc = { pages: [], spaces: {}, cards: {}, pageMarks: {} };
   const pages: Item[] = [];
   const blocks = new Map<string, Item[]>();
+  const parts = new Map<string, Item[]>();
   const items = new Map<string, Item[]>();
   const marks = new Map<string, Item[]>();
   for (const [recordKey, value] of records) {
     const [type, ...rest] = recordKey.split(SEP);
     if (type === 'page') pages.push(value as Item);
     else if (type === 'block') blocks.set(rest[0]!, [...(blocks.get(rest[0]!) ?? []), value as Item]);
+    else if (type === 'row' || type === 'col') {
+      const partsKey = key(type, rest[0]!, rest[1]!);
+      parts.set(partsKey, [...(parts.get(partsKey) ?? []), value as Item]);
+    }
     else if (type === 'space') doc.spaces[rest[0]!] = { ...(value as JsonObject), items: [] } as unknown as Space;
     else if (type === 'item') items.set(rest[0]!, [...(items.get(rest[0]!) ?? []), value as Item]);
     else if (type === 'card') doc.cards[rest[0]!] = value as { x: number; y: number };
     else if (type === 'mark') marks.set(key(rest[0]!, rest[1]!), [...(marks.get(key(rest[0]!, rest[1]!)) ?? []), value as Item]);
   }
-  doc.pages = pages
-    .sort(byOrder)
-    .map((page) => ({ ...withoutOrder(page), blocks: (blocks.get(page.id) ?? []).sort(byOrder).map(withoutOrder) })) as PageEntry[];
+  const tableParts = (pageId: string, block: Item) => {
+    if (block.kind !== 'table') return block;
+    const [rows, cols] = TABLE_PARTS.map(([type]) => (parts.get(key(type, pageId, block.id)) ?? []).sort(byOrder).map(withoutOrder));
+    return { ...block, rows: rows!, cols: cols! };
+  };
+  doc.pages = pages.sort(byOrder).map((page) => ({
+    ...withoutOrder(page),
+    blocks: (blocks.get(page.id) ?? [])
+      .sort(byOrder)
+      .map(withoutOrder)
+      .map((block) => tableParts(page.id, block)),
+  })) as PageEntry[];
   for (const [spaceId, list] of items) {
     // An item whose space was deleted by someone else at the same moment has nowhere to go.
     if (doc.spaces[spaceId]) doc.spaces[spaceId].items = list.sort(byOrder).map(withoutOrder);

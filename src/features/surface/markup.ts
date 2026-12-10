@@ -55,6 +55,19 @@ export function surfaceMarkup(options: { title: string; intro?: string; canShare
     <div><dt>Ctrl+F or /</dt><dd>Search this board</dd></div>
     <div><dt>Esc</dt><dd>Stop typing, drop the tool, clear the selection, then go back one level</dd></div>
   </dl>
+  <h3>Writing on a page</h3>
+  <dl>
+    <div><dt>/</dt><dd>Insert a block: headings, lists, to-dos, quote, code, callout, divider, board</dd></div>
+    <div><dt>Ctrl+B, I, U, E</dt><dd>Bold, italic, underline, inline code</dd></div>
+    <div><dt>Ctrl+Shift+X, Ctrl+Shift+H</dt><dd>Strikethrough, highlight</dd></div>
+    <div><dt>Ctrl+K</dt><dd>Link the selected words; Ctrl+click opens a link</dd></div>
+    <div><dt>Ctrl+Alt+0 to 3</dt><dd>Text, heading 1, 2, 3</dd></div>
+    <div><dt>Ctrl+Shift+7, 8, 9</dt><dd>Numbered list, bulleted list, to-do list</dd></div>
+    <div><dt># ## ### - 1. [] &gt; &#96;&#96;&#96; ---</dt><dd>Typed at the start of a line, the same blocks</dd></div>
+    <div><dt>**bold** *italic* &#96;code&#96; ~~strike~~</dt><dd>Styles as you type</dd></div>
+    <div><dt>Tab, Shift+Tab</dt><dd>Indent and outdent a list item</dd></div>
+    <div><dt>Shift+Enter</dt><dd>A new line in the same block</dd></div>
+  </dl>
   <form method="dialog"><button type="submit">Close</button></form>
 </dialog>`;
 }
