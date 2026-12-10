@@ -179,7 +179,7 @@ Comments are not in the room either: they live in the app's database, because pe
 
 ## Deploying
 
-The app goes on Vercel, the sync server on Cloudflare, and the database stays on Neon. All three have free plans that fit a personal site; Vercel's Hobby plan and Cloudflare's free plan are for non-commercial use.
+The app goes on Vercel, the sync server on Cloudflare, and the database stays on Neon. All three have free plans that fit a personal site, and none of them bills when a limit is reached: the service pauses or refuses instead. Vercel's Hobby plan is for personal, non-commercial use.
 
 1. **Sync server.** With a Cloudflare account, run `npx wrangler login`, then `npm run sync:deploy`. Make a secret with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` and give it to the Worker with `npx wrangler secret put SYNC_SECRET --config sync/wrangler.toml`. The Worker's address (`https://xdocs-sync.<your-subdomain>.workers.dev`) becomes `SYNC_URL` with `wss://` in front instead of `https://`.
 2. **Database.** `npm run db:migrate` with the Neon `DATABASE_URL`.
