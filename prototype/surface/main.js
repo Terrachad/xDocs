@@ -17,14 +17,14 @@ const MOTION = {
   candidateFade: [0.75, 0.97],
   labelFade: [0, 0.2],
   readingChromeIn: [0.86, 1],
-  boardChromeOut: [0, 0.3],
   othersReturnMs: 260,
   firstRevealMs: 420,
   reducedFadeMs: 160,
   wheelZoomPerPx: 0.0022,
   wheelLinePx: 16,
-  pinchZoomGain: 1,
   enterAtZoom: 0.92,
+  enterBoardAtFit: 0.9,
+  leaveBoardBelowFit: 0.82,
   returnAtProgress: 0.88,
   scrubIdleMs: 150,
   outlineScrollMs: 640,
@@ -37,22 +37,32 @@ const MOTION = {
 };
 
 const BOARD = {
-  minZoom: 0.06,
-  maxZoom: 1,
+  minZoom: 0.04,
+  maxZoom: 2,
+  maxPageZoom: 1,
   gap: 0.16,
-  noteWidth: 0.62,
   frameGap: 2.5,
   titleHeight: 0.86,
   labelGap: 0.05,
   labelHeight: 0.26,
   linkGap: 0.03,
   arrowWing: 0.045,
-  linkLabelLift: 0.034,
+  stickySize: 0.4,
+  shapeSize: [0.56, 0.38],
+  boardSize: [1.3, 0.84],
+  emptyBounds: [2, 1.25],
+  thumbPad: 0.06,
+  thumbMaxScale: 0.5,
+  boardFitMax: 0.9,
   inkSimplifyPx: 1.2,
   inkMinStepPx: 1.5,
-  minLinkPx: 24,
-  minFramePx: 40,
-  storageKey: 'xdocs-surface-board-2',
+  minDrawPx: 24,
+  storageKey: 'xdocs-surface-board-3',
+};
+
+const PAGE_MARKS = {
+  stickySize: 0.24,
+  blockHeight: 0.5,
 };
 
 const LAYOUTS = {
@@ -63,7 +73,7 @@ const LAYOUTS = {
   },
   tablet: {
     pageWidth: 680, side: 48, pageTop: 96, pageBottom: 140, cardRatio: 1.3,
-    pad: [96, 72, 120], type: [44, 24, 18], fit: [96, 48, 128, 48], outlineGap: 56, outlineRoom: Infinity,
+    pad: [96, 72, 120], type: [44, 24, 18], fit: [120, 48, 128, 48], outlineGap: 56, outlineRoom: Infinity,
     buttonHeight: 40, toolSize: 44,
   },
   phone: {
@@ -73,14 +83,52 @@ const LAYOUTS = {
   },
 };
 
+const SPACE_TOOLS = [
+  { tool: 'select', key: 'v', label: 'Select and move' },
+  { tool: 'sticky', key: 's', label: 'Sticky note' },
+  { tool: 'shape', key: 'r', label: 'Shape, press again to change it' },
+  { tool: 'connector', key: 'l', label: 'Connector, press again for elbow lines' },
+  { tool: 'text', key: 't', label: 'Text' },
+  { tool: 'section', key: 'f', label: 'Section' },
+  { tool: 'pen', key: 'p', label: 'Pen' },
+  { tool: 'marker', key: 'h', label: 'Highlighter' },
+  { tool: 'board', key: 'b', label: 'Board inside this board' },
+];
+
+const PAGE_TOOLS = [
+  { tool: 'select', key: 'v', label: 'Read and select' },
+  { tool: 'pen', key: 'p', label: 'Pen on the page' },
+  { tool: 'marker', key: 'h', label: 'Highlighter on the page' },
+  { tool: 'sticky', key: 's', label: 'Sticky note on the page' },
+  { tool: 'board', key: 'b', label: 'Add a board after this paragraph', action: true },
+];
+
+const ICONS = {
+  select: '<path d="M6.5 3.5v15.2l4.1-3.9 2.9 6.2 2.6-1.2-2.9-6.1h5.6z"/>',
+  sticky: '<rect x="4.5" y="4.5" width="15" height="15" rx="3.75"/><path d="M8 10h8M8 14h5"/>',
+  'shape-rect': '<rect x="3.5" y="6" width="17" height="12" rx="1.5"/>',
+  'shape-ellipse': '<ellipse cx="12" cy="12" rx="8.5" ry="6.5"/>',
+  'shape-diamond': '<path d="M12 3.5 20.5 12 12 20.5 3.5 12z"/>',
+  'connector-straight': '<path d="M4 19.5 19 8.25M12.9 8.6 19 8.25l-2.2 5.7"/>',
+  'connector-elbow': '<path d="M4 18.5h7.5V7.5H19M15.3 4.5 19 7.5l-3.7 3"/>',
+  text: '<path d="M5.5 5.5h13M12 5.5v14"/>',
+  section: '<rect x="4" y="7.5" width="16" height="12" rx="3"/><path d="M4 3.5h7"/>',
+  pen: '<path d="M3.5 16.5c2.6-7.2 5.6-8.4 7.4-4.2s4.9 4.8 9.6-4.8"/>',
+  marker: '<path d="M4 17.5 15.5 6l3.5 3.5L7.5 21H4z"/>',
+  board: '<rect x="3.5" y="3.5" width="17" height="17" rx="4.25"/><rect x="9" y="9" width="8" height="8" rx="2"/>',
+};
+
 const FACES_TO_MEASURE = ['500 49px Unbounded', '400 19px Onest', '500 15px Onest', '600 16px Onest'];
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const ROOT = 'root';
 
 const root = document.documentElement;
 const viewport = document.querySelector('.viewport');
-const world = document.querySelector('.world');
-const marks = document.querySelector('.marks');
+const rootWorld = document.querySelector('.world');
 const backButton = document.querySelector('.back');
+const backLabel = backButton.querySelector('.back-label');
+const placeTitle = document.querySelector('.place');
+const emptyState = document.querySelector('.empty-board');
 const wordmark = document.querySelector('.wordmark');
 const outline = document.querySelector('.outline');
 const toolbar = document.querySelector('.toolbar');
@@ -90,18 +138,18 @@ const cardEls = [];
 const sheetEls = [];
 const labelEls = [];
 const heights = [];
-const noteEls = new Map();
-const frameEls = new Map();
-const markEls = new Map();
+const spaces = new Map();
 
 let layout = null;
-let board = null;
-let camera = { x: 0, y: 0, z: 1 };
+let doc = null;
+let activeId = ROOT;
 let mode = 'board';
 let focus = -1;
-let returnCamera = null;
 let pageScroll = 0;
+let nav = [];
 let tool = 'select';
+let shapeKind = 'rect';
+let connectorStyle = 'straight';
 let selection = null;
 let gesture = null;
 let zoomGesture = null;
@@ -109,7 +157,6 @@ let touch = null;
 let ignoreNextPop = false;
 let rafId = 0;
 let outlineHeadings = [];
-let othersLevel = 1;
 let saveTimer = 0;
 let nextId = 1;
 
@@ -154,6 +201,7 @@ const ramp = ([from, to], v) => {
   return t * t * (3 - 2 * t);
 };
 const newId = (prefix) => `${prefix}${nextId++}`;
+const zoomProgress = (z, from, to) => (Math.abs(Math.log(to / from)) < 1e-6 ? 1 : clamp01(Math.log(z / from) / Math.log(to / from)));
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -177,16 +225,23 @@ function isEditing() {
 
 function buildSheet(page) {
   const sheet = element('article', 'sheet');
+  let index = 0;
+  const add = (node) => {
+    node.dataset.block = String(index);
+    index += 1;
+    sheet.append(node);
+  };
   const title = element('h1', '', page.title);
   title.tabIndex = -1;
-  sheet.append(title, element('p', 'meta', page.meta));
+  add(title);
+  add(element('p', 'meta', page.meta));
   for (const block of page.blocks) {
-    if (block.h) sheet.append(element('h2', '', block.h));
-    if (block.p) sheet.append(element('p', '', block.p));
+    if (block.h) add(element('h2', '', block.h));
+    if (block.p) add(element('p', '', block.p));
     if (block.list) {
       const list = element('ol');
       for (const item of block.list) list.append(element('li', '', item));
-      sheet.append(list);
+      add(list);
     }
     if (block.rows) {
       const rows = element('dl', 'rows is-readings');
@@ -195,9 +250,11 @@ function buildSheet(page) {
         row.append(element('dt', '', term), element('dd', '', detail));
         rows.append(row);
       }
-      sheet.append(rows);
+      add(rows);
     }
   }
+  const marks = svgElement('svg', { class: 'page-marks', width: '1', height: '1', 'aria-hidden': 'true' });
+  sheet.append(marks);
   return sheet;
 }
 
@@ -220,12 +277,12 @@ function buildCards() {
 
     card.addEventListener('click', (event) => {
       event.preventDefault();
-      if (event.detail === 0 && mode === 'board') requestOpen(i);
+      if (event.detail === 0 && mode === 'board' && activeId === ROOT) requestOpenPage(i);
     });
     card.addEventListener('pointerenter', () => setHover(i, true));
     card.addEventListener('pointerleave', () => setHover(i, false));
 
-    world.append(card, label);
+    rootWorld.append(card, label);
     cardEls.push(card);
     sheetEls.push(sheet);
     labelEls.push(label);
@@ -233,7 +290,7 @@ function buildCards() {
 }
 
 function setHover(i, on) {
-  const active = on && mode === 'board' && tool === 'select' && !gesture;
+  const active = on && mode === 'board' && activeId === ROOT && tool === 'select' && !gesture;
   cardEls[i].classList.toggle('is-hover', active);
   labelEls[i].classList.toggle('is-hover', active);
 }
@@ -251,7 +308,6 @@ function measureLayout() {
   const vars = {
     '--page-w': `${W}px`,
     '--d-radius': `${Math.round(W * MARK.dBowlRadiusOverWidth)}px`,
-    '--note-w': `${Math.round(W * BOARD.noteWidth)}px`,
     '--pad-top': `${L.pad[0]}px`,
     '--pad-x': `${L.pad[1]}px`,
     '--pad-bottom': `${L.pad[2]}px`,
@@ -266,6 +322,8 @@ function measureLayout() {
     '--tool-radius': `${Math.round(L.toolSize * MARK.oRadiusOverHeight)}px`,
     '--toolbar-radius': `${Math.round((L.toolSize + 12) * MARK.oRadiusOverHeight)}px`,
     '--lift-px': `${MOTION.hoverLiftPx}px`,
+    '--block-h': `${Math.round(W * PAGE_MARKS.blockHeight)}px`,
+    '--page-sticky': `${Math.round(W * PAGE_MARKS.stickySize)}px`,
   };
   for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
 
@@ -284,7 +342,17 @@ function measureLayout() {
   return previousWidth;
 }
 
-function initialBoard() {
+function measurePage(i) {
+  const sheet = sheetEls[i];
+  const previous = sheet.style.height;
+  sheet.style.height = 'auto';
+  heights[i] = sheet.offsetHeight;
+  sheet.style.height = previous;
+}
+
+// Document
+
+function initialDoc() {
   const W = layout.W;
   const CH = layout.clipHeight;
   const G = Math.round(W * BOARD.gap);
@@ -309,76 +377,140 @@ function initialBoard() {
   return {
     width: W,
     cards,
-    frames: [
-      { id: newId('f'), x: 0, y: top, w: rowWidth(graphics.length), h: frameH, label: 'Graphics' },
-      { id: newId('f'), x: webX, y: top, w: rowWidth(web.length), h: frameH, label: 'Web' },
-    ],
-    notes: [],
-    links: [{ id: newId('l'), from: { card: bySlug('magica-italia') }, to: { card: bySlug('ediltouch') }, label: '' }],
-    ink: [],
+    spaces: {
+      [ROOT]: {
+        id: ROOT,
+        title: 'Portfolio',
+        items: [
+          { id: newId('f'), type: 'section', x: 0, y: top, w: rowWidth(graphics.length), h: frameH, label: 'Graphics' },
+          { id: newId('f'), type: 'section', x: webX, y: top, w: rowWidth(web.length), h: frameH, label: 'Web' },
+          { id: newId('l'), type: 'link', style: 'straight', from: { card: bySlug('magica-italia') }, to: { card: bySlug('ediltouch') }, label: '' },
+        ],
+      },
+    },
+    pageMarks: {},
   };
 }
 
-function scaleBoard(data, factor) {
-  const s = (v) => Math.round(v * factor);
+function pageMarks(i) {
+  const slug = pages[i].slug;
+  if (!doc.pageMarks[slug]) doc.pageMarks[slug] = { ink: [], stickies: [], blocks: [] };
+  return doc.pageMarks[slug];
+}
+
+function scaleDoc(data, factor) {
+  const s = (v) => v * factor;
   data.width = layout.W;
   data.cards = data.cards.map((c) => ({ x: s(c.x), y: s(c.y) }));
-  data.frames = data.frames.map((f) => ({ ...f, x: s(f.x), y: s(f.y), w: s(f.w), h: s(f.h) }));
-  data.notes = data.notes.map((n) => ({ ...n, x: s(n.x), y: s(n.y) }));
-  data.links = data.links.map((l) => ({ ...l, from: scaleEnd(l.from, factor), to: scaleEnd(l.to, factor) }));
-  data.ink = data.ink.map((k) => ({ ...k, points: k.points.map(([x, y]) => [x * factor, y * factor]) }));
+  for (const space of Object.values(data.spaces)) {
+    for (const item of space.items) {
+      for (const key of ['x', 'y', 'w', 'h', 'size']) if (typeof item[key] === 'number') item[key] = s(item[key]);
+      if (item.points) item.points = item.points.map(([x, y]) => [s(x), s(y)]);
+      for (const end of [item.from, item.to]) {
+        if (end && end.x !== undefined) {
+          end.x = s(end.x);
+          end.y = s(end.y);
+        }
+      }
+    }
+  }
+  for (const marks of Object.values(data.pageMarks)) {
+    for (const stroke of marks.ink) stroke.points = stroke.points.map(([x, y]) => [s(x), s(y)]);
+    for (const sticky of marks.stickies) {
+      sticky.dx = s(sticky.dx);
+      sticky.dy = s(sticky.dy);
+    }
+  }
   return data;
 }
 
-function scaleEnd(end, factor) {
-  return end.card !== undefined ? end : { x: end.x * factor, y: end.y * factor };
-}
-
-function loadBoard() {
+function loadDoc() {
   try {
     const raw = localStorage.getItem(`${BOARD.storageKey}-${layout.kind}`);
     if (!raw) return null;
     const data = JSON.parse(raw);
-    if (!data || !Array.isArray(data.cards) || data.cards.length !== pages.length) return null;
-    const ids = [...data.frames, ...data.notes, ...data.links, ...data.ink].map((item) => Number(String(item.id).slice(1)) || 0);
-    nextId = Math.max(nextId, ...ids, 0) + 1;
-    return data.width && data.width !== layout.W ? scaleBoard(data, layout.W / data.width) : data;
+    if (!data || !data.spaces || !data.spaces[ROOT] || !Array.isArray(data.cards) || data.cards.length !== pages.length) return null;
+    const ids = Object.values(data.spaces).flatMap((space) => [space.id, ...space.items.map((item) => item.id)]);
+    for (const marks of Object.values(data.pageMarks || {})) ids.push(...marks.ink.map((k) => k.id), ...marks.stickies.map((k) => k.id), ...marks.blocks.map((k) => k.id));
+    nextId = Math.max(nextId, ...ids.map((id) => Number(String(id).replace(/^\D+/, '')) || 0), 0) + 1;
+    data.pageMarks = data.pageMarks || {};
+    return data.width && data.width !== layout.W ? scaleDoc(data, layout.W / data.width) : data;
   } catch {
     return null;
   }
 }
 
-function saveBoard() {
+function saveDoc() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     try {
-      localStorage.setItem(`${BOARD.storageKey}-${layout.kind}`, JSON.stringify(board));
+      localStorage.setItem(`${BOARD.storageKey}-${layout.kind}`, JSON.stringify(doc));
     } catch {
       // Storage can be unavailable in private windows; the board then lives for this visit only.
     }
   }, MOTION.saveDelayMs);
 }
 
-function boardBounds() {
+const spaceData = (id) => doc.spaces[id];
+const findItem = (spaceId, itemId) => spaceData(spaceId).items.find((item) => item.id === itemId);
+
+// Spaces: every board has its own world layer and camera
+
+function runtime(id) {
+  if (spaces.has(id)) return spaces.get(id);
+  let world = rootWorld;
+  let marks = rootWorld.querySelector('.marks');
+  if (id !== ROOT) {
+    world = element('div', 'world is-space');
+    world.dataset.space = id;
+    marks = svgElement('svg', { class: 'marks', width: '1', height: '1', 'aria-hidden': 'true' });
+    world.append(marks);
+  }
+  const rt = { id, world, marks, els: new Map(), camera: { x: 0, y: 0, z: 1 }, host: null, mini: { m: 1, ox: 0, oy: 0 } };
+  spaces.set(id, rt);
+  renderSpace(id);
+  return rt;
+}
+
+function applyCamera(id = activeId) {
+  const rt = runtime(id);
+  const { x, y, z } = rt.camera;
+  rt.world.style.transform = `translate(${x}px, ${y}px) scale(${z})`;
+  rt.world.style.setProperty('--z', String(z));
+  for (const child of childSpaces(id)) {
+    const crt = spaces.get(child.space);
+    if (crt && crt.host) crt.world.style.setProperty('--z', String(z * crt.mini.m));
+  }
+}
+
+function childSpaces(id) {
+  const children = spaceData(id).items.filter((item) => item.type === 'board').map((item) => ({ space: item.space, item }));
+  if (id === ROOT) {
+    pages.forEach((page, i) => {
+      for (const block of pageMarks(i).blocks) children.push({ space: block.space, block, page: i });
+    });
+  }
+  return children;
+}
+
+function spaceBounds(id) {
   const W = layout.W;
-  let minX = 0;
-  let minY = 0;
-  let maxX = W * 2.4;
-  let maxY = W * BOARD.titleHeight;
-  const grow = (x, y, w, h) => {
-    minX = Math.min(minX, x);
-    minY = Math.min(minY, y);
-    maxX = Math.max(maxX, x + w);
-    maxY = Math.max(maxY, y + h);
-  };
-  board.cards.forEach((c) => grow(c.x, c.y, W, layout.clipHeight + W * (BOARD.labelGap + BOARD.labelHeight)));
-  board.frames.forEach((f) => grow(f.x, f.y - W * 0.09, f.w, f.h + W * 0.09));
+  const rects = spaceData(id).items.filter((item) => item.type !== 'link').map((item) => itemRect(id, item));
+  if (id === ROOT) {
+    rects.push({ x: 0, y: 0, w: W * 2.4, h: W * BOARD.titleHeight });
+    doc.cards.forEach((c) => rects.push({ x: c.x, y: c.y, w: W, h: layout.clipHeight + W * (BOARD.labelGap + BOARD.labelHeight) }));
+  }
+  if (!rects.length) return { x: 0, y: 0, w: W * BOARD.emptyBounds[0], h: W * BOARD.emptyBounds[1], empty: true };
+  const minX = Math.min(...rects.map((r) => r.x));
+  const minY = Math.min(...rects.map((r) => r.y));
+  const maxX = Math.max(...rects.map((r) => r.x + r.w));
+  const maxY = Math.max(...rects.map((r) => r.y + r.h));
   return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
 }
 
-function fitCamera(bounds = boardBounds()) {
+function fitCamera(bounds, maxZoom = 0.6) {
   const [top, right, bottom, left] = layout.L.fit;
-  const z = clamp(Math.min((layout.vw - left - right) / bounds.w, (layout.vh - top - bottom) / bounds.h), BOARD.minZoom, 0.6);
+  const z = clamp(Math.min((layout.vw - left - right) / bounds.w, (layout.vh - top - bottom) / bounds.h), BOARD.minZoom, maxZoom);
   return {
     z,
     x: left + (layout.vw - left - right - bounds.w * z) / 2 - bounds.x * z,
@@ -386,77 +518,56 @@ function fitCamera(bounds = boardBounds()) {
   };
 }
 
-function phoneStartCamera() {
-  const brief = board.frames[0];
-  const bounds = { x: 0, y: 0, w: brief.x + brief.w, h: brief.y + brief.h };
-  const view = fitCamera(bounds);
+function rootStartCamera() {
+  if (layout.kind !== 'phone') return fitCamera(spaceBounds(ROOT));
+  const first = spaceData(ROOT).items.find((item) => item.type === 'section');
+  const view = fitCamera({ x: 0, y: 0, w: first.x + first.w, h: first.y + first.h });
   return { ...view, y: layout.L.fit[0] };
 }
 
-// Rendering
-
-function applyCamera() {
-  world.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})`;
-  world.style.setProperty('--z', String(camera.z));
+function boardCamera(id) {
+  return fitCamera(spaceBounds(id), BOARD.boardFitMax);
 }
 
-function renderItems() {
-  board.cards.forEach((c, i) => placeCard(i));
-  for (const frame of board.frames) renderFrame(frame);
-  for (const note of board.notes) renderNote(note);
-  renderMarks();
-}
+// Items
 
-function placeCard(i) {
-  const c = board.cards[i];
-  cardEls[i].style.transform = `translate(${c.x}px, ${c.y}px)`;
-  labelEls[i].style.transform = `translate(${c.x}px, ${c.y + layout.clipHeight + layout.W * BOARD.labelGap}px)`;
-}
-
-function renderFrame(frame) {
-  let el = frameEls.get(frame.id);
-  if (!el) {
-    el = element('div', 'frame');
-    el.dataset.id = frame.id;
-    const box = element('div', 'frame-box');
-    const label = element('div', 'frame-label');
-    label.addEventListener('dblclick', () => editText(label, (text) => {
-      frame.label = text;
-      saveBoard();
-    }));
-    el.append(box, label);
-    world.insertBefore(el, world.querySelector('.marks'));
-    frameEls.set(frame.id, el);
+function itemRect(spaceId, item) {
+  if (item.type === 'sticky') return { x: item.x, y: item.y, w: item.size, h: item.size };
+  if (item.type === 'text') {
+    const el = runtime(spaceId).els.get(item.id)?.el;
+    return { x: item.x, y: item.y, w: el ? el.offsetWidth : layout.W * 0.3, h: el ? el.offsetHeight : layout.W * 0.1 };
   }
-  el.style.transform = `translate(${frame.x}px, ${frame.y}px)`;
-  el.style.width = `${frame.w}px`;
-  el.style.height = `${frame.h}px`;
-  const label = el.querySelector('.frame-label');
-  if (document.activeElement !== label) label.textContent = frame.label;
-}
-
-function renderNote(note) {
-  let el = noteEls.get(note.id);
-  if (!el) {
-    el = element('div', 'note');
-    el.dataset.id = note.id;
-    el.addEventListener('dblclick', () => editNote(note));
-    world.append(el);
-    noteEls.set(note.id, el);
+  if (item.type === 'ink') {
+    const xs = item.points.map((p) => p[0]);
+    const ys = item.points.map((p) => p[1]);
+    return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
   }
-  el.style.transform = `translate(${note.x}px, ${note.y}px)`;
-  if (document.activeElement !== el) el.textContent = note.text;
+  if (item.type === 'board') {
+    return { x: item.x, y: item.y, w: item.w, h: item.h + layout.W * BOARD.labelHeight * 0.5 };
+  }
+  return { x: item.x, y: item.y, w: item.w, h: item.h };
 }
 
 function cardRect(i) {
-  const c = board.cards[i];
+  const c = doc.cards[i];
   return { x: c.x, y: c.y, w: layout.W, h: layout.clipHeight };
 }
 
-function endPoint(end) {
-  if (end.card === undefined) return { x: end.x, y: end.y };
-  const r = cardRect(end.card);
-  return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+function endRect(spaceId, end) {
+  if (end.card !== undefined) return cardRect(end.card);
+  if (end.item !== undefined) {
+    const item = findItem(spaceId, end.item);
+    if (item) {
+      const r = itemRect(spaceId, item);
+      return item.type === 'board' ? { ...r, h: item.h } : r;
+    }
+  }
+  return null;
+}
+
+function endCenter(spaceId, end) {
+  const r = endRect(spaceId, end);
+  return r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : { x: end.x, y: end.y };
 }
 
 function rectEdgeToward(rect, toward) {
@@ -471,28 +582,53 @@ function rectEdgeToward(rect, toward) {
   return { x: cx + dx * s, y: cy + dy * s };
 }
 
-function linkGeometry(from, to) {
-  const a = endPoint(from);
-  const b = endPoint(to);
-  let p1 = from.card !== undefined ? rectEdgeToward(cardRect(from.card), b) : a;
-  let p2 = to.card !== undefined ? rectEdgeToward(cardRect(to.card), a) : b;
+function arrowHead(tip, ux, uy) {
+  const wing = layout.W * BOARD.arrowWing;
+  const back = Math.atan2(-uy, -ux);
+  const w1 = { x: tip.x + Math.cos(back + MARK.xStrokeAngle) * wing, y: tip.y + Math.sin(back + MARK.xStrokeAngle) * wing };
+  const w2 = { x: tip.x + Math.cos(back - MARK.xStrokeAngle) * wing, y: tip.y + Math.sin(back - MARK.xStrokeAngle) * wing };
+  return `M${w1.x} ${w1.y}L${tip.x} ${tip.y}L${w2.x} ${w2.y}`;
+}
+
+function linkGeometry(spaceId, link) {
+  const r1 = endRect(spaceId, link.from);
+  const r2 = endRect(spaceId, link.to);
+  const a = endCenter(spaceId, link.from);
+  const b = endCenter(spaceId, link.to);
+  const gap = layout.W * BOARD.linkGap;
+  if (link.style === 'elbow') {
+    const horizontal = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
+    const sx = Math.sign(b.x - a.x) || 1;
+    const sy = Math.sign(b.y - a.y) || 1;
+    let p1 = { ...a };
+    let p2 = { ...b };
+    if (horizontal) {
+      if (r1) p1 = { x: (sx > 0 ? r1.x + r1.w : r1.x) + sx * gap, y: a.y };
+      if (r2) p2 = { x: (sx > 0 ? r2.x : r2.x + r2.w) - sx * gap, y: b.y };
+      const mid = (p1.x + p2.x) / 2;
+      return {
+        line: `M${p1.x} ${p1.y}H${mid}V${p2.y}H${p2.x}`,
+        head: arrowHead(p2, sx, 0),
+        mid: { x: mid, y: (p1.y + p2.y) / 2 },
+      };
+    }
+    if (r1) p1 = { x: a.x, y: (sy > 0 ? r1.y + r1.h : r1.y) + sy * gap };
+    if (r2) p2 = { x: b.x, y: (sy > 0 ? r2.y : r2.y + r2.h) - sy * gap };
+    const mid = (p1.y + p2.y) / 2;
+    return {
+      line: `M${p1.x} ${p1.y}V${mid}H${p2.x}V${p2.y}`,
+      head: arrowHead(p2, 0, sy),
+      mid: { x: (p1.x + p2.x) / 2, y: mid },
+    };
+  }
+  let p1 = r1 ? rectEdgeToward(r1, b) : a;
+  let p2 = r2 ? rectEdgeToward(r2, a) : b;
   const length = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
   const ux = (p2.x - p1.x) / length;
   const uy = (p2.y - p1.y) / length;
-  const gap = layout.W * BOARD.linkGap;
-  if (from.card !== undefined) p1 = { x: p1.x + ux * gap, y: p1.y + uy * gap };
-  if (to.card !== undefined) p2 = { x: p2.x - ux * gap, y: p2.y - uy * gap };
-  const wing = layout.W * BOARD.arrowWing;
-  const back = Math.atan2(-uy, -ux);
-  const w1 = { x: p2.x + Math.cos(back + MARK.xStrokeAngle) * wing, y: p2.y + Math.sin(back + MARK.xStrokeAngle) * wing };
-  const w2 = { x: p2.x + Math.cos(back - MARK.xStrokeAngle) * wing, y: p2.y + Math.sin(back - MARK.xStrokeAngle) * wing };
-  const line = `M${p1.x} ${p1.y}L${p2.x} ${p2.y}`;
-  const head = `M${w1.x} ${w1.y}L${p2.x} ${p2.y}L${w2.x} ${w2.y}`;
-  const lift = layout.W * BOARD.linkLabelLift;
-  const mid = { x: (p1.x + p2.x) / 2 + uy * lift, y: (p1.y + p2.y) / 2 - ux * lift };
-  const angle = (Math.atan2(uy, ux) * 180) / Math.PI;
-  const upright = angle > 90 || angle < -90 ? angle + 180 : angle;
-  return { line, head, mid, upright };
+  if (r1) p1 = { x: p1.x + ux * gap, y: p1.y + uy * gap };
+  if (r2) p2 = { x: p2.x - ux * gap, y: p2.y - uy * gap };
+  return { line: `M${p1.x} ${p1.y}L${p2.x} ${p2.y}`, head: arrowHead(p2, ux, uy), mid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 } };
 }
 
 function inkPath(points) {
@@ -507,97 +643,271 @@ function inkPath(points) {
   return `${d}L${lx} ${ly}`;
 }
 
-function markGroup(id, kind) {
-  let group = markEls.get(id);
-  if (!group) {
-    group = svgElement('g', { 'data-mark': id, 'data-kind': kind });
-    marks.append(group);
-    markEls.set(id, group);
+function shapePath(item) {
+  const { x, y, w, h } = item;
+  if (item.shape === 'ellipse') {
+    return `M${x} ${y + h / 2}A${w / 2} ${h / 2} 0 1 0 ${x + w} ${y + h / 2}A${w / 2} ${h / 2} 0 1 0 ${x} ${y + h / 2}Z`;
   }
-  return group;
+  if (item.shape === 'diamond') return `M${x + w / 2} ${y}L${x + w} ${y + h / 2}L${x + w / 2} ${y + h}L${x} ${y + h / 2}Z`;
+  const r = Math.min(w, h) * 0.08;
+  return `M${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + h - r}Q${x + w} ${y + h} ${x + w - r} ${y + h}H${x + r}Q${x} ${y + h} ${x} ${y + h - r}V${y + r}Q${x} ${y} ${x + r} ${y}Z`;
 }
 
-function renderMarks() {
+function renderSpace(id) {
+  const rt = spaces.get(id);
+  if (!rt) return;
+  if (id === ROOT) doc.cards.forEach((_, i) => placeCard(i));
   const live = new Set();
-  for (const link of board.links) {
-    live.add(link.id);
-    const g = markGroup(link.id, 'link');
-    const geometry = linkGeometry(link.from, link.to);
-    g.replaceChildren(
-      svgElement('path', { d: geometry.line, class: 'line' }),
-      svgElement('path', { d: geometry.head, class: 'head' }),
-      svgElement('path', { d: geometry.line, class: 'hit' }),
-    );
-    if (link.label) {
-      const text = svgElement('text', {
-        x: geometry.mid.x,
-        y: geometry.mid.y,
-        'text-anchor': 'middle',
-        transform: `rotate(${geometry.upright} ${geometry.mid.x} ${geometry.mid.y})`,
-      });
-      text.textContent = link.label;
-      g.append(text);
-    }
-    g.classList.toggle('is-selected', selection && selection.id === link.id);
+  for (const item of spaceData(id).items) {
+    live.add(item.id);
+    renderItem(id, item);
   }
-  for (const stroke of board.ink) {
-    live.add(stroke.id);
-    const g = markGroup(stroke.id, 'ink');
-    if (!g.firstChild) {
-      const d = inkPath(stroke.points);
-      g.append(svgElement('path', { d, class: 'ink' }), svgElement('path', { d, class: 'hit' }));
-    }
-    g.classList.toggle('is-selected', selection && selection.id === stroke.id);
-  }
-  for (const [id, g] of markEls) {
-    if (!live.has(id) && !id.startsWith('preview')) {
-      g.remove();
-      markEls.delete(id);
-    }
+  for (const [itemId, parts] of rt.els) {
+    if (live.has(itemId) || itemId.startsWith('preview')) continue;
+    parts.el?.remove();
+    parts.group?.remove();
+    parts.label?.remove();
+    rt.els.delete(itemId);
   }
 }
+
+function placeCard(i) {
+  const c = doc.cards[i];
+  cardEls[i].style.transform = `translate(${c.x}px, ${c.y}px)`;
+  labelEls[i].style.transform = `translate(${c.x}px, ${c.y + layout.clipHeight + layout.W * BOARD.labelGap}px)`;
+}
+
+function parts(spaceId, item) {
+  const rt = runtime(spaceId);
+  let p = rt.els.get(item.id);
+  if (p) return p;
+  p = {};
+  if (item.type === 'section') {
+    p.el = element('div', 'frame');
+    const box = element('div', 'frame-box');
+    const label = element('div', 'frame-label');
+    label.dataset.edit = 'label';
+    p.el.append(box, label);
+    rt.world.insertBefore(p.el, rt.marks);
+  } else if (item.type === 'text') {
+    p.el = element('div', 'note');
+    p.el.dataset.edit = 'text';
+    rt.world.append(p.el);
+  } else if (item.type === 'sticky') {
+    p.el = element('div', 'sticky');
+    p.el.append(element('div', 'sticky-text'));
+    p.el.firstChild.dataset.edit = 'text';
+    rt.world.append(p.el);
+  } else if (item.type === 'shape') {
+    p.group = svgElement('g', { class: 'shape' });
+    p.group.append(svgElement('path', { class: 'outline' }), svgElement('path', { class: 'hit fill' }));
+    rt.marks.append(p.group);
+    p.el = element('div', 'shape-text');
+    p.el.append(element('div', 'shape-text-inner'));
+    p.el.firstChild.dataset.edit = 'text';
+    rt.world.append(p.el);
+  } else if (item.type === 'board') {
+    p.el = element('div', 'board-card');
+    p.el.append(element('div', 'thumb'), element('div', 'board-label'));
+    p.el.querySelector('.board-label').dataset.edit = 'title';
+    rt.world.insertBefore(p.el, rt.marks);
+  } else if (item.type === 'link') {
+    p.group = svgElement('g', { class: 'link' });
+    p.group.append(svgElement('path', { class: 'line' }), svgElement('path', { class: 'head' }), svgElement('path', { class: 'hit' }));
+    rt.marks.append(p.group);
+    p.label = element('div', 'link-label');
+    p.label.dataset.edit = 'label';
+    rt.world.append(p.label);
+  } else if (item.type === 'ink') {
+    p.group = svgElement('g', { class: item.kind === 'marker' ? 'ink is-marker' : 'ink' });
+    p.group.append(svgElement('path', { class: 'stroke' }), svgElement('path', { class: 'hit' }));
+    rt.marks.append(p.group);
+  }
+  for (const node of [p.el, p.group, p.label]) {
+    if (!node) continue;
+    node.dataset ? (node.dataset.item = item.id) : node.setAttribute('data-item', item.id);
+    node.dataset ? (node.dataset.space = spaceId) : node.setAttribute('data-space', spaceId);
+  }
+  if (p.group) {
+    p.group.setAttribute('data-item', item.id);
+    p.group.setAttribute('data-space', spaceId);
+  }
+  rt.els.set(item.id, p);
+  return p;
+}
+
+function setEditableText(node, text) {
+  if (node && document.activeElement !== node) node.textContent = text;
+}
+
+function renderItem(spaceId, item) {
+  const p = parts(spaceId, item);
+  const selected = selection && selection.space === spaceId && selection.id === item.id;
+  if (item.type === 'section') {
+    p.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
+    p.el.style.width = `${item.w}px`;
+    p.el.style.height = `${item.h}px`;
+    setEditableText(p.el.querySelector('.frame-label'), item.label);
+  } else if (item.type === 'text') {
+    p.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
+    setEditableText(p.el, item.text);
+  } else if (item.type === 'sticky') {
+    p.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
+    p.el.style.width = `${item.size}px`;
+    p.el.style.height = `${item.size}px`;
+    setEditableText(p.el.firstChild, item.text);
+  } else if (item.type === 'shape') {
+    const d = shapePath(item);
+    for (const path of p.group.querySelectorAll('path')) path.setAttribute('d', d);
+    p.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
+    p.el.style.width = `${item.w}px`;
+    p.el.style.height = `${item.h}px`;
+    setEditableText(p.el.firstChild, item.text);
+  } else if (item.type === 'board') {
+    p.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
+    p.el.style.width = `${item.w}px`;
+    p.el.querySelector('.thumb').style.height = `${item.h}px`;
+    setEditableText(p.el.querySelector('.board-label'), item.title);
+  } else if (item.type === 'link') {
+    if (!endRect(spaceId, item.from) && item.from.x === undefined) return;
+    const g = linkGeometry(spaceId, item);
+    const [line, head, hit] = p.group.children;
+    line.setAttribute('d', g.line);
+    head.setAttribute('d', g.head);
+    hit.setAttribute('d', g.line);
+    p.label.style.transform = `translate(${g.mid.x}px, ${g.mid.y}px) translate(-50%, -50%)`;
+    setEditableText(p.label, item.label);
+    p.label.classList.toggle('is-empty', !item.label);
+  } else if (item.type === 'ink') {
+    const d = inkPath(item.points);
+    for (const path of p.group.querySelectorAll('path')) path.setAttribute('d', d);
+  }
+  for (const node of [p.el, p.group, p.label]) node?.classList.toggle('is-selected', Boolean(selected));
+}
+
+function rerenderLinks(spaceId) {
+  for (const item of spaceData(spaceId).items) if (item.type === 'link') renderItem(spaceId, item);
+}
+
+// Board thumbnails: each board card shows its board live, one level deep
+
+function thumbHost(spaceId, child) {
+  if (child.block) return blockHost(child.page, child.block.id);
+  return runtime(spaceId).els.get(child.item.id)?.el.querySelector('.thumb');
+}
+
+function fitMini(childId, host) {
+  const bounds = spaceBounds(childId);
+  const hw = host.offsetWidth;
+  const hh = host.offsetHeight;
+  const pad = layout.W * BOARD.thumbPad;
+  const m = Math.min((hw - 2 * pad) / bounds.w, (hh - 2 * pad) / bounds.h, BOARD.thumbMaxScale);
+  return { m, ox: (hw - bounds.w * m) / 2 - bounds.x * m, oy: (hh - bounds.h * m) / 2 - bounds.y * m };
+}
+
+function mount(childId, host, parentZ) {
+  const crt = runtime(childId);
+  if (!host) return;
+  if (crt.world.parentElement !== host) host.append(crt.world);
+  crt.host = host;
+  crt.mini = fitMini(childId, host);
+  crt.world.style.transform = `translate(${crt.mini.ox}px, ${crt.mini.oy}px) scale(${crt.mini.m})`;
+  crt.world.style.setProperty('--z', String(parentZ * crt.mini.m));
+  crt.world.style.opacity = '';
+  crt.world.classList.add('is-thumb');
+}
+
+function mountChildren(spaceId) {
+  const z = runtime(spaceId).camera.z;
+  for (const child of childSpaces(spaceId)) {
+    if (!doc.spaces[child.space]) continue;
+    const crt = runtime(child.space);
+    unmountChildren(child.space);
+    mount(child.space, thumbHost(spaceId, child), child.block ? 1 : z);
+    crt.world.style.display = '';
+  }
+}
+
+function unmountChildren(spaceId) {
+  for (const child of childSpaces(spaceId)) {
+    const crt = spaces.get(child.space);
+    if (crt && crt.host && crt.world.parentElement === crt.host) crt.world.remove();
+    if (crt) crt.host = null;
+  }
+}
+
+function refreshThumb(childId) {
+  const crt = spaces.get(childId);
+  if (!crt || !crt.host) return;
+  const z = parseFloat(crt.world.style.getPropertyValue('--z')) / crt.mini.m || 1;
+  mount(childId, crt.host, z);
+}
+
+// Rendering the focused page
 
 function setOthers(level, labels = level) {
-  othersLevel = level;
-  world.style.setProperty('--others', String(level));
-  world.style.setProperty('--labels', String(labels));
+  rootWorld.style.setProperty('--others', String(level));
+  rootWorld.style.setProperty('--labels', String(labels));
+}
+
+function returnCameraOfTop() {
+  const frame = nav[nav.length - 1];
+  return frame && frame.type === 'page' ? frame.returnCamera : null;
 }
 
 function focusProgress(z) {
-  const from = returnCamera ? returnCamera.z : fitCamera().z;
+  const from = (returnCameraOfTop() || rootStartCamera()).z;
   if (from >= 0.999) return 1;
-  return clamp01(Math.log(z / from) / Math.log(1 / from));
+  return zoomProgress(z, from, 1);
 }
 
-function setChrome(readingAmount) {
-  const visible = readingAmount > 0;
-  backButton.style.opacity = String(readingAmount);
-  backButton.style.visibility = visible ? '' : 'hidden';
-  backButton.style.pointerEvents = readingAmount >= 1 ? '' : 'none';
-  const showOutline = visible && layout.outlineFits && outlineHeadings.length > 1;
-  outline.style.opacity = String(readingAmount);
+function updateChrome() {
+  const inBoard = activeId !== ROOT;
+  const reading = mode === 'reading';
+  const showBack = reading || inBoard;
+  backButton.style.opacity = showBack ? '1' : '0';
+  backButton.style.visibility = showBack ? '' : 'hidden';
+  backButton.style.pointerEvents = showBack ? '' : 'none';
+  backLabel.textContent = backTarget();
+  placeTitle.textContent = inBoard ? spaceData(activeId).title || 'Untitled board' : '';
+  placeTitle.style.visibility = inBoard && !reading ? '' : 'hidden';
+  const showOutline = reading && layout.outlineFits && outlineHeadings.length > 1;
+  outline.style.opacity = reading ? '1' : '0';
   outline.style.visibility = showOutline ? '' : 'hidden';
-  outline.style.pointerEvents = readingAmount >= 1 ? '' : 'none';
-  const toolsAmount = 1 - ramp(MOTION.boardChromeOut, readingAmount > 0 ? 1 : 0);
-  toolbar.style.opacity = String(toolsAmount);
-  toolbar.style.visibility = toolsAmount > 0 ? '' : 'hidden';
+  outline.style.pointerEvents = reading ? '' : 'none';
+  emptyState.hidden = !(inBoard && !reading && mode === 'board' && spaceData(activeId).items.length === 0);
+  root.classList.toggle('is-reading-page', reading);
+  buildToolbar(reading ? PAGE_TOOLS : SPACE_TOOLS);
+  toolbar.style.opacity = '1';
+  toolbar.style.visibility = '';
+}
+
+function backTarget() {
+  const frame = nav[nav.length - 1];
+  if (!frame) return '';
+  if (frame.type === 'page') return spaceData(ROOT).title;
+  if (frame.reading) return pages[frame.reading.page].title;
+  return spaceData(frame.parent).title || 'Untitled board';
 }
 
 function renderFocus(clip) {
-  applyCamera();
+  applyCamera(ROOT);
   if (focus < 0) return;
-  const q = focusProgress(camera.z);
+  const q = focusProgress(runtime(ROOT).camera.z);
   setOthers(1 - ramp(MOTION.othersFade, q), 1 - ramp(MOTION.labelFade, q));
   sheetEls[focus].style.height = `${clip === undefined ? lerp(layout.clipHeight, heights[focus], Math.pow(q, MOTION.clipUnrollPower)) : clip}px`;
-  setChrome(ramp(MOTION.readingChromeIn, q));
-  toolbar.style.opacity = String(1 - ramp(MOTION.boardChromeOut, q));
-  toolbar.style.visibility = q < MOTION.boardChromeOut[1] ? '' : 'hidden';
+  const chrome = ramp(MOTION.readingChromeIn, q);
+  backButton.style.opacity = String(chrome);
+  backButton.style.visibility = chrome > 0 ? '' : 'hidden';
+  outline.style.opacity = String(chrome);
+  outline.style.visibility = chrome > 0 && layout.outlineFits && outlineHeadings.length > 1 ? '' : 'hidden';
+  toolbar.style.opacity = String(1 - ramp([0, 0.3], q) + ramp([0.9, 1], q));
 }
 
 // Camera travel
 
 function pageCamera(i, scroll = 0) {
-  const c = board.cards[i];
+  const c = doc.cards[i];
   return { z: 1, x: layout.pageLeft - c.x, y: layout.pageTop - scroll - c.y };
 }
 
@@ -615,26 +925,31 @@ function cameraBetween(from, to, p) {
   return { x: fx + (from.x - fx) * k, y: fy + (from.y - fy) * k, z: from.z * k };
 }
 
-function travel(to, durationMs, ease, { unroll = false } = {}, done) {
+function animate(durationMs, ease, frame, done) {
   cancelAnimationFrame(rafId);
-  const from = { ...camera };
-  const clipFrom = focus >= 0 ? sheetEls[focus].offsetHeight : 0;
   const start = performance.now();
-  world.classList.add('is-moving');
   const step = (now) => {
     const t = clamp01((now - start) / durationMs);
-    const p = ease(t);
-    camera = cameraBetween(from, to, p);
-    renderFocus(unroll && focus >= 0 ? lerp(clipFrom, heights[focus], Math.pow(p, MOTION.clipUnrollPower)) : undefined);
-    if (t < 1) {
-      rafId = requestAnimationFrame(step);
-    } else {
-      camera = { ...to };
-      world.classList.remove('is-moving');
-      done();
-    }
+    frame(ease(t), t);
+    if (t < 1) rafId = requestAnimationFrame(step);
+    else done();
   };
   rafId = requestAnimationFrame(step);
+}
+
+function travelRoot(to, durationMs, ease, { unroll = false } = {}, done) {
+  const rt = runtime(ROOT);
+  const from = { ...rt.camera };
+  const clipFrom = focus >= 0 ? sheetEls[focus].offsetHeight : 0;
+  rootWorld.classList.add('is-moving');
+  animate(durationMs, ease, (p) => {
+    rt.camera = cameraBetween(from, to, p);
+    renderFocus(unroll && focus >= 0 ? lerp(clipFrom, heights[focus], Math.pow(p, MOTION.clipUnrollPower)) : undefined);
+  }, () => {
+    rt.camera = { ...to };
+    rootWorld.classList.remove('is-moving');
+    done();
+  });
 }
 
 function fadeSwap(apply) {
@@ -657,18 +972,12 @@ function fadeSwap(apply) {
 }
 
 function returnOthers() {
-  const from = othersLevel;
+  const from = parseFloat(rootWorld.style.getPropertyValue('--others')) || 1;
   if (from >= 1) return;
-  const start = performance.now();
-  const step = (now) => {
-    const t = clamp01((now - start) / MOTION.othersReturnMs);
-    setOthers(lerp(from, 1, MOTION.settle(t)));
-    if (t < 1 && focus < 0 && mode === 'board') requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
+  animate(MOTION.othersReturnMs, MOTION.settle, (p) => setOthers(lerp(from, 1, p)), () => setOthers(1));
 }
 
-// Reading
+// Reading a page
 
 function markOpen(i, on) {
   cardEls[i].classList.toggle('is-open', on);
@@ -682,9 +991,10 @@ function enterReading() {
   pageScroll = 0;
   root.classList.remove('is-board');
   viewport.classList.add('is-reading');
-  world.classList.add('is-reading');
-  camera = pageCamera(i, 0);
-  applyCamera();
+  rootWorld.classList.add('is-reading');
+  runtime(ROOT).camera = pageCamera(i, 0);
+  applyCamera(ROOT);
+  measurePage(i);
   document.body.style.height = `${layout.pageTop + heights[i] + layout.L.pageBottom}px`;
   sheetEls[i].style.height = 'auto';
   sheetEls[i].removeAttribute('aria-hidden');
@@ -694,7 +1004,9 @@ function enterReading() {
   cardEls.forEach((_, j) => setHover(j, false));
   wordmark.href = '#/';
   setOthers(0, 0);
-  setChrome(1);
+  setTool('select');
+  updateChrome();
+  renderPageMarks(i);
   window.scrollTo(0, restoreScroll);
   updateOutlineSpy();
   sheetEls[i].querySelector('h1').focus({ preventScroll: true });
@@ -704,8 +1016,8 @@ function leaveReading() {
   const i = focus;
   pageScroll = window.scrollY;
   viewport.classList.remove('is-reading');
-  world.classList.remove('is-reading');
-  camera = pageCamera(i, pageScroll);
+  rootWorld.classList.remove('is-reading');
+  runtime(ROOT).camera = pageCamera(i, pageScroll);
   renderFocus(heights[i]);
   root.classList.add('is-board');
   document.body.style.height = '';
@@ -715,9 +1027,10 @@ function leaveReading() {
   cardEls[i].setAttribute('aria-label', `Open ${pages[i].title}`);
   cardEls[i].removeAttribute('tabindex');
   wordmark.removeAttribute('href');
+  clearSelection();
 }
 
-function landOnBoard({ keepOthers = false } = {}) {
+function landOnRoot({ keepOthers = false } = {}) {
   const i = focus;
   if (i >= 0) {
     markOpen(i, false);
@@ -728,15 +1041,16 @@ function landOnBoard({ keepOthers = false } = {}) {
   mode = 'board';
   outlineHeadings = [];
   outline.replaceChildren();
-  applyCamera();
-  setChrome(0);
+  applyCamera(ROOT);
   if (keepOthers) returnOthers();
   else setOthers(1);
+  updateChrome();
   if (i >= 0) cardEls[i].focus({ preventScroll: true });
 }
 
-function open(i) {
-  if (mode !== 'board') return;
+function openPage(i, returnCamera) {
+  if (mode !== 'board' || activeId !== ROOT) return;
+  nav.push({ type: 'page', page: i, returnCamera, hash: `#/${pages[i].slug}` });
   focus = i;
   pageScroll = 0;
   mode = 'travel';
@@ -747,22 +1061,27 @@ function open(i) {
     fadeSwap(enterReading);
     return;
   }
-  travel(pageCamera(i, 0), MOTION.pushInMs, MOTION.pushIn, { unroll: true }, enterReading);
+  travelRoot(pageCamera(i, 0), MOTION.pushInMs, MOTION.pushIn, { unroll: true }, enterReading);
 }
 
-function close() {
+function closePage() {
   if (mode !== 'reading') return;
+  const frame = nav.pop();
   mode = 'travel';
   leaveReading();
-  const target = returnCamera || fitCamera();
+  const target = frame.returnCamera || rootStartCamera();
   if (reduceMotion.matches) {
     fadeSwap(() => {
-      camera = { ...target };
-      landOnBoard();
+      runtime(ROOT).camera = { ...target };
+      landOnRoot();
     });
     return;
   }
-  travel(target, MOTION.pullBackMs, MOTION.pullBack, {}, () => landOnBoard());
+  nav.push(frame);
+  travelRoot(target, MOTION.pullBackMs, MOTION.pullBack, {}, () => {
+    nav.pop();
+    landOnRoot();
+  });
 }
 
 function slugFromHash() {
@@ -770,26 +1089,188 @@ function slugFromHash() {
   return match ? match[1] : null;
 }
 
-function requestOpen(i) {
-  if (mode !== 'board') return;
-  returnCamera = { ...camera };
-  history.pushState({ slug: pages[i].slug, fromBoard: true }, '', `#/${pages[i].slug}`);
-  open(i);
+function requestOpenPage(i) {
+  if (mode !== 'board' || activeId !== ROOT) return;
+  const camera = { ...runtime(ROOT).camera };
+  history.pushState({ level: nav.length + 1 }, '', `#/${pages[i].slug}`);
+  openPage(i, camera);
 }
 
-function recordClosed() {
-  if (history.state && history.state.fromBoard) {
-    ignoreNextPop = true;
-    history.back();
+// Opening a board: the board's own layer lifts out of its card and its camera grows to fit the
+// screen; the parent rides along, derived from the board's camera, and fades.
+
+function hostOf(frameOrChild) {
+  if (frameOrChild.block || frameOrChild.host?.kind === 'block') {
+    const page = frameOrChild.page ?? frameOrChild.host.page;
+    const blockId = frameOrChild.block?.id ?? frameOrChild.host.block;
+    const el = blockHost(page, blockId);
+    const c = doc.cards[page];
+    const block = el.closest('.board-block');
+    return { el, hx: c.x + block.offsetLeft + el.offsetLeft, hy: c.y + block.offsetTop + el.offsetTop };
+  }
+  const itemId = frameOrChild.item?.id ?? frameOrChild.host.item;
+  const parent = frameOrChild.parent ?? activeId;
+  const item = findItem(parent, itemId);
+  const el = runtime(parent).els.get(itemId).el.querySelector('.thumb');
+  return { el, hx: item.x, hy: item.y };
+}
+
+function composeChild(parentCamera, hx, hy, mini) {
+  return { z: parentCamera.z * mini.m, x: parentCamera.x + (hx + mini.ox) * parentCamera.z, y: parentCamera.y + (hy + mini.oy) * parentCamera.z };
+}
+
+function parentFromChild(childCamera, hx, hy, mini) {
+  const z = childCamera.z / mini.m;
+  return { z, x: childCamera.x - (hx + mini.ox) * z, y: childCamera.y - (hy + mini.oy) * z };
+}
+
+function liftChild(childId) {
+  const crt = runtime(childId);
+  crt.world.classList.remove('is-thumb');
+  viewport.append(crt.world);
+  crt.host = null;
+}
+
+function openBoard(child, { returnCamera, viaZoom = false } = {}) {
+  if (mode !== 'board' && mode !== 'reading' && !viaZoom) return;
+  const parentId = child.block ? ROOT : activeId;
+  const prt = runtime(parentId);
+  let reading = null;
+  if (mode === 'reading') {
+    reading = { page: focus, scroll: window.scrollY };
+    leaveReading();
+  }
+  const { el, hx, hy } = hostOf({ ...child, parent: parentId });
+  const crt = runtime(child.space);
+  if (crt.host !== el) mount(child.space, el, prt.camera.z);
+  const mini = { ...crt.mini };
+  const start = composeChild(prt.camera, hx, hy, mini);
+  const target = boardCamera(child.space);
+  const frame = {
+    type: 'board',
+    child: child.space,
+    parent: parentId,
+    host: child.block ? { kind: 'block', page: child.page, block: child.block.id } : { kind: 'item', item: child.item.id },
+    returnCamera: returnCamera || { ...prt.camera },
+    reading,
+    hash: `#/b/${child.space}`,
+  };
+  nav.push(frame);
+  mode = 'travel';
+  clearSelection();
+  unmountChildren(child.space);
+  liftChild(child.space);
+  crt.camera = start;
+  applyCamera(child.space);
+  const fromZ = start.z;
+  const finish = () => {
+    prt.world.style.display = 'none';
+    prt.world.style.opacity = '';
+    activeId = child.space;
+    mode = 'board';
+    applyCamera(child.space);
+    mountChildren(child.space);
+    setTool('select');
+    updateChrome();
+    history.pushState({ level: nav.length }, '', frame.hash);
+  };
+  if (reduceMotion.matches) {
+    fadeSwap(() => {
+      crt.camera = target;
+      finish();
+    });
+    return;
+  }
+  const begin = { ...crt.camera };
+  animate(viaZoom ? Math.max(MOTION.settleMinMs, MOTION.pushInMs * 0.4) : MOTION.pushInMs, viaZoom ? MOTION.settle : MOTION.pushIn, (p) => {
+    crt.camera = cameraBetween(begin, target, p);
+    applyCamera(child.space);
+    prt.camera = parentFromChild(crt.camera, hx, hy, mini);
+    applyCamera(parentId);
+    const q = zoomProgress(crt.camera.z, fromZ, target.z);
+    prt.world.style.opacity = String(1 - ramp(MOTION.othersFade, q));
+  }, finish);
+}
+
+function beginLeaveBoard() {
+  const frame = nav[nav.length - 1];
+  const crt = runtime(frame.child);
+  const prt = runtime(frame.parent);
+  unmountChildren(frame.child);
+  prt.world.style.display = '';
+  prt.world.style.opacity = '0';
+  if (frame.reading) {
+    focus = frame.reading.page;
+    runtime(ROOT).camera = pageCamera(focus, frame.reading.scroll);
+    applyCamera(ROOT);
+  }
+  const { el, hx, hy } = hostOf(frame);
+  crt.mini = fitMini(frame.child, el);
+  const mini = { ...crt.mini };
+  prt.camera = parentFromChild(crt.camera, hx, hy, mini);
+  applyCamera(frame.parent);
+  return { frame, crt, prt, el, hx, hy, mini };
+}
+
+function finishLeaveBoard({ frame, crt, prt, el }) {
+  nav.pop();
+  prt.world.style.opacity = '';
+  activeId = frame.parent;
+  mount(frame.child, el, prt.camera.z);
+  if (frame.reading) {
+    pageScroll = frame.reading.scroll;
+    enterReading();
   } else {
-    history.pushState({}, '', location.pathname + location.search);
+    prt.camera = { ...frame.returnCamera };
+    applyCamera(frame.parent);
+    mode = 'board';
+    mountChildren(frame.parent);
+    setTool('select');
+    updateChrome();
   }
 }
 
-function requestClose() {
-  if (mode !== 'reading') return;
-  recordClosed();
-  close();
+function closeBoard() {
+  const frame = nav[nav.length - 1];
+  if (!frame || frame.type !== 'board' || mode !== 'board') return;
+  mode = 'travel';
+  clearSelection();
+  const leave = beginLeaveBoard();
+  const target = composeChild(frame.returnCamera, leave.hx, leave.hy, leave.mini);
+  const begin = { ...leave.crt.camera };
+  if (reduceMotion.matches) {
+    fadeSwap(() => finishLeaveBoard(leave));
+    return;
+  }
+  animate(MOTION.pullBackMs, MOTION.pullBack, (p) => {
+    leave.crt.camera = cameraBetween(begin, target, p);
+    applyCamera(frame.child);
+    leave.prt.camera = parentFromChild(leave.crt.camera, leave.hx, leave.hy, leave.mini);
+    applyCamera(frame.parent);
+    const q = zoomProgress(leave.crt.camera.z, target.z, begin.z);
+    leave.prt.world.style.opacity = String(1 - ramp(MOTION.othersFade, q));
+  }, () => finishLeaveBoard(leave));
+}
+
+function recordClosed() {
+  const level = nav.length;
+  if (history.state && history.state.level === level) {
+    ignoreNextPop = true;
+    history.back();
+  } else {
+    const previous = nav[nav.length - 2];
+    history.pushState({ level: level - 1 }, '', previous ? previous.hash : location.pathname + location.search);
+  }
+}
+
+function requestBack() {
+  if (mode === 'reading') {
+    recordClosed();
+    closePage();
+  } else if (mode === 'board' && activeId !== ROOT) {
+    recordClosed();
+    closeBoard();
+  }
 }
 
 window.addEventListener('popstate', () => {
@@ -797,34 +1278,64 @@ window.addEventListener('popstate', () => {
     ignoreNextPop = false;
     return;
   }
-  const i = pages.findIndex((page) => page.slug === slugFromHash());
-  if (i >= 0 && mode === 'board') {
-    returnCamera = { ...camera };
-    open(i);
-  } else if (i < 0 && mode === 'reading') {
-    close();
+  const top = nav[nav.length - 1];
+  const below = nav[nav.length - 2];
+  const hash = location.hash;
+  if (top && hash === (below ? below.hash : '')) {
+    if (mode === 'reading') closePage();
+    else if (mode === 'board' && activeId !== ROOT) closeBoard();
+    return;
   }
+  const i = pages.findIndex((page) => `#/${page.slug}` === hash);
+  if (i >= 0 && !top && mode === 'board') openPage(i, { ...runtime(ROOT).camera });
 });
 
 // Zoom gestures: Ctrl + wheel on a mouse, two fingers on a trackpad or a phone
 
-function zoomAt(sx, sy, factor) {
-  const z = clamp(camera.z * factor, BOARD.minZoom, BOARD.maxZoom);
-  const k = z / camera.z;
-  camera = { x: sx - (sx - camera.x) * k, y: sy - (sy - camera.y) * k, z };
+function zoomAt(id, sx, sy, factor, maxZoom = BOARD.maxZoom) {
+  const rt = runtime(id);
+  const c = rt.camera;
+  const z = clamp(c.z * factor, BOARD.minZoom, maxZoom);
+  const k = z / c.z;
+  rt.camera = { x: sx - (sx - c.x) * k, y: sy - (sy - c.y) * k, z };
 }
 
-function toWorld(sx, sy) {
-  return { x: (sx - camera.x) / camera.z, y: (sy - camera.y) / camera.z };
+function toWorld(id, sx, sy) {
+  const c = runtime(id).camera;
+  return { x: (sx - c.x) / c.z, y: (sy - c.y) / c.z };
 }
 
-function cardAtScreen(sx, sy) {
-  const p = toWorld(sx, sy);
-  for (let i = board.cards.length - 1; i >= 0; i -= 1) {
+function pageCardAt(sx, sy) {
+  if (activeId !== ROOT) return -1;
+  const p = toWorld(ROOT, sx, sy);
+  for (let i = doc.cards.length - 1; i >= 0; i -= 1) {
     const r = cardRect(i);
     if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return i;
   }
   return -1;
+}
+
+function boardItemAt(sx, sy) {
+  const p = toWorld(activeId, sx, sy);
+  const items = spaceData(activeId).items;
+  for (let k = items.length - 1; k >= 0; k -= 1) {
+    const item = items[k];
+    if (item.type !== 'board') continue;
+    if (p.x >= item.x && p.x <= item.x + item.w && p.y >= item.y && p.y <= item.y + item.h) return item;
+  }
+  return null;
+}
+
+function itemAt(sx, sy) {
+  const p = toWorld(activeId, sx, sy);
+  const items = spaceData(activeId).items;
+  for (let k = items.length - 1; k >= 0; k -= 1) {
+    const item = items[k];
+    if (item.type === 'link' || item.type === 'ink' || item.type === 'section') continue;
+    const r = itemRect(activeId, item);
+    if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return item;
+  }
+  return null;
 }
 
 function beginZoomGesture() {
@@ -832,76 +1343,159 @@ function beginZoomGesture() {
   if (mode === 'reading') {
     mode = 'zoom';
     leaveReading();
-    zoomGesture = { fromReading: true, idle: 0 };
-    world.classList.add('is-moving');
+    zoomGesture = { kind: 'page-out' };
+    rootWorld.classList.add('is-moving');
     return true;
   }
   if (mode === 'board') {
     mode = 'zoom';
-    zoomGesture = { fromReading: false, idle: 0, startCamera: { ...camera }, candidate: -1 };
+    zoomGesture = { kind: 'free', startCamera: { ...runtime(activeId).camera } };
     return true;
   }
   return false;
 }
 
 function updateZoomGesture(sx, sy, factor) {
-  zoomAt(sx, sy, factor);
-  if (zoomGesture.fromReading) {
+  const g = zoomGesture;
+  if (g.kind === 'page-out') {
+    zoomAt(ROOT, sx, sy, factor, BOARD.maxPageZoom);
     renderFocus();
     return;
   }
-  const candidate = cardAtScreen(sx, sy);
-  zoomGesture.candidate = candidate;
-  applyCamera();
-  if (candidate < 0) {
-    setOthers(1);
+  if (g.kind === 'board-out') {
+    const crt = runtime(g.leave.frame.child);
+    zoomAt(g.leave.frame.child, sx, sy, factor);
+    applyCamera(g.leave.frame.child);
+    g.leave.prt.camera = parentFromChild(crt.camera, g.leave.hx, g.leave.hy, g.leave.mini);
+    applyCamera(g.leave.frame.parent);
+    const q = zoomProgress(crt.camera.z, g.returnTarget.z, g.fitZ);
+    g.leave.prt.world.style.opacity = String(1 - ramp(MOTION.othersFade, q));
     return;
   }
-  const from = zoomGesture.startCamera.z;
-  const q = from >= 0.999 ? 1 : clamp01(Math.log(camera.z / from) / Math.log(1 / from));
-  setOthers(1 - ramp(MOTION.candidateFade, q), 1);
-  if (camera.z >= MOTION.enterAtZoom) enterFromZoom(candidate);
+  zoomAt(activeId, sx, sy, factor);
+  applyCamera(activeId);
+  if (activeId !== ROOT && factor < 1) {
+    const fit = boardCamera(activeId);
+    if (runtime(activeId).camera.z < fit.z * MOTION.leaveBoardBelowFit) {
+      const frame = nav[nav.length - 1];
+      const leave = beginLeaveBoard();
+      g.kind = 'board-out';
+      g.leave = leave;
+      g.fitZ = fit.z;
+      g.returnTarget = composeChild(frame.returnCamera, leave.hx, leave.hy, leave.mini);
+      return;
+    }
+  }
+  if (activeId === ROOT) {
+    const page = pageCardAt(sx, sy);
+    if (page >= 0) {
+      const q = zoomProgress(runtime(ROOT).camera.z, g.startCamera.z, 1);
+      setOthers(1 - ramp(MOTION.candidateFade, q), 1);
+      if (runtime(ROOT).camera.z >= MOTION.enterAtZoom) enterPageFromZoom(page);
+      return;
+    }
+    setOthers(1);
+  }
+  const boardItem = boardItemAt(sx, sy);
+  if (boardItem && factor > 1) {
+    const crt = runtime(boardItem.space);
+    const fit = boardCamera(boardItem.space);
+    if (crt.host && runtime(activeId).camera.z * crt.mini.m >= fit.z * MOTION.enterBoardAtFit) {
+      const start = g.startCamera;
+      clearTimeout(g.idle);
+      zoomGesture = null;
+      mode = 'board';
+      openBoard({ space: boardItem.space, item: boardItem }, { returnCamera: start, viaZoom: true });
+    }
+  }
 }
 
-function enterFromZoom(i) {
+function enterPageFromZoom(i) {
   const start = zoomGesture.startCamera;
   clearTimeout(zoomGesture.idle);
   zoomGesture = null;
-  returnCamera = start;
+  nav.push({ type: 'page', page: i, returnCamera: start, hash: `#/${pages[i].slug}` });
   focus = i;
   pageScroll = 0;
   mode = 'travel';
   markOpen(i, true);
   buildOutline(i);
   clearSelection();
-  const remaining = 1 - camera.z;
-  travel(pageCamera(i, 0), Math.max(MOTION.settleMinMs, MOTION.pushInMs * remaining), MOTION.settle, { unroll: true }, () => {
+  const remaining = 1 - runtime(ROOT).camera.z;
+  travelRoot(pageCamera(i, 0), Math.max(MOTION.settleMinMs, MOTION.pushInMs * remaining), MOTION.settle, { unroll: true }, () => {
     enterReading();
-    history.pushState({ slug: pages[i].slug, fromBoard: true }, '', `#/${pages[i].slug}`);
+    history.pushState({ level: nav.length }, '', `#/${pages[i].slug}`);
   });
 }
 
 function endZoomGesture() {
-  if (!zoomGesture) return;
-  clearTimeout(zoomGesture.idle);
-  const { fromReading } = zoomGesture;
+  const g = zoomGesture;
+  if (!g) return;
+  clearTimeout(g.idle);
   zoomGesture = null;
-  if (!fromReading) {
+  if (g.kind === 'free') {
     mode = 'board';
-    returnOthers();
+    if (activeId === ROOT) returnOthers();
     return;
   }
-  const q = focusProgress(camera.z);
-  mode = 'travel';
-  if (q >= MOTION.returnAtProgress) {
-    const back = pageCamera(focus, pageScroll);
-    travel(back, Math.max(MOTION.settleMinMs, MOTION.pullBackMs * (1 - q)), MOTION.settle, {}, enterReading);
+  if (g.kind === 'page-out') {
+    const q = focusProgress(runtime(ROOT).camera.z);
+    mode = 'travel';
+    if (q >= MOTION.returnAtProgress) {
+      travelRoot(pageCamera(focus, pageScroll), Math.max(MOTION.settleMinMs, MOTION.pullBackMs * (1 - q)), MOTION.settle, {}, enterReading);
+    } else {
+      const frame = nav[nav.length - 1];
+      travelRoot(frame.returnCamera || rootStartCamera(), Math.max(MOTION.settleMinMs, MOTION.pullBackMs * q), MOTION.settle, {}, () => {
+        nav.pop();
+        landOnRoot();
+        recordClosedAfterGesture();
+      });
+    }
+    return;
+  }
+  if (g.kind === 'board-out') {
+    const { leave } = g;
+    const crt = leave.crt;
+    const q = zoomProgress(crt.camera.z, g.returnTarget.z, g.fitZ);
+    const begin = { ...crt.camera };
+    mode = 'travel';
+    if (q >= MOTION.returnAtProgress) {
+      const fit = boardCamera(leave.frame.child);
+      animate(MOTION.settleMinMs, MOTION.settle, (p) => {
+        crt.camera = cameraBetween(begin, fit, p);
+        applyCamera(leave.frame.child);
+        leave.prt.camera = parentFromChild(crt.camera, leave.hx, leave.hy, leave.mini);
+        applyCamera(leave.frame.parent);
+        leave.prt.world.style.opacity = String(1 - p);
+      }, () => {
+        leave.prt.world.style.display = 'none';
+        leave.prt.world.style.opacity = '';
+        mode = 'board';
+        mountChildren(leave.frame.child);
+        updateChrome();
+      });
+    } else {
+      animate(Math.max(MOTION.settleMinMs, MOTION.pullBackMs * q), MOTION.settle, (p) => {
+        crt.camera = cameraBetween(begin, g.returnTarget, p);
+        applyCamera(leave.frame.child);
+        leave.prt.camera = parentFromChild(crt.camera, leave.hx, leave.hy, leave.mini);
+        applyCamera(leave.frame.parent);
+        leave.prt.world.style.opacity = String(1 - ramp(MOTION.othersFade, zoomProgress(crt.camera.z, g.returnTarget.z, g.fitZ)));
+      }, () => {
+        finishLeaveBoard(leave);
+        recordClosedAfterGesture();
+      });
+    }
+  }
+}
+
+function recordClosedAfterGesture() {
+  if (history.state && history.state.level === nav.length + 1) {
+    ignoreNextPop = true;
+    history.back();
   } else {
-    const target = returnCamera || fitCamera();
-    travel(target, Math.max(MOTION.settleMinMs, MOTION.pullBackMs * q), MOTION.settle, {}, () => {
-      landOnBoard();
-      recordClosed();
-    });
+    const previous = nav[nav.length - 1];
+    history.pushState({ level: nav.length }, '', previous ? previous.hash : location.pathname + location.search);
   }
 }
 
@@ -926,58 +1520,112 @@ window.addEventListener(
       return;
     }
     if (mode !== 'board') return;
-    camera = { ...camera, x: camera.x - event.deltaX * unit, y: camera.y - event.deltaY * unit };
-    applyCamera();
+    const rt = runtime(activeId);
+    rt.camera = { ...rt.camera, x: rt.camera.x - event.deltaX * unit, y: rt.camera.y - event.deltaY * unit };
+    applyCamera(activeId);
   },
   { passive: false },
 );
 
-// Pointer tools on the board
+// Toolbar
 
-function setTool(next) {
-  tool = next;
-  root.classList.remove('tool-select', 'tool-link', 'tool-pen', 'tool-note', 'tool-frame');
-  root.classList.add(`tool-${next}`);
-  for (const button of toolbar.querySelectorAll('button')) {
-    button.setAttribute('aria-pressed', String(button.dataset.tool === next));
+function buildToolbar(set) {
+  const signature = set.map((t) => t.tool).join(',') + `|${shapeKind}|${connectorStyle}|${tool}`;
+  if (toolbar.dataset.signature === signature) return;
+  toolbar.dataset.signature = signature;
+  toolbar.replaceChildren();
+  toolbar.setAttribute('aria-label', set === PAGE_TOOLS ? 'Page tools' : 'Board tools');
+  for (const entry of set) {
+    const button = element('button');
+    button.type = 'button';
+    button.dataset.tool = entry.tool;
+    const key = entry.key.toUpperCase();
+    button.setAttribute('aria-label', `${entry.label} (${key})`);
+    button.title = `${entry.label} (${key})`;
+    const iconName = entry.tool === 'shape' ? `shape-${shapeKind}` : entry.tool === 'connector' ? `connector-${connectorStyle}` : entry.tool;
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[iconName]}</svg>`;
+    if (!entry.action) button.setAttribute('aria-pressed', String(entry.tool === tool));
+    toolbar.append(button);
   }
 }
 
-function clearSelection() {
-  if (!selection) return;
-  const { kind, id } = selection;
-  selection = null;
-  if (kind === 'note') noteEls.get(id)?.classList.remove('is-selected');
-  if (kind === 'frame') frameEls.get(id)?.classList.remove('is-selected');
-  if (kind === 'link' || kind === 'ink') markEls.get(id)?.classList.remove('is-selected');
+function currentTools() {
+  return mode === 'reading' ? PAGE_TOOLS : SPACE_TOOLS;
 }
 
-function select(kind, id) {
+function setTool(next) {
+  const set = currentTools();
+  const entry = set.find((t) => t.tool === next);
+  if (!entry) return;
+  if (entry.action) {
+    if (next === 'board' && mode === 'reading') addBoardBlock();
+    return;
+  }
+  if (next === tool && next === 'shape') shapeKind = { rect: 'ellipse', ellipse: 'diamond', diamond: 'rect' }[shapeKind];
+  if (next === tool && next === 'connector') connectorStyle = connectorStyle === 'straight' ? 'elbow' : 'straight';
+  tool = next;
+  for (const name of ['select', 'sticky', 'shape', 'connector', 'text', 'section', 'pen', 'marker', 'board']) root.classList.remove(`tool-${name}`);
+  root.classList.add(`tool-${next}`);
+  buildToolbar(set);
+}
+
+toolbar.addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-tool]');
+  if (button) setTool(button.dataset.tool);
+});
+
+// Selection, editing and deleting
+
+function clearSelection() {
+  if (!selection) return;
+  const previous = selection;
+  selection = null;
+  if (previous.page !== undefined) {
+    renderPageMarks(previous.page);
+    return;
+  }
+  const item = doc.spaces[previous.space] && findItem(previous.space, previous.id);
+  if (item) renderItem(previous.space, item);
+}
+
+function select(spaceId, id) {
   clearSelection();
-  selection = { kind, id };
-  if (kind === 'note') noteEls.get(id)?.classList.add('is-selected');
-  if (kind === 'frame') frameEls.get(id)?.classList.add('is-selected');
-  if (kind === 'link' || kind === 'ink') markEls.get(id)?.classList.add('is-selected');
+  selection = { space: spaceId, id };
+  const item = findItem(spaceId, id);
+  if (item) renderItem(spaceId, item);
+}
+
+function deleteSpace(id) {
+  const space = doc.spaces[id];
+  if (!space) return;
+  for (const item of space.items) if (item.type === 'board') deleteSpace(item.space);
+  const rt = spaces.get(id);
+  if (rt) rt.world.remove();
+  spaces.delete(id);
+  delete doc.spaces[id];
+}
+
+function deleteItem(spaceId, id) {
+  const space = spaceData(spaceId);
+  const item = findItem(spaceId, id);
+  if (!item) return;
+  if (item.type === 'board') deleteSpace(item.space);
+  const attached = (end) => end && end.item === id;
+  space.items = space.items.filter((it) => it.id !== id && !(it.type === 'link' && (attached(it.from) || attached(it.to))));
+  renderSpace(spaceId);
+  saveDoc();
+  updateChrome();
 }
 
 function deleteSelection() {
   if (!selection) return;
-  const { kind, id } = selection;
-  clearSelection();
-  if (kind === 'note') {
-    board.notes = board.notes.filter((n) => n.id !== id);
-    noteEls.get(id)?.remove();
-    noteEls.delete(id);
+  const previous = selection;
+  selection = null;
+  if (previous.page !== undefined) {
+    deletePageMark(previous.page, previous.id);
+    return;
   }
-  if (kind === 'frame') {
-    board.frames = board.frames.filter((f) => f.id !== id);
-    frameEls.get(id)?.remove();
-    frameEls.delete(id);
-  }
-  if (kind === 'link') board.links = board.links.filter((l) => l.id !== id);
-  if (kind === 'ink') board.ink = board.ink.filter((k) => k.id !== id);
-  renderMarks();
-  saveBoard();
+  deleteItem(previous.space, previous.id);
 }
 
 function editText(el, commit) {
@@ -997,38 +1645,78 @@ function editText(el, commit) {
   el.addEventListener('blur', finish);
 }
 
-function editNote(note) {
+function editItem(spaceId, item) {
+  const p = runtime(spaceId).els.get(item.id);
+  if (!p) return;
   clearSelection();
-  editText(noteEls.get(note.id), (text) => {
-    if (!text) {
-      board.notes = board.notes.filter((n) => n.id !== note.id);
-      noteEls.get(note.id)?.remove();
-      noteEls.delete(note.id);
-    } else {
-      note.text = text;
+  const field = { section: 'label', text: 'text', sticky: 'text', shape: 'text', board: 'title', link: 'label' }[item.type];
+  const node = item.type === 'section' ? p.el.querySelector('.frame-label')
+    : item.type === 'sticky' || item.type === 'shape' ? p.el.firstChild
+      : item.type === 'board' ? p.el.querySelector('.board-label')
+        : item.type === 'link' ? p.label : p.el;
+  if (!field || !node) return;
+  editText(node, (text) => {
+    if (!findItem(spaceId, item.id)) return;
+    if (item.type === 'text' && !text) {
+      deleteItem(spaceId, item.id);
+      return;
     }
-    saveBoard();
+    item[field] = text;
+    if (item.type === 'board') doc.spaces[item.space].title = text;
+    renderItem(spaceId, item);
+    if (item.type === 'text' || item.type === 'link') rerenderLinks(spaceId);
+    saveDoc();
+    updateChrome();
   });
 }
 
-function itemsInside(frame) {
-  const inside = (x, y) => x >= frame.x && x <= frame.x + frame.w && y >= frame.y && y <= frame.y + frame.h;
+viewport.addEventListener('dblclick', (event) => {
+  if (mode !== 'board' || tool !== 'select') return;
+  const node = event.target.closest('[data-item]');
+  if (!node || node.dataset.space !== activeId) return;
+  const item = findItem(activeId, node.dataset.item);
+  if (item && item.type !== 'ink') editItem(activeId, item);
+});
+
+// Pointer tools on a board
+
+function membersOf(spaceId, section) {
+  const inside = (r) => {
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+    return cx >= section.x && cx <= section.x + section.w && cy >= section.y && cy <= section.y + section.h;
+  };
+  const items = spaceData(spaceId).items.filter((it) => it !== section && it.type !== 'link' && it.type !== 'section' && inside(itemRect(spaceId, it)));
+  const cards = spaceId === ROOT ? doc.cards.map((c, i) => (inside(cardRect(i)) ? i : -1)).filter((i) => i >= 0) : [];
   return {
-    cards: board.cards.map((c, i) => (inside(c.x + layout.W / 2, c.y + layout.clipHeight / 2) ? i : -1)).filter((i) => i >= 0),
-    notes: board.notes.filter((n) => inside(n.x, n.y)),
-    ink: board.ink.filter((k) => k.points.length && inside(k.points[0][0], k.points[0][1])),
+    items: items.map((it) => [it, it.points ? it.points.map((p) => [...p]) : { x: it.x, y: it.y }]),
+    cards: cards.map((i) => [i, { ...doc.cards[i] }]),
   };
 }
 
+function moveItem(item, origin, dx, dy) {
+  if (item.points) item.points = origin.map(([x, y]) => [x + dx, y + dy]);
+  else {
+    item.x = origin.x + dx;
+    item.y = origin.y + dy;
+  }
+}
+
 function preview(id, children) {
-  const g = markGroup(id, 'preview');
-  g.setAttribute('class', 'preview');
+  const rt = runtime(activeId);
+  let g = rt.els.get(id)?.group;
+  if (!g) {
+    g = svgElement('g', { class: 'preview' });
+    rt.marks.append(g);
+    rt.els.set(id, { group: g });
+  }
   g.replaceChildren(...children);
 }
 
 function clearPreview(id) {
-  markEls.get(id)?.remove();
-  markEls.delete(id);
+  const rt = runtime(activeId);
+  rt.els.get(id)?.group?.remove();
+  rt.els.delete(id);
 }
 
 function simplify(points, epsilon) {
@@ -1050,52 +1738,69 @@ function simplify(points, epsilon) {
   return [...simplify(points.slice(0, index + 1), epsilon).slice(0, -1), ...simplify(points.slice(index), epsilon)];
 }
 
+function endAt(sx, sy, exclude) {
+  const page = pageCardAt(sx, sy);
+  if (page >= 0 && !(exclude && exclude.card === page)) return { card: page };
+  const item = itemAt(sx, sy);
+  if (item && !(exclude && exclude.item === item.id)) return { item: item.id };
+  const p = toWorld(activeId, sx, sy);
+  return { x: p.x, y: p.y };
+}
+
+function addItem(item) {
+  spaceData(activeId).items.push(item);
+  renderItem(activeId, item);
+  saveDoc();
+  updateChrome();
+  return item;
+}
+
+function createBoardItem(x, y, w, h) {
+  const space = newId('b');
+  doc.spaces[space] = { id: space, title: '', items: [] };
+  const item = addItem({ id: newId('i'), type: 'board', x, y, w, h, space, title: '' });
+  mount(space, runtime(activeId).els.get(item.id).el.querySelector('.thumb'), runtime(activeId).camera.z);
+  return item;
+}
+
 function onPointerDown(event) {
-  if (event.pointerType === 'touch' || event.button !== 0 || mode !== 'board') return;
+  if (event.pointerType === 'touch' || event.button !== 0) return;
+  if (mode === 'reading') {
+    onPagePointerDown(event);
+    return;
+  }
+  if (mode !== 'board') return;
   if (event.target.closest('.toolbar')) return;
-  const editing = event.target.closest('[contenteditable="true"]');
-  if (editing) return;
+  if (event.target.closest('[contenteditable="true"]')) return;
   if (isEditing()) document.activeElement.blur();
   const start = { x: event.clientX, y: event.clientY };
-  const at = toWorld(start.x, start.y);
-  const cardEl = event.target.closest('.card');
-  const noteEl = event.target.closest('.note');
-  const frameLabel = event.target.closest('.frame-label');
-  const markHit = event.target.closest('[data-mark]');
+  const at = toWorld(activeId, start.x, start.y);
+  const cardEl = activeId === ROOT ? event.target.closest('.card') : null;
+  const node = event.target.closest('[data-item]');
+  const item = node && node.dataset.space === activeId ? findItem(activeId, node.dataset.item) : null;
 
   if (tool === 'select') {
     if (cardEl) {
       const i = Number(cardEl.dataset.index);
-      gesture = { type: 'card', i, start, origin: { ...board.cards[i] }, moved: false };
-    } else if (noteEl) {
-      const note = board.notes.find((n) => n.id === noteEl.dataset.id);
-      gesture = { type: 'note', note, start, origin: { x: note.x, y: note.y }, moved: false };
-    } else if (frameLabel) {
-      const frame = board.frames.find((f) => f.id === frameLabel.parentElement.dataset.id);
-      const members = itemsInside(frame);
-      gesture = {
-        type: 'frame', frame, start, moved: false,
-        origin: { x: frame.x, y: frame.y },
-        cards: members.cards.map((i) => [i, { ...board.cards[i] }]),
-        notes: members.notes.map((n) => [n, { x: n.x, y: n.y }]),
-        ink: members.ink.map((k) => [k, k.points.map((p) => [...p])]),
-      };
-    } else if (markHit) {
-      select(markHit.dataset.kind, markHit.dataset.mark);
+      gesture = { type: 'card', i, start, origin: { ...doc.cards[i] }, moved: false };
+    } else if (item && (item.type === 'link' || item.type === 'ink')) {
+      select(activeId, item.id);
       return;
+    } else if (item) {
+      const section = item.type === 'section' ? membersOf(activeId, item) : null;
+      gesture = { type: 'item', item, start, origin: { x: item.x, y: item.y }, section, moved: false };
     } else {
       clearSelection();
-      gesture = { type: 'pan', start, origin: { ...camera }, moved: false };
+      gesture = { type: 'pan', start, origin: { ...runtime(activeId).camera }, moved: false };
     }
-  } else if (tool === 'link') {
-    const i = cardAtScreen(start.x, start.y);
-    gesture = { type: 'link', from: i >= 0 ? { card: i } : { x: at.x, y: at.y }, start, moved: false };
-  } else if (tool === 'pen') {
-    gesture = { type: 'ink', points: [[at.x, at.y]], start, moved: false };
-  } else if (tool === 'note') {
-    gesture = { type: 'note-place', at, start, moved: false };
-  } else if (tool === 'frame') {
-    gesture = { type: 'frame-draw', from: at, start, moved: false };
+  } else if (tool === 'connector') {
+    gesture = { type: 'connector', from: endAt(start.x, start.y), start, moved: false };
+  } else if (tool === 'pen' || tool === 'marker') {
+    gesture = { type: 'ink', kind: tool, points: [[at.x, at.y]], start, moved: false };
+  } else if (tool === 'sticky' || tool === 'text') {
+    gesture = { type: 'place', at, start, moved: false };
+  } else if (tool === 'shape' || tool === 'section' || tool === 'board') {
+    gesture = { type: 'draw', from: at, start, moved: false };
   }
   if (gesture) {
     event.preventDefault();
@@ -1105,141 +1810,391 @@ function onPointerDown(event) {
 }
 
 function onPointerMove(event) {
+  if (mode === 'reading') {
+    onPagePointerMove(event);
+    return;
+  }
   if (!gesture || event.pointerType === 'touch') return;
   const dx = event.clientX - gesture.start.x;
   const dy = event.clientY - gesture.start.y;
   if (!gesture.moved && Math.hypot(dx, dy) < MOTION.dragThresholdPx) return;
   gesture.moved = true;
-  const wx = dx / camera.z;
-  const wy = dy / camera.z;
-  const at = toWorld(event.clientX, event.clientY);
+  const rt = runtime(activeId);
+  const wx = dx / rt.camera.z;
+  const wy = dy / rt.camera.z;
+  const at = toWorld(activeId, event.clientX, event.clientY);
 
   if (gesture.type === 'pan') {
     viewport.classList.add('is-panning');
-    camera = { ...camera, x: gesture.origin.x + dx, y: gesture.origin.y + dy };
-    applyCamera();
+    rt.camera = { ...rt.camera, x: gesture.origin.x + dx, y: gesture.origin.y + dy };
+    applyCamera(activeId);
   } else if (gesture.type === 'card') {
     cardEls[gesture.i].classList.add('is-dragging');
-    board.cards[gesture.i] = { x: gesture.origin.x + wx, y: gesture.origin.y + wy };
+    doc.cards[gesture.i] = { x: gesture.origin.x + wx, y: gesture.origin.y + wy };
     placeCard(gesture.i);
-    renderMarks();
-  } else if (gesture.type === 'note') {
-    gesture.note.x = gesture.origin.x + wx;
-    gesture.note.y = gesture.origin.y + wy;
-    renderNote(gesture.note);
-  } else if (gesture.type === 'frame') {
-    gesture.frame.x = gesture.origin.x + wx;
-    gesture.frame.y = gesture.origin.y + wy;
-    renderFrame(gesture.frame);
-    for (const [i, origin] of gesture.cards) {
-      board.cards[i] = { x: origin.x + wx, y: origin.y + wy };
-      placeCard(i);
+    rerenderLinks(ROOT);
+  } else if (gesture.type === 'item') {
+    moveItem(gesture.item, gesture.origin, wx, wy);
+    renderItem(activeId, gesture.item);
+    if (gesture.section) {
+      for (const [member, origin] of gesture.section.items) {
+        moveItem(member, origin, wx, wy);
+        renderItem(activeId, member);
+      }
+      for (const [i, origin] of gesture.section.cards) {
+        doc.cards[i] = { x: origin.x + wx, y: origin.y + wy };
+        placeCard(i);
+      }
     }
-    for (const [note, origin] of gesture.notes) {
-      note.x = origin.x + wx;
-      note.y = origin.y + wy;
-      renderNote(note);
-    }
-    for (const [stroke, points] of gesture.ink) {
-      stroke.points = points.map(([x, y]) => [x + wx, y + wy]);
-      markEls.get(stroke.id)?.remove();
-      markEls.delete(stroke.id);
-    }
-    renderMarks();
-  } else if (gesture.type === 'link') {
-    const i = cardAtScreen(event.clientX, event.clientY);
-    const to = i >= 0 && !(gesture.from.card === i) ? { card: i } : { x: at.x, y: at.y };
-    const geometry = linkGeometry(gesture.from, to);
-    preview('preview-link', [svgElement('path', { d: geometry.line }), svgElement('path', { d: geometry.head })]);
+    rerenderLinks(activeId);
+  } else if (gesture.type === 'connector') {
+    const to = endAt(event.clientX, event.clientY, gesture.from);
+    const g = linkGeometry(activeId, { from: gesture.from, to, style: connectorStyle });
+    preview('preview-link', [svgElement('path', { d: g.line }), svgElement('path', { d: g.head })]);
   } else if (gesture.type === 'ink') {
     const last = gesture.points[gesture.points.length - 1];
-    if (Math.hypot(at.x - last[0], at.y - last[1]) * camera.z >= BOARD.inkMinStepPx) gesture.points.push([at.x, at.y]);
-    preview('preview-ink', [svgElement('path', { d: inkPath(gesture.points), class: 'ink' })]);
-  } else if (gesture.type === 'frame-draw') {
+    if (Math.hypot(at.x - last[0], at.y - last[1]) * rt.camera.z >= BOARD.inkMinStepPx) gesture.points.push([at.x, at.y]);
+    preview('preview-ink', [svgElement('path', { d: inkPath(gesture.points), class: gesture.kind === 'marker' ? 'stroke is-marker' : 'stroke' })]);
+  } else if (gesture.type === 'draw') {
     const x = Math.min(gesture.from.x, at.x);
     const y = Math.min(gesture.from.y, at.y);
-    preview('preview-frame', [svgElement('rect', {
-      x, y, width: Math.abs(at.x - gesture.from.x), height: Math.abs(at.y - gesture.from.y),
-      rx: 12 / camera.z, class: 'preview-frame',
-    })]);
+    const w = Math.abs(at.x - gesture.from.x);
+    const h = Math.abs(at.y - gesture.from.y);
+    const d = tool === 'shape' ? shapePath({ shape: shapeKind, x, y, w, h }) : shapePath({ shape: 'rect', x, y, w, h });
+    preview('preview-draw', [svgElement('path', { d, class: 'draft' })]);
   }
 }
 
 function onPointerUp(event) {
+  if (mode === 'reading') {
+    onPagePointerUp(event);
+    return;
+  }
   if (!gesture || event.pointerType === 'touch') return;
   const g = gesture;
   gesture = null;
   viewport.classList.remove('is-panning');
-  const at = toWorld(event.clientX, event.clientY);
+  const rt = runtime(activeId);
+  const at = toWorld(activeId, event.clientX, event.clientY);
+  const W = layout.W;
+  const big = (w, h) => Math.min(w, h) * rt.camera.z >= BOARD.minDrawPx;
 
   if (g.type === 'card') {
     cardEls[g.i].classList.remove('is-dragging');
-    if (!g.moved) requestOpen(g.i);
-    else saveBoard();
-  } else if (g.type === 'note') {
-    if (!g.moved) select('note', g.note.id);
-    else saveBoard();
-  } else if (g.type === 'frame') {
-    if (!g.moved) select('frame', g.frame.id);
-    else saveBoard();
-  } else if (g.type === 'link') {
+    if (!g.moved) requestOpenPage(g.i);
+    else saveDoc();
+  } else if (g.type === 'item') {
+    if (g.moved) {
+      saveDoc();
+      if (g.item.type === 'board') refreshThumb(g.item.space);
+    } else if (g.item.type === 'board') {
+      requestOpenBoard(g.item);
+    } else {
+      select(activeId, g.item.id);
+    }
+  } else if (g.type === 'connector') {
     clearPreview('preview-link');
-    const i = cardAtScreen(event.clientX, event.clientY);
-    const to = i >= 0 && g.from.card !== i ? { card: i } : { x: at.x, y: at.y };
-    const a = endPoint(g.from);
-    const b = endPoint(to);
-    if (Math.hypot(b.x - a.x, b.y - a.y) * camera.z >= BOARD.minLinkPx) {
-      board.links.push({ id: newId('l'), from: g.from, to, label: '' });
-      renderMarks();
-      saveBoard();
+    const to = endAt(event.clientX, event.clientY, g.from);
+    const a = endCenter(activeId, g.from);
+    const b = endCenter(activeId, to);
+    if (Math.hypot(b.x - a.x, b.y - a.y) * rt.camera.z >= BOARD.minDrawPx) {
+      addItem({ id: newId('l'), type: 'link', style: connectorStyle, from: g.from, to, label: '' });
     }
   } else if (g.type === 'ink') {
     clearPreview('preview-ink');
-    const points = simplify(g.points, BOARD.inkSimplifyPx / camera.z).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
-    if (points.length >= 2) {
-      board.ink.push({ id: newId('k'), points });
-      renderMarks();
-      saveBoard();
+    const points = simplify(g.points, BOARD.inkSimplifyPx / rt.camera.z).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+    if (points.length >= 2) addItem({ id: newId('k'), type: 'ink', kind: g.kind, points });
+  } else if (g.type === 'place') {
+    let item;
+    if (tool === 'sticky') {
+      const size = W * BOARD.stickySize;
+      item = addItem({ id: newId('s'), type: 'sticky', x: g.at.x - size / 2, y: g.at.y - size / 2, size, text: '' });
+    } else {
+      item = addItem({ id: newId('t'), type: 'text', x: g.at.x, y: g.at.y, text: '' });
     }
-  } else if (g.type === 'note-place') {
-    const note = { id: newId('n'), x: g.at.x, y: g.at.y, text: '' };
-    board.notes.push(note);
-    renderNote(note);
     setTool('select');
-    editNote(note);
-  } else if (g.type === 'frame-draw') {
-    clearPreview('preview-frame');
-    const w = Math.abs(at.x - g.from.x);
-    const h = Math.abs(at.y - g.from.y);
-    if (Math.min(w, h) * camera.z >= BOARD.minFramePx) {
-      const frame = { id: newId('f'), x: Math.min(g.from.x, at.x), y: Math.min(g.from.y, at.y), w, h, label: '' };
-      board.frames.push(frame);
-      renderFrame(frame);
-      setTool('select');
-      const label = frameEls.get(frame.id).querySelector('.frame-label');
-      editText(label, (text) => {
-        frame.label = text;
-        saveBoard();
-      });
+    editItem(activeId, item);
+  } else if (g.type === 'draw') {
+    clearPreview('preview-draw');
+    let x = Math.min(g.from.x, at.x);
+    let y = Math.min(g.from.y, at.y);
+    let w = Math.abs(at.x - g.from.x);
+    let h = Math.abs(at.y - g.from.y);
+    if (!big(w, h)) {
+      const size = tool === 'board' ? BOARD.boardSize : tool === 'shape' ? BOARD.shapeSize : [1.2, 0.8];
+      w = W * size[0];
+      h = W * size[1];
+      x = g.from.x - w / 2;
+      y = g.from.y - h / 2;
     }
+    let item;
+    if (tool === 'shape') item = addItem({ id: newId('r'), type: 'shape', shape: shapeKind, x, y, w, h, text: '' });
+    else if (tool === 'section') item = addItem({ id: newId('f'), type: 'section', x, y, w, h, label: '' });
+    else item = createBoardItem(x, y, w, h);
+    setTool('select');
+    if (item.type !== 'shape') editItem(activeId, item);
   }
 }
 
+function requestOpenBoard(item) {
+  openBoard({ space: item.space, item }, { returnCamera: { ...runtime(activeId).camera } });
+}
+
 viewport.addEventListener('pointerdown', onPointerDown);
-viewport.addEventListener('pointermove', onPointerMove);
-viewport.addEventListener('pointerup', onPointerUp);
+window.addEventListener('pointermove', onPointerMove);
+window.addEventListener('pointerup', onPointerUp);
 viewport.addEventListener('pointercancel', (event) => {
   if (event.pointerType === 'touch') return;
   gesture = null;
   viewport.classList.remove('is-panning');
-  for (const id of ['preview-link', 'preview-ink', 'preview-frame']) clearPreview(id);
+  for (const id of ['preview-link', 'preview-ink', 'preview-draw']) clearPreview(id);
 });
 viewport.addEventListener('dragstart', (event) => event.preventDefault());
 
-toolbar.addEventListener('click', (event) => {
-  const button = event.target.closest('button[data-tool]');
-  if (button) setTool(button.dataset.tool);
+// Mark-up on a page while reading
+
+function contentBlocks(i) {
+  return [...sheetEls[i].querySelectorAll(':scope > [data-block]')];
+}
+
+function blockAnchor(i, y) {
+  const blocks = contentBlocks(i);
+  let anchor = blocks[0];
+  for (const block of blocks) if (block.offsetTop <= y) anchor = block;
+  return anchor;
+}
+
+function sheetPoint(i, event) {
+  const r = sheetEls[i].getBoundingClientRect();
+  return { x: event.clientX - r.left, y: event.clientY - r.top };
+}
+
+function blockHost(i, blockId) {
+  return sheetEls[i].querySelector(`.board-block[data-id="${blockId}"] .thumb`);
+}
+
+function renderPageMarks(i) {
+  const sheet = sheetEls[i];
+  const marks = pageMarks(i);
+  const svg = sheet.querySelector('.page-marks');
+  const blocksByIndex = new Map(contentBlocks(i).map((el) => [Number(el.dataset.block), el]));
+  for (const block of marks.blocks) {
+    let el = sheet.querySelector(`.board-block[data-id="${block.id}"]`);
+    if (!el) {
+      el = element('figure', 'board-block');
+      el.dataset.id = block.id;
+      const caption = element('figcaption', 'board-block-title');
+      caption.dataset.edit = 'title';
+      el.append(element('div', 'thumb'), caption);
+      const after = blocksByIndex.get(block.after);
+      if (after) after.after(el);
+      else sheet.append(el);
+    }
+    setEditableText(el.querySelector('.board-block-title'), block.title);
+    el.classList.toggle('is-selected', Boolean(selection && selection.page === i && selection.id === block.id));
+  }
+  for (const el of sheet.querySelectorAll('.board-block')) {
+    if (!marks.blocks.some((b) => b.id === el.dataset.id)) el.remove();
+  }
+  measurePage(i);
+  svg.replaceChildren();
+  for (const stroke of marks.ink) {
+    const anchor = blocksByIndex.get(stroke.block);
+    if (!anchor) continue;
+    const points = stroke.points.map(([x, y]) => [anchor.offsetLeft + x, anchor.offsetTop + y]);
+    const g = svgElement('g', { class: stroke.kind === 'marker' ? 'page-ink is-marker' : 'page-ink', 'data-mark': stroke.id });
+    if (selection && selection.page === i && selection.id === stroke.id) g.classList.add('is-selected');
+    const d = inkPath(points);
+    g.append(svgElement('path', { d, class: 'stroke' }), svgElement('path', { d, class: 'hit' }));
+    svg.append(g);
+  }
+  for (const el of sheet.querySelectorAll('.page-sticky')) {
+    if (!marks.stickies.some((s) => s.id === el.dataset.id)) el.remove();
+  }
+  for (const sticky of marks.stickies) {
+    const anchor = blocksByIndex.get(sticky.block);
+    if (!anchor) continue;
+    let el = sheet.querySelector(`.page-sticky[data-id="${sticky.id}"]`);
+    if (!el) {
+      el = element('div', 'page-sticky');
+      el.dataset.id = sticky.id;
+      el.dataset.mark = sticky.id;
+      el.append(element('div', 'page-sticky-text'));
+      sheet.append(el);
+    }
+    el.style.transform = `translate(${anchor.offsetLeft + sticky.dx}px, ${anchor.offsetTop + sticky.dy}px)`;
+    setEditableText(el.firstChild, sticky.text);
+    el.classList.toggle('is-selected', Boolean(selection && selection.page === i && selection.id === sticky.id));
+  }
+  if (mode === 'reading' && focus === i) {
+    sheet.style.height = 'auto';
+    document.body.style.height = `${layout.pageTop + heights[i] + layout.L.pageBottom}px`;
+  }
+}
+
+function deletePageMark(i, id) {
+  const marks = pageMarks(i);
+  const block = marks.blocks.find((b) => b.id === id);
+  if (block) deleteSpace(block.space);
+  marks.ink = marks.ink.filter((k) => k.id !== id);
+  marks.stickies = marks.stickies.filter((k) => k.id !== id);
+  marks.blocks = marks.blocks.filter((k) => k.id !== id);
+  renderPageMarks(i);
+  saveDoc();
+}
+
+function selectPageMark(i, id) {
+  clearSelection();
+  selection = { page: i, id };
+  renderPageMarks(i);
+}
+
+function editPageSticky(i, sticky) {
+  const el = sheetEls[i].querySelector(`.page-sticky[data-id="${sticky.id}"] .page-sticky-text`);
+  editText(el, (text) => {
+    if (!text) {
+      deletePageMark(i, sticky.id);
+      return;
+    }
+    sticky.text = text;
+    saveDoc();
+  });
+}
+
+function editBlockTitle(i, block) {
+  const el = sheetEls[i].querySelector(`.board-block[data-id="${block.id}"] .board-block-title`);
+  editText(el, (text) => {
+    block.title = text;
+    doc.spaces[block.space].title = text;
+    saveDoc();
+  });
+}
+
+function addBoardBlock() {
+  if (mode !== 'reading') return;
+  const i = focus;
+  const line = window.scrollY + window.innerHeight * 0.45 - layout.pageTop;
+  let anchor = blockAnchor(i, line);
+  if (anchor.tagName === 'H1' || anchor.tagName === 'H2' || anchor.classList.contains('meta')) {
+    anchor = contentBlocks(i).find((el) => Number(el.dataset.block) > Number(anchor.dataset.block) && el.tagName !== 'H2') || anchor;
+  }
+  const space = newId('b');
+  doc.spaces[space] = { id: space, title: '', items: [] };
+  const block = { id: newId('o'), after: Number(anchor.dataset.block), space, title: '' };
+  pageMarks(i).blocks.push(block);
+  renderPageMarks(i);
+  mount(space, blockHost(i, block.id), 1);
+  saveDoc();
+  editBlockTitle(i, block);
+}
+
+function onPagePointerDown(event) {
+  if (event.pointerType === 'touch' || event.button !== 0) return;
+  const i = focus;
+  const sheet = sheetEls[i];
+  if (!sheet.contains(event.target)) return;
+  if (event.target.closest('[contenteditable="true"]')) return;
+  if (isEditing()) document.activeElement.blur();
+  const at = sheetPoint(i, event);
+  const block = event.target.closest('.board-block');
+  const stickyEl = event.target.closest('.page-sticky');
+  const markEl = event.target.closest('.page-ink');
+  if (tool === 'select') {
+    if (block && !event.target.closest('.board-block-title')) {
+      const data = pageMarks(i).blocks.find((b) => b.id === block.dataset.id);
+      gesture = { type: 'open-block', data, start: { x: event.clientX, y: event.clientY }, moved: false };
+    } else if (stickyEl) {
+      const sticky = pageMarks(i).stickies.find((s) => s.id === stickyEl.dataset.id);
+      gesture = { type: 'page-sticky', sticky, start: { x: event.clientX, y: event.clientY }, origin: { dx: sticky.dx, dy: sticky.dy }, moved: false };
+    } else if (markEl) {
+      selectPageMark(i, markEl.dataset.mark);
+      return;
+    } else {
+      clearSelection();
+      return;
+    }
+  } else if (tool === 'pen' || tool === 'marker') {
+    const anchor = blockAnchor(i, at.y);
+    gesture = { type: 'page-ink', kind: tool, anchor, points: [[at.x, at.y]], start: { x: event.clientX, y: event.clientY }, moved: false };
+  } else if (tool === 'sticky') {
+    gesture = { type: 'page-sticky-place', at, start: { x: event.clientX, y: event.clientY }, moved: false };
+  }
+  if (gesture) {
+    event.preventDefault();
+    sheet.setPointerCapture(event.pointerId);
+  }
+}
+
+function onPagePointerMove(event) {
+  if (!gesture || event.pointerType === 'touch') return;
+  const i = focus;
+  const dx = event.clientX - gesture.start.x;
+  const dy = event.clientY - gesture.start.y;
+  if (!gesture.moved && Math.hypot(dx, dy) < MOTION.dragThresholdPx) return;
+  gesture.moved = true;
+  if (gesture.type === 'page-sticky') {
+    gesture.sticky.dx = gesture.origin.dx + dx;
+    gesture.sticky.dy = gesture.origin.dy + dy;
+    renderPageMarks(i);
+  } else if (gesture.type === 'page-ink') {
+    const at = sheetPoint(i, event);
+    const last = gesture.points[gesture.points.length - 1];
+    if (Math.hypot(at.x - last[0], at.y - last[1]) >= BOARD.inkMinStepPx) gesture.points.push([at.x, at.y]);
+    const svg = sheetEls[i].querySelector('.page-marks');
+    let draft = svg.querySelector('.page-draft');
+    if (!draft) {
+      draft = svgElement('path', { class: gesture.kind === 'marker' ? 'page-draft is-marker' : 'page-draft' });
+      svg.append(draft);
+    }
+    draft.setAttribute('d', inkPath(gesture.points));
+  }
+}
+
+function onPagePointerUp(event) {
+  if (!gesture || event.pointerType === 'touch') return;
+  const i = focus;
+  const g = gesture;
+  gesture = null;
+  const marks = pageMarks(i);
+  if (g.type === 'open-block') {
+    if (!g.moved && g.data) openBoard({ space: g.data.space, block: g.data, page: i });
+  } else if (g.type === 'page-sticky') {
+    if (g.moved) saveDoc();
+    else selectPageMark(i, g.sticky.id);
+  } else if (g.type === 'page-ink') {
+    const anchor = g.anchor;
+    const points = simplify(g.points, BOARD.inkSimplifyPx).map(([x, y]) => [Math.round((x - anchor.offsetLeft) * 10) / 10, Math.round((y - anchor.offsetTop) * 10) / 10]);
+    if (points.length >= 2) marks.ink.push({ id: newId('k'), kind: g.kind, block: Number(anchor.dataset.block), points });
+    renderPageMarks(i);
+    saveDoc();
+  } else if (g.type === 'page-sticky-place') {
+    const size = layout.W * PAGE_MARKS.stickySize;
+    const anchor = blockAnchor(i, g.at.y);
+    const sticky = { id: newId('s'), block: Number(anchor.dataset.block), dx: g.at.x - size / 2 - anchor.offsetLeft, dy: g.at.y - size / 2 - anchor.offsetTop, text: '' };
+    marks.stickies.push(sticky);
+    renderPageMarks(i);
+    setTool('select');
+    editPageSticky(i, sticky);
+  }
+}
+
+document.addEventListener('dblclick', (event) => {
+  if (mode !== 'reading' || tool !== 'select') return;
+  const i = focus;
+  const stickyEl = event.target.closest('.page-sticky');
+  if (stickyEl) {
+    const sticky = pageMarks(i).stickies.find((s) => s.id === stickyEl.dataset.id);
+    if (sticky) editPageSticky(i, sticky);
+    return;
+  }
+  const titleEl = event.target.closest('.board-block-title');
+  if (titleEl) {
+    const block = pageMarks(i).blocks.find((b) => b.id === titleEl.parentElement.dataset.id);
+    if (block) editBlockTitle(i, block);
+  }
 });
+
+// Keys
 
 window.addEventListener('keydown', (event) => {
   if (isEditing()) {
@@ -1249,20 +2204,20 @@ window.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === 'Escape') {
     if (gesture) return;
-    if (mode === 'reading') {
+    if (tool !== 'select') setTool('select');
+    else if (selection) clearSelection();
+    else {
       event.preventDefault();
-      requestClose();
-    } else if (tool !== 'select') {
-      setTool('select');
-    } else {
-      clearSelection();
+      requestBack();
     }
     return;
   }
-  if (mode !== 'board') return;
-  const shortcut = { v: 'select', l: 'link', p: 'pen', n: 'note', f: 'frame' }[event.key.toLowerCase()];
-  if (shortcut && !layout.kind.startsWith('phone')) {
-    setTool(shortcut);
+  if (mode !== 'board' && mode !== 'reading') return;
+  if (layout.kind === 'phone') return;
+  const entry = currentTools().find((t) => t.key === event.key.toLowerCase());
+  if (entry) {
+    event.preventDefault();
+    setTool(entry.tool);
     return;
   }
   if ((event.key === 'Delete' || event.key === 'Backspace') && selection) {
@@ -1271,10 +2226,10 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
-backButton.addEventListener('click', requestClose);
+backButton.addEventListener('click', requestBack);
 wordmark.addEventListener('click', (event) => {
   event.preventDefault();
-  requestClose();
+  requestBack();
 });
 
 // Touch: one finger pans or opens, two fingers zoom
@@ -1295,8 +2250,16 @@ window.addEventListener(
       touch = { pinch: true, spread: touchSpread(event.touches), center: touchCenter(event.touches), started: false };
     } else if (event.touches.length === 1 && mode === 'board') {
       const t = event.touches[0];
-      const cardEl = event.target.closest('.card');
-      touch = { pinch: false, start: { x: t.clientX, y: t.clientY }, origin: { ...camera }, card: cardEl ? Number(cardEl.dataset.index) : -1, moved: false };
+      const cardEl = activeId === ROOT ? event.target.closest('.card') : null;
+      const boardEl = event.target.closest('.board-card');
+      touch = {
+        pinch: false,
+        start: { x: t.clientX, y: t.clientY },
+        origin: { ...runtime(activeId).camera },
+        card: cardEl ? Number(cardEl.dataset.index) : -1,
+        board: boardEl && boardEl.dataset.space === activeId ? findItem(activeId, boardEl.dataset.item) : null,
+        moved: false,
+      };
     }
   },
   { passive: true },
@@ -1310,14 +2273,16 @@ window.addEventListener(
       event.preventDefault();
       const spread = touchSpread(event.touches);
       const center = touchCenter(event.touches);
-      const factor = Math.pow(spread / touch.spread, MOTION.pinchZoomGain);
+      const factor = spread / touch.spread;
       if (!touch.started) {
         if (mode === 'reading' && factor >= 1) return;
         if (!beginZoomGesture()) return;
         touch.started = true;
       }
       if (!zoomGesture) return;
-      camera = { ...camera, x: camera.x + center.x - touch.center.x, y: camera.y + center.y - touch.center.y };
+      const id = zoomGesture.kind === 'page-out' ? ROOT : zoomGesture.kind === 'board-out' ? zoomGesture.leave.frame.child : activeId;
+      const rt = runtime(id);
+      rt.camera = { ...rt.camera, x: rt.camera.x + center.x - touch.center.x, y: rt.camera.y + center.y - touch.center.y };
       updateZoomGesture(center.x, center.y, factor);
       touch.spread = spread;
       touch.center = center;
@@ -1330,8 +2295,9 @@ window.addEventListener(
       const dy = t.clientY - touch.start.y;
       if (!touch.moved && Math.hypot(dx, dy) < MOTION.dragThresholdPx) return;
       touch.moved = true;
-      camera = { ...camera, x: touch.origin.x + dx, y: touch.origin.y + dy };
-      applyCamera();
+      const rt = runtime(activeId);
+      rt.camera = { ...rt.camera, x: touch.origin.x + dx, y: touch.origin.y + dy };
+      applyCamera(activeId);
     }
   },
   { passive: false },
@@ -1348,7 +2314,9 @@ window.addEventListener('touchend', (event) => {
     return;
   }
   touch = null;
-  if (!t.moved && t.card >= 0 && mode === 'board') requestOpen(t.card);
+  if (t.moved || mode !== 'board') return;
+  if (t.card >= 0) requestOpenPage(t.card);
+  else if (t.board) requestOpenBoard(t.board);
 });
 
 // Outline
@@ -1359,7 +2327,7 @@ function headingY(heading) {
 
 function buildOutline(i) {
   outline.replaceChildren();
-  outlineHeadings = [...sheetEls[i].querySelectorAll('h2')];
+  outlineHeadings = [...sheetEls[i].querySelectorAll(':scope > h2')];
   for (const heading of outlineHeadings) {
     const item = element('button', '', heading.textContent);
     item.type = 'button';
@@ -1374,15 +2342,8 @@ function scrollToY(target) {
     window.scrollTo(0, to);
     return;
   }
-  cancelAnimationFrame(rafId);
   const from = window.scrollY;
-  const start = performance.now();
-  const step = (now) => {
-    const t = clamp01((now - start) / MOTION.outlineScrollMs);
-    window.scrollTo(0, lerp(from, to, MOTION.outlineScroll(t)));
-    if (t < 1 && mode === 'reading') rafId = requestAnimationFrame(step);
-  };
-  rafId = requestAnimationFrame(step);
+  animate(MOTION.outlineScrollMs, MOTION.outlineScroll, (p) => window.scrollTo(0, lerp(from, to, p)), () => {});
 }
 
 function updateOutlineSpy() {
@@ -1402,25 +2363,24 @@ window.addEventListener('scroll', updateOutlineSpy, { passive: true });
 function relayout() {
   if (mode !== 'board' && mode !== 'reading') return;
   const before = measureLayout();
-  if (before !== layout.W) {
-    scaleBoard(board, layout.W / before);
-    returnCamera = null;
-  }
-  renderItems();
+  if (before !== layout.W) scaleDoc(doc, layout.W / before);
+  for (const id of spaces.keys()) renderSpace(id);
   if (mode === 'reading') {
     const i = focus;
+    renderPageMarks(i);
     sheetEls[i].style.height = 'auto';
     document.body.style.height = `${layout.pageTop + heights[i] + layout.L.pageBottom}px`;
-    camera = pageCamera(i, 0);
-    applyCamera();
+    runtime(ROOT).camera = pageCamera(i, 0);
+    applyCamera(ROOT);
     updateOutlineSpy();
   } else {
-    board.cards.forEach((_, i) => {
-      sheetEls[i].style.height = `${layout.clipHeight}px`;
+    doc.cards.forEach((_, i) => {
+      if (i !== focus) sheetEls[i].style.height = `${layout.clipHeight}px`;
     });
-    if (before !== layout.W) camera = layout.kind === 'phone' ? phoneStartCamera() : fitCamera();
-    applyCamera();
+    if (before !== layout.W) runtime(activeId).camera = activeId === ROOT ? rootStartCamera() : boardCamera(activeId);
+    applyCamera(activeId);
   }
+  mountChildren(activeId === ROOT || mode === 'reading' ? ROOT : activeId);
 }
 
 let resizeTimer = 0;
@@ -1447,25 +2407,30 @@ function reveal() {
 
 async function start() {
   buildCards();
-  setTool('select');
   await Promise.all(FACES_TO_MEASURE.map((face) => document.fonts.load(face)));
   await document.fonts.ready;
   measureLayout();
-  board = loadBoard() || initialBoard();
-  renderItems();
+  doc = loadDoc() || initialDoc();
+  runtime(ROOT);
+  pages.forEach((_, i) => renderPageMarks(i));
   sheetEls.forEach((sheet) => {
     sheet.style.height = `${layout.clipHeight}px`;
   });
-  camera = layout.kind === 'phone' ? phoneStartCamera() : fitCamera();
-  applyCamera();
-  setChrome(0);
+  runtime(ROOT).camera = rootStartCamera();
+  applyCamera(ROOT);
+  mountChildren(ROOT);
+  setTool('select');
+  updateChrome();
   const i = pages.findIndex((page) => page.slug === slugFromHash());
   if (i >= 0) {
+    nav.push({ type: 'page', page: i, returnCamera: null, hash: `#/${pages[i].slug}` });
     focus = i;
     markOpen(i, true);
     buildOutline(i);
-    history.replaceState({ slug: pages[i].slug, fromBoard: false }, '', `#/${pages[i].slug}`);
+    history.replaceState({ level: 1 }, '', `#/${pages[i].slug}`);
     enterReading();
+  } else if (location.hash) {
+    history.replaceState({ level: 0 }, '', location.pathname + location.search);
   }
   reveal();
 }
