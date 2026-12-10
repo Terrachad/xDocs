@@ -5,7 +5,8 @@
 import { randomId } from '@/lib/ids';
 import { applyChanges, diff, flatten, isKnown, unflatten } from './records';
 
-export function mountSurface(host, { pages, title, markup, store, readOnly = false }) {
+export function mountSurface(host, { pages: seedPages, title, markup, store, readOnly = false }) {
+let pages = [];
 let destroyed = false;
 const cleanups = [];
 function listen(target, type, handler, options) {
@@ -127,6 +128,8 @@ const SPACE_TOOLS = [
   { tool: 'image', key: 'i', label: 'Image from your files', action: true },
   { tool: 'board', key: 'b', label: 'Board inside this board' },
 ];
+// The surface's own board also makes pages.
+const ROOT_TOOLS = [...SPACE_TOOLS, { tool: 'page', key: 'n', label: 'New page', action: true }];
 
 const PAGE_TOOLS = [
   { tool: 'select', key: 'v', label: 'Read and select' },
@@ -137,6 +140,7 @@ const PAGE_TOOLS = [
 ];
 
 const ICONS = {
+  page: '<path d="M5.5 3.5h8.2a4.8 4.8 0 0 1 4.8 4.8v12.2h-13z"/><path d="M9 10h6M9 14h4"/>',
   select: '<path d="M6.5 3.5v15.2l4.1-3.9 2.9 6.2 2.6-1.2-2.9-6.1h5.6z"/>',
   sticky: '<rect x="4.5" y="4.5" width="15" height="15" rx="3.75"/><path d="M8 10h8M8 14h5"/>',
   'shape-rect': '<rect x="3.5" y="6" width="17" height="12" rx="1.5"/>',
@@ -536,7 +540,71 @@ function recordsDoc(source) {
       }
     }
   }
-  return { spaces: data.spaces, cards, pageMarks: data.pageMarks };
+  const pageEntries = pages.map((page) => ({ id: page.slug, title: page.title, meta: page.meta || '', blocks: page.blocks || [] }));
+  return { pages: pageEntries, spaces: data.spaces, cards, pageMarks: data.pageMarks };
+}
+
+const pagesFrom = (entries = []) =>
+  entries.map((entry) => ({ slug: entry.id, title: entry.title || '', meta: entry.meta || '', blocks: entry.blocks || [] }));
+
+/** Swaps the page cards for a new set of pages, keeping every page that stays where the others point to it. */
+function rebuildPages(next) {
+  const oldIds = pages.map((page) => page.slug);
+  if (selection && selection.space === ROOT) clearSelection();
+  for (const el of [...cardEls, ...labelEls]) el.remove();
+  cardEls.length = 0;
+  sheetEls.length = 0;
+  labelEls.length = 0;
+  heights.length = 0;
+  pages = next;
+  buildCards();
+  pages.forEach((_, i) => measurePage(i));
+  sheetEls.forEach((sheet) => {
+    sheet.style.height = `${layout.clipHeight}px`;
+  });
+  const index = new Map(pages.map((page, i) => [page.slug, i]));
+  for (const frame of nav) if (frame.type === 'page') frame.page = index.has(oldIds[frame.page]) ? index.get(oldIds[frame.page]) : -1;
+  if (nav.some((frame) => frame.type === 'page' && frame.page < 0)) resetToRoot();
+}
+
+/** Changes to the set of pages are made on the records, where pages are named, then drawn again. */
+function editPages(change) {
+  const next = recordsDoc(doc);
+  change(next);
+  rebuildPages(pagesFrom(next.pages));
+  restore(engineDoc(next));
+  commit();
+}
+
+const NEW_PAGE_TITLE = 'Untitled page';
+
+function createPage() {
+  if (viewOnly) return;
+  const id = newId('p');
+  const centre = toWorld(ROOT, layout.vw / 2, layout.vh / 2);
+  const k = CANON / layout.W;
+  editPages((next) => {
+    next.pages.push({ id, title: NEW_PAGE_TITLE, meta: '', blocks: [] });
+    next.cards[id] = { x: toThousandths((centre.x - layout.W / 2) * k), y: toThousandths((centre.y - layout.clipHeight / 2) * k) };
+  });
+  const i = pages.findIndex((page) => page.slug === id);
+  if (i >= 0) select(ROOT, [`card:${i}`]);
+}
+
+function deletePages(indexes) {
+  const ids = new Set(indexes.map((i) => pages[i] && pages[i].slug).filter(Boolean));
+  if (!ids.size || viewOnly) return;
+  editPages((next) => {
+    next.pages = next.pages.filter((page) => !ids.has(page.id));
+    for (const id of ids) {
+      // Boards placed between the page's paragraphs go with it.
+      for (const block of (next.pageMarks[id] && next.pageMarks[id].blocks) || []) delete next.spaces[block.space];
+      delete next.cards[id];
+      delete next.pageMarks[id];
+    }
+    const root = next.spaces[ROOT];
+    if (root) root.items = root.items.filter((item) => ![item.from, item.to].some((end) => end && ids.has(end.page)));
+  });
 }
 
 function engineDoc(shared) {
@@ -613,9 +681,18 @@ function scheduleSync() {
       scheduleSync();
       return;
     }
+    const shared = unflatten(storeRecords);
+    const nextPages = pagesFrom(shared.pages);
+    const pagesChanged = JSON.stringify(nextPages) !== JSON.stringify(pages);
+    // A page changing under someone who is reading waits until they are back on the board.
+    if (pagesChanged && mode !== 'board') {
+      scheduleSync();
+      return;
+    }
     remoteDirty = false;
     syncedRecords = new Map(storeRecords);
-    restore(engineDoc(unflatten(storeRecords)));
+    if (pagesChanged) rebuildPages(nextPages);
+    restore(engineDoc(shared));
   }, MOTION.remoteSyncMs);
 }
 
@@ -1165,7 +1242,7 @@ function updateChrome() {
   outline.style.pointerEvents = reading ? '' : 'none';
   emptyState.hidden = !(!reading && mode === 'board' && spaceData(activeId).items.length === 0 && (inBoard || !doc.cards.length));
   root.classList.toggle('is-reading-page', reading);
-  buildToolbar(reading ? PAGE_TOOLS : SPACE_TOOLS);
+  buildToolbar(currentTools());
   toolbar.style.opacity = '1';
   toolbar.style.visibility = '';
   if (mode !== 'board') sendCursor(null);
@@ -1934,7 +2011,8 @@ function buildToolbar(set) {
 }
 
 function currentTools() {
-  return mode === 'reading' ? PAGE_TOOLS : SPACE_TOOLS;
+  if (mode === 'reading') return PAGE_TOOLS;
+  return activeId === ROOT ? ROOT_TOOLS : SPACE_TOOLS;
 }
 
 function setTool(next) {
@@ -1945,6 +2023,7 @@ function setTool(next) {
   if (entry.action) {
     if (next === 'board' && mode === 'reading') addBoardBlock();
     if (next === 'image' && mode === 'board') imagePicker.click();
+    if (next === 'page' && mode === 'board' && activeId === ROOT) createPage();
     return;
   }
   if (next === tool && next === 'shape') shapeKind = SHAPE_KINDS[(SHAPE_KINDS.indexOf(shapeKind) + 1) % SHAPE_KINDS.length];
@@ -2081,7 +2160,9 @@ function deleteSelection() {
     deletePageMarks(previous.page, previous.ids);
     return;
   }
+  const cards = previous.space === ROOT ? previous.ids.filter((id) => id.startsWith('card:')).map((id) => Number(id.slice(5))) : [];
   deleteItems(previous.space, previous.ids);
+  if (cards.length) deletePages(cards);
   renderSelection(previous);
 }
 
@@ -4018,12 +4099,13 @@ function reveal() {
 async function start() {
   vivid = loadMode();
   applyMode();
+  storeRecords = store.records();
+  pages = storeRecords.size ? pagesFrom(unflatten(storeRecords).pages) : pagesFrom(seedPages.map((page) => ({ ...page, id: page.slug })));
   buildCards();
   await Promise.all(FACES_TO_MEASURE.map((face) => document.fonts.load(face)));
   await document.fonts.ready;
   if (destroyed) return;
   measureLayout();
-  storeRecords = store.records();
   if (!storeRecords.size) {
     const first = flatten(recordsDoc(initialDoc()));
     if (!viewOnly) store.seed(diff(new Map(), first));

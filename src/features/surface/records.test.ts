@@ -1,6 +1,7 @@
 import { applyChanges, diff, flatten, invert, isKnown, unflatten, type SurfaceDoc } from './records';
 
 const doc = (): SurfaceDoc => ({
+  pages: [{ id: 'meetsphere', title: 'MeetSphere', meta: '2025', blocks: [{ h: 'The brief' }] }],
   spaces: {
     root: {
       id: 'root',
@@ -71,6 +72,7 @@ describe('records', () => {
 
 describe('drawing order', () => {
   const three = (): SurfaceDoc => ({
+    pages: [],
     spaces: { root: { id: 'root', title: 'R', items: ['a', 'b', 'c'].map((id) => ({ id, type: 'sticky', x: 0 })) } },
     cards: {},
     pageMarks: {},
@@ -118,8 +120,21 @@ describe('drawing order', () => {
 
   it('never deletes records it does not own', () => {
     const base = flatten(three());
-    base.set('page/p1', { title: 'From a newer version' });
+    base.set('thread/t1', { title: 'From a newer version' });
     const changes = diff(base, flatten(three(), base), isKnown);
     expect(changes).toEqual([]);
+  });
+});
+
+describe('pages', () => {
+  it('come and go as their own records, in board order', () => {
+    const base = flatten(doc());
+    const next = doc();
+    next.pages!.unshift({ id: 'p2', title: 'New page', meta: '', blocks: [] });
+    const changes = diff(base, flatten(next, base));
+    expect(changes.map((c) => c.key)).toEqual(['page/p2']);
+    const records = flatten(doc());
+    applyChanges(records, changes);
+    expect(unflatten(records).pages!.map((page) => page.id)).toEqual(['p2', 'meetsphere']);
   });
 });

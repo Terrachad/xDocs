@@ -71,3 +71,41 @@ test('undo takes back only your own last change', async ({ page }) => {
   await page.keyboard.press('Control+Shift+z');
   await expect(stickies(page)).toHaveText(['Kept', 'Undone']);
 });
+
+test('a new page appears on the board and in the other tab, and deleting it takes it away', async ({ context, page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await expect(page).toHaveURL(/\/s\//);
+  await ready(page);
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await ready(other);
+
+  await page.keyboard.press('n');
+  await expect(page.locator('.card')).toHaveCount(1);
+  await expect(page.locator('.card .sheet h1')).toHaveText('Untitled page');
+  await expect(other.locator('.card')).toHaveCount(1);
+
+  await page.reload();
+  await ready(page);
+  await expect(page.locator('.card')).toHaveCount(1);
+  await page.locator('.card').click();
+  await expect(page).toHaveURL(/#\/p\w+$/);
+  // Escape waits until the page has finished opening.
+  await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
+  await page.waitForTimeout(900);
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/#\/p/);
+  await page.waitForTimeout(1200);
+
+  // Box-select the card from the empty board around it, then delete it.
+  const box = (await page.locator('.card').boundingBox())!;
+  await page.mouse.move(box.x - 40, box.y - 40);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width + 40, box.y + box.height + 40, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator('.card.is-selected')).toHaveCount(1);
+  await page.keyboard.press('Delete');
+  await expect(page.locator('.card')).toHaveCount(0);
+  await expect(other.locator('.card')).toHaveCount(0);
+});

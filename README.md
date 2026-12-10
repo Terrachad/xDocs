@@ -20,7 +20,9 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 - Zoom with a pinch, Ctrl + scroll or the zoom control. Move around with scroll, Space + drag or the middle mouse button.
 - Search the board you are on, pages included.
 
-**On a page**
+**Pages**
+- New page (N) on the surface's board places a page card in view; select it and press Delete to remove it, with any boards between its paragraphs.
+- Pages sync live like everything else: a page made or deleted in one place appears or goes everywhere.
 - Reading mode with native scrolling and an outline that follows you.
 - Pen, highlighter and sticky notes that stay with their paragraph.
 - Boards placed between paragraphs.
@@ -37,7 +39,8 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 | Accounts, surfaces, access checks | Done |
 | Board and page engine in the app | Done |
 | Live sync: every sticky, card and line is its own record, so edits merge | Done |
-| Editable pages | Next |
+| Pages made and deleted on the surface | Done |
+| Writing on pages, together | Next |
 | Sharing with roles, by email or link, with guest entry | Done |
 | Live cursors and who is here | Done |
 | Comments | Later |
@@ -128,7 +131,7 @@ prototype/
 
 ## How live sync works
 
-A surface is one Liveblocks room. Its content is kept as flat records, one for each space, item, page card and page mark, with geometry in units that are the same on every screen. The engine edits its own copy; on every finished change it sends only the records that differ, as one step of undo. Changes from other people wait while you are in the middle of a drag or typing, then land together. The server checks each person's access to a surface before it lets them into the room, and people who can only view or comment get a read-only room.
+A surface is one Liveblocks room. Its content is kept as flat records, one for each page, space, item, page card and page mark, with geometry in units that are the same on every screen. The engine edits its own copy; on every finished change it sends only the records that differ, as one step of undo. Changes from other people wait while you are in the middle of a drag or typing, then land together. The server checks each person's access to a surface before it lets them into the room, and people who can only view or comment get a read-only room.
 
 ## Design
 
