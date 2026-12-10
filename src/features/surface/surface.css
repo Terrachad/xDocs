@@ -1927,3 +1927,76 @@ html.kind-phone .view-only-note {
   top: 20px;
   right: 76px;
 }
+
+/* Other people: a pointer in their colour with their name, and a row of name tags. */
+.peers {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.peer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+
+.peer svg {
+  display: block;
+  width: 20px;
+  height: 22px;
+  fill: var(--peer);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.peer-name {
+  position: absolute;
+  left: 14px;
+  top: 18px;
+  padding: 3px 8px 4px;
+  border-radius: 6px;
+  background: var(--peer);
+  color: var(--ink);
+  font: 500 12px/1.2 var(--text);
+  white-space: nowrap;
+}
+
+.here {
+  position: fixed;
+  left: max(var(--side), 140px);
+  /* Centred on the badge beside it. */
+  bottom: 17px;
+  z-index: 6;
+  display: flex;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.here[hidden] {
+  display: none;
+}
+
+.here-tag,
+.here-more {
+  padding: 5px 10px 6px;
+  border-radius: 999px;
+  background: var(--peer, var(--board-hover));
+  color: var(--ink);
+  font: 500 13px/1.2 var(--text);
+}
+
+.here-more {
+  color: var(--board-fg);
+}
+
+html:not(.is-vivid) .peer svg,
+html:not(.is-vivid) .peer-name,
+html:not(.is-vivid) .here-tag {
+  filter: grayscale(1);
+}
+

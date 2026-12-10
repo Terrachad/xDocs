@@ -635,6 +635,7 @@ function applyCamera(id = activeId) {
   if (id === activeId && rt.dots) renderDots();
   if (id === activeId) zoomLevel.textContent = `${Math.round(z * 100)}%`;
   if (id === activeId && !selectionBar.hidden) positionSelectionBar();
+  if (id === activeId) renderPeers();
   for (const child of childSpaces(id)) {
     const crt = spaces.get(child.space);
     if (crt && crt.host) crt.world.style.setProperty('--z', String(z * crt.mini.m));
@@ -1154,6 +1155,8 @@ function updateChrome() {
   buildToolbar(reading ? PAGE_TOOLS : SPACE_TOOLS);
   toolbar.style.opacity = '1';
   toolbar.style.visibility = '';
+  if (mode !== 'board') sendCursor(null);
+  renderPeers();
 }
 
 function backTarget() {
@@ -3307,6 +3310,81 @@ function requestOpenBoard(item) {
 }
 
 viewport.addEventListener('pointerdown', onPointerDown);
+// Other people: their pointers on the board you are looking at, and their names in a row.
+const peerLayer = element('div', 'peers');
+const hereRow = element('div', 'here');
+hereRow.setAttribute('aria-label', 'Also here');
+host.append(peerLayer, hereRow);
+const peerEls = new Map();
+let peers = [];
+const PEER_ARROW = 'M2 2 L2 17 L6.6 12.8 L9.6 19.4 L12.4 18.1 L9.5 11.7 L15.6 11.4 Z';
+
+function renderPeers() {
+  // People can be here before this screen has measured itself; they are drawn once it has.
+  if (!layout || !doc) return;
+  const { x, y, z } = runtime(activeId).camera;
+  const scale = (layout.W / CANON) * z;
+  const shown = new Set();
+  for (const peer of mode === 'board' ? peers : []) {
+    if (!peer.cursor || peer.cursor.space !== activeId) continue;
+    let el = peerEls.get(peer.key);
+    if (!el) {
+      el = element('div', 'peer');
+      const arrow = svgElement('svg', { viewBox: '0 0 20 22', 'aria-hidden': 'true' });
+      arrow.append(svgElement('path', { d: PEER_ARROW }));
+      el.append(arrow, element('span', 'peer-name'));
+      peerLayer.append(el);
+      peerEls.set(peer.key, el);
+    }
+    el.lastChild.textContent = peer.name;
+    el.style.setProperty('--peer', `var(--${peer.colour})`);
+    el.style.transform = `translate(${peer.cursor.x * scale + x}px, ${peer.cursor.y * scale + y}px)`;
+    shown.add(peer.key);
+  }
+  for (const [key, el] of peerEls) {
+    if (!shown.has(key)) {
+      el.remove();
+      peerEls.delete(key);
+    }
+  }
+}
+
+const HERE_SHOWN = 4;
+function renderHere() {
+  hereRow.replaceChildren(
+    ...peers.slice(0, HERE_SHOWN).map((peer) => {
+      const tag = element('span', 'here-tag', peer.name.split(' ')[0]);
+      tag.title = peer.name;
+      tag.style.setProperty('--peer', `var(--${peer.colour})`);
+      return tag;
+    }),
+  );
+  if (peers.length > HERE_SHOWN) hereRow.append(element('span', 'here-more', `+${peers.length - HERE_SHOWN}`));
+  hereRow.hidden = !peers.length;
+}
+
+const unsubscribePeers = store.onPeers((next) => {
+  peers = next;
+  renderPeers();
+  renderHere();
+});
+cleanups.push(unsubscribePeers);
+
+let lastCursor = null;
+function sendCursor(cursor) {
+  const key = cursor && `${cursor.space}|${cursor.x}|${cursor.y}`;
+  if (key === lastCursor) return;
+  lastCursor = key;
+  store.setCursor(cursor);
+}
+listen(viewport, 'pointermove', (event) => {
+  if (event.pointerType === 'touch' || mode !== 'board') return;
+  const at = toWorld(activeId, event.clientX, event.clientY);
+  const k = CANON / layout.W;
+  sendCursor({ space: activeId, x: Math.round(at.x * k), y: Math.round(at.y * k) });
+});
+listen(viewport, 'pointerleave', () => sendCursor(null));
+
 listen(window, 'pointermove', onPointerMove);
 listen(window, 'pointerup', onPointerUp);
 viewport.addEventListener('pointercancel', (event) => {

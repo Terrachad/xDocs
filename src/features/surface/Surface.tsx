@@ -35,8 +35,9 @@ export function Surface({ id, title, sample, live, readOnly, canShare }: Surface
 
     (async () => {
       if (live) {
-        const client = createClient({ authEndpoint: '/api/liveblocks-auth', throttle: 16 });
-        const entered = client.enterRoom(roomOf(id), { initialPresence: {} });
+        // The free plan's badge sits bottom left, clear of the tools and the zoom; the row of people starts after it.
+        const client = createClient({ authEndpoint: '/api/liveblocks-auth', throttle: 16, badgeLocation: 'bottom-left' });
+        const entered = client.enterRoom(roomOf(id), { initialPresence: { cursor: null } });
         leave = entered.leave;
         store = await liveStore(entered.room);
       } else {

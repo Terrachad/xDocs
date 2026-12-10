@@ -4,6 +4,20 @@
 import { LiveMap, type LsonObject, type Room, type StorageUpdate } from '@liveblocks/client';
 import { applyChanges, diff, invert, type Change, type Json, type Records } from './records';
 
+/** A pointer on a board, in the store's canonical units. */
+export type Cursor = { space: string; x: number; y: number };
+/** Someone else here now. Their colour is one of the board palette's names. */
+export type Peer = { key: string; name: string; colour: string; cursor: Cursor | null };
+
+const PEER_COLOURS = ['coral', 'sky', 'mint', 'lilac', 'tangerine', 'lemon'];
+
+/** The same person keeps the same colour on every screen. */
+export function colourFor(id: string): string {
+  let hash = 0;
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) | 0;
+  return PEER_COLOURS[Math.abs(hash) % PEER_COLOURS.length]!;
+}
+
 export interface SurfaceStore {
   /** Is this shared with other people as they edit? */
   readonly live: boolean;
@@ -17,6 +31,10 @@ export interface SurfaceStore {
   redo(): void;
   /** Changes that did not come from apply(): someone else, another tab, or undo and redo. */
   subscribe(listener: (changes: Change[]) => void): () => void;
+  /** Where this person's pointer is, for the others to see. */
+  setCursor(cursor: Cursor | null): void;
+  /** Everyone else here, now and whenever that changes. */
+  onPeers(listener: (peers: Peer[]) => void): () => void;
   destroy(): void;
 }
 
@@ -90,6 +108,9 @@ export function localStore(surfaceId: string): SurfaceStore {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    // Nobody else can be here without live sync.
+    setCursor() {},
+    onPeers: () => () => {},
     destroy() {
       window.removeEventListener('storage', onStorage);
       listeners.clear();
@@ -153,6 +174,22 @@ export async function liveStore(room: Room): Promise<SurfaceStore> {
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    setCursor(cursor) {
+      room.updatePresence({ cursor });
+    },
+    onPeers(listener) {
+      const send = () =>
+        listener(
+          room.getOthers().map((other) => ({
+            key: String(other.connectionId),
+            name: (other.info as { name?: string } | undefined)?.name ?? 'Someone',
+            colour: colourFor(other.id ?? String(other.connectionId)),
+            cursor: ((other.presence as { cursor?: Cursor | null }).cursor ?? null) as Cursor | null,
+          })),
+        );
+      send();
+      return room.subscribe('others', send);
     },
     destroy() {
       unsubscribe();

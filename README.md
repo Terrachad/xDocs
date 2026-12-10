@@ -9,6 +9,7 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 - Home lists every surface you own or were let into. Start one empty, or open the sample: five case pages arranged on a board.
 - Share a surface by email with people who have an account, or by link with anyone. Each link carries a role: view or edit. Someone without an account can open a link as a guest with just a name.
 - The owner sees everyone with access, changes their role or removes them, and can turn a link off.
+- Everyone on a surface sees the others' pointers on the board they are looking at, in each person's own colour with their name, and a row of who is here.
 - A surface opens only for its owner and the people it is shared with; viewers get it read only.
 
 **On a board**
@@ -38,7 +39,7 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 | Live sync: every sticky, card and line is its own record, so edits merge | Done |
 | Editable pages | Next |
 | Sharing with roles, by email or link, with guest entry | Done |
-| Live cursors and who is here | Next |
+| Live cursors and who is here | Done |
 | Comments | Later |
 
 ## Stack
