@@ -1,0 +1,12 @@
+# Deploys from a working folder send only what the repository tracks: never secrets or local data.
+.env*
+!.env.example
+.data/
+.next/
+.next-*/
+captures/
+test-results/
+playwright-report/
+coverage/
+.wrangler/
+.dev.vars
