@@ -1,4 +1,4 @@
-import { applyChanges, diff, flatten, invert, unflatten, type SurfaceDoc } from './records';
+import { applyChanges, diff, flatten, invert, isKnown, unflatten, type SurfaceDoc } from './records';
 
 const doc = (): SurfaceDoc => ({
   spaces: {
@@ -66,5 +66,60 @@ describe('records', () => {
     const records = flatten(before);
     applyChanges(records, diff(flatten(before), flatten(after)));
     expect(unflatten(records).spaces.root!.items.map((item) => item.id)).toEqual(['sB', 'l1', 'sA']);
+  });
+});
+
+describe('drawing order', () => {
+  const three = (): SurfaceDoc => ({
+    spaces: { root: { id: 'root', title: 'R', items: ['a', 'b', 'c'].map((id) => ({ id, type: 'sticky', x: 0 })) } },
+    cards: {},
+    pageMarks: {},
+  });
+  const ids = (doc: SurfaceDoc) => doc.spaces.root!.items.map((item) => item.id);
+
+  it('rewrites only the item that moved or went', () => {
+    const base = flatten(three());
+    const removed = three();
+    removed.spaces.root!.items.shift();
+    expect(diff(base, flatten(removed, base)).map((c) => c.key)).toEqual(['item/root/a']);
+
+    const moved = three();
+    moved.spaces.root!.items.unshift(moved.spaces.root!.items.pop()!);
+    expect(diff(base, flatten(moved, base)).map((c) => c.key)).toEqual(['item/root/c']);
+  });
+
+  it('merges a delete and a move made at the same time, in either order', () => {
+    const base = flatten(three());
+    const mine = three();
+    mine.spaces.root!.items.shift();
+    const theirs = three();
+    theirs.spaces.root!.items[2]!.x = 50;
+    theirs.spaces.root!.items.unshift(theirs.spaces.root!.items.pop()!);
+    const a = diff(base, flatten(mine, base));
+    const b = diff(base, flatten(theirs, base));
+    for (const [first, second] of [[a, b], [b, a]] as const) {
+      const shared = flatten(three());
+      applyChanges(shared, first);
+      applyChanges(shared, second);
+      const doc = unflatten(shared);
+      expect(ids(doc)).toEqual(['c', 'b']);
+      expect(doc.spaces.root!.items[0]!.x).toBe(50);
+    }
+  });
+
+  it('places new items between their neighbours', () => {
+    const base = flatten(three());
+    const added = three();
+    added.spaces.root!.items.splice(1, 0, { id: 'n', type: 'sticky', x: 0 });
+    const records = flatten(added, base);
+    expect(diff(base, records).map((c) => c.key)).toEqual(['item/root/n']);
+    expect(ids(unflatten(records))).toEqual(['a', 'n', 'b', 'c']);
+  });
+
+  it('never deletes records it does not own', () => {
+    const base = flatten(three());
+    base.set('page/p1', { title: 'From a newer version' });
+    const changes = diff(base, flatten(three(), base), isKnown);
+    expect(changes).toEqual([]);
   });
 });

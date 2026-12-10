@@ -38,6 +38,14 @@ test('two tabs of one surface follow each other, and the board outlives a reload
   await other.mouse.up();
   await expect.poll(() => stickies(page).getAttribute('style')).not.toBe(before);
 
+  // Moving it back in the first tab, after taking in the other tab's move, writes that one sticky only.
+  const back = (await stickies(page).boundingBox())!;
+  await page.mouse.move(back.x + back.width / 2, back.y + back.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(back.x + back.width / 2 - 120, back.y + back.height / 2 - 40, { steps: 8 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => (document.querySelector('.surface-host') as HTMLElement & { lastCommitSize?: number }).lastCommitSize)).toBe(1);
+
   await page.reload();
   await ready(page);
   await expect(stickies(page)).toHaveText(['Written in the first tab']);

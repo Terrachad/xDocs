@@ -3,7 +3,7 @@
 // What it draws is kept in `store` (see store.ts) as flat records, so several people can edit at once.
 
 import { randomId } from '@/lib/ids';
-import { applyChanges, diff, flatten, unflatten } from './records';
+import { applyChanges, diff, flatten, isKnown, unflatten } from './records';
 
 export function mountSurface(host, { pages, title, markup, store, readOnly = false }) {
 let destroyed = false;
@@ -541,6 +541,7 @@ function recordsDoc(source) {
 
 function engineDoc(shared) {
   const data = JSON.parse(JSON.stringify(shared));
+  const parked = new Set();
   const index = new Map(pages.map((page, i) => [page.slug, i]));
   let fallback = null;
   data.cards = pages.map((page, i) => {
@@ -550,8 +551,12 @@ function engineDoc(shared) {
   });
   data.spaces[ROOT] = data.spaces[ROOT] || { id: ROOT, title, items: [] };
   for (const space of Object.values(data.spaces)) {
-    // A line to a page this surface no longer has would point nowhere.
-    space.items = space.items.filter((item) => [item.from, item.to].every((end) => !end || end.page === undefined || index.has(end.page)));
+    // A line to a page this screen does not have would point nowhere: it waits, untouched.
+    space.items = space.items.filter((item) => {
+      const drawable = [item.from, item.to].every((end) => !end || end.page === undefined || index.has(end.page));
+      if (!drawable) parked.add(`item/${space.id}/${item.id}`);
+      return drawable;
+    });
     for (const item of space.items) {
       for (const end of [item.from, item.to]) {
         if (end && end.page !== undefined) {
@@ -561,6 +566,7 @@ function engineDoc(shared) {
       }
     }
   }
+  parkedKeys = parked;
   return scaleDoc(data, layout.W / CANON);
 }
 
@@ -572,10 +578,17 @@ let remoteDirty = false;
 let syncTimer = 0;
 let unsubscribeStore = null;
 
+// Records this screen cannot draw (a newer version's, or a line to a page it does not have) are
+// never deleted by its commits.
+let parkedKeys = new Set();
+const owned = (key) => isKnown(key) && !parkedKeys.has(key);
+
 function commit() {
-  const now = flatten(recordsDoc(doc));
-  const changes = diff(syncedRecords, now);
+  const now = flatten(recordsDoc(doc), syncedRecords);
+  const changes = diff(syncedRecords, now, owned);
+  for (const [key, value] of syncedRecords) if (!now.has(key) && !owned(key)) now.set(key, value);
   syncedRecords = now;
+  host.lastCommitSize = changes.length;
   if (!changes.length || viewOnly) return;
   applyChanges(storeRecords, changes);
   store.apply(changes);
