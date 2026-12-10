@@ -1,0 +1,80 @@
+:root {
+  --ink: #000;
+  --paper: #fff;
+  --board-bg: #000;
+  --board-fg: #fff;
+  --board-muted: rgba(255, 255, 255, 0.56);
+  --board-strong: rgba(255, 255, 255, 0.86);
+  --board-hover: rgba(255, 255, 255, 0.14);
+  --muted-on-paper: rgba(0, 0, 0, 0.56);
+  --rule-on-paper: rgba(0, 0, 0, 0.14);
+  --frame-line: rgba(255, 255, 255, 0.34);
+  --lemon: #ffe14d;
+  --tangerine: #ff8c42;
+  --coral: #ff5d73;
+  --sky: #4fb3ff;
+  --mint: #38d996;
+  --lilac: #b49bff;
+  --hover-ms: 220ms;
+  --hover-curve: cubic-bezier(0.3, 0.7, 0.3, 1);
+  --display: var(--font-unbounded), system-ui, sans-serif;
+  --text: var(--font-onest), system-ui, sans-serif;
+  --stroke: 2.25px;
+  --side: clamp(20px, 3.2vw, 48px);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--board-bg);
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--board-bg);
+  color: var(--board-fg);
+  font-family: var(--text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+kbd {
+  font-family: var(--text);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  padding: 2px 6px;
+  border: 1.5px solid currentColor;
+  border-radius: 6px;
+  opacity: 0.6;
+}
+
+:focus-visible {
+  outline: 2px solid var(--lemon);
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+  }
+}

@@ -1,0 +1,119 @@
+.home {
+  padding: 120px var(--side) 80px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: clamp(34px, 4.4vw, 64px);
+  letter-spacing: -0.025em;
+  line-height: 1;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 15px;
+  color: var(--board-muted);
+}
+
+.signOut {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--board-fg);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.grid {
+  margin: 48px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 20px;
+}
+
+.new,
+.card {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 20px 22px;
+  text-align: left;
+  text-decoration: none;
+  transition: transform var(--hover-ms) var(--hover-curve), border-color var(--hover-ms) var(--hover-curve);
+}
+
+.new {
+  border: var(--stroke) dashed var(--frame-line);
+  background: none;
+  font-weight: 500;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.plus {
+  position: relative;
+  width: 28px;
+  height: 28px;
+}
+
+.plus::before,
+.plus::after {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  height: var(--stroke);
+  margin-top: calc(var(--stroke) / -2);
+  background: currentColor;
+  border-radius: 2px;
+}
+
+.plus::after {
+  transform: rotate(90deg);
+}
+
+.card {
+  border: var(--stroke) solid var(--board-fg);
+}
+
+.cardTitle {
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: 20px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.meta {
+  font-size: 13px;
+  color: var(--board-muted);
+}
+
+@media (hover: hover) {
+  .new:hover,
+  .card:hover {
+    transform: translateY(-3px);
+  }
+
+  .new:hover {
+    border-color: var(--board-fg);
+  }
+}

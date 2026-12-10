@@ -1,0 +1,146 @@
+/* The form is a page on the board: the same white sheet the surface opens into. */
+
+.board {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 120px var(--side) 64px;
+}
+
+.page {
+  width: min(560px, 100%);
+  padding: clamp(28px, 4vw, 48px);
+  border-radius: 18px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: clamp(30px, 3.4vw, 42px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.lede {
+  margin: 14px 0 0;
+  max-width: 40ch;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--muted-on-paper);
+}
+
+.fields {
+  margin-top: 36px;
+  display: grid;
+  gap: 22px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.field span {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted-on-paper);
+}
+
+.field input {
+  width: 100%;
+  padding: 8px 0 10px;
+  border: 0;
+  border-bottom: var(--stroke) solid var(--rule-on-paper);
+  background: transparent;
+  font-size: 18px;
+  outline: none;
+  transition: border-color var(--hover-ms) var(--hover-curve);
+}
+
+.field input:focus {
+  border-bottom-color: var(--ink);
+}
+
+.error {
+  min-height: 1.4em;
+  margin: 0;
+  font-size: 14px;
+  color: #c0182f;
+}
+
+.foot {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.submit {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+  font-size: 16px;
+  cursor: pointer;
+  transition: transform var(--hover-ms) var(--hover-curve);
+}
+
+.submit:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+@media (hover: hover) {
+  .submit:not(:disabled):hover {
+    transform: translateY(-2px);
+  }
+}
+
+.switch {
+  margin: 0;
+  font-size: 15px;
+  color: var(--muted-on-paper);
+}
+
+.switch a {
+  color: var(--ink);
+  font-weight: 500;
+  text-underline-offset: 3px;
+}
+
+.providers {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1.5px solid var(--rule-on-paper);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.provider {
+  padding: 11px 16px;
+  border: var(--stroke) solid var(--ink);
+  border-radius: 999px;
+  background: transparent;
+  font-weight: 500;
+  font-size: 15px;
+  cursor: pointer;
+  transition: background-color var(--hover-ms) var(--hover-curve), color var(--hover-ms) var(--hover-curve);
+}
+
+@media (hover: hover) {
+  .provider:hover {
+    background: var(--ink);
+    color: var(--paper);
+  }
+}

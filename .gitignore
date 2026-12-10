@@ -1,6 +1,26 @@
-captures/
+# secrets: only .env.example is tracked
+.env*
+!.env.example
+
+# dependencies and builds
 node_modules/
-.env*.local
+.next/
+.next-*/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# test output
+test-results/
+playwright-report/
+playwright/.cache/
+
+# local data and captures
+.data/
+captures/
+
+# local tooling
+.vscode/
 .DS_Store
 Thumbs.db
-.env
