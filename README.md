@@ -2,6 +2,8 @@
 
 Pages and boards on one surface. A surface holds pages and boards side by side. Pull back from a page and it shrinks into its card on the board; push into any card and you are back inside it. Boards open into boards of their own, and pages take mark-up and boards between their paragraphs.
 
+Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
+
 ## Features
 
 **Accounts and surfaces**
@@ -74,6 +76,7 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 | Sharing with roles, by email or link, with guest entry | Done |
 | Live cursors and who is here | Done |
 | Own sync server on Cloudflare (Yjs), images kept with their surface | Done |
+| Live: the app on Vercel in Frankfurt next to the database, the sync server on Cloudflare | Done |
 
 ## Stack
 
@@ -181,10 +184,10 @@ Comments are not in the room either: they live in the app's database, because pe
 
 The app goes on Vercel, the sync server on Cloudflare, and the database stays on Neon. All three have free plans that fit a personal site, and none of them bills when a limit is reached: the service pauses or refuses instead. Vercel's Hobby plan is for personal, non-commercial use.
 
-1. **Sync server.** With a Cloudflare account, run `npx wrangler login`, then `npm run sync:deploy`. Make a secret with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` and give it to the Worker with `npx wrangler secret put SYNC_SECRET --config sync/wrangler.toml`. The Worker's address (`https://xdocs-sync.<your-subdomain>.workers.dev`) becomes `SYNC_URL` with `wss://` in front instead of `https://`.
-2. **Database.** `npm run db:migrate` with the Neon `DATABASE_URL`.
-3. **App.** Import the repository on Vercel and set `DATABASE_URL`, `BETTER_AUTH_SECRET` (a new random string), `BETTER_AUTH_URL` (the site's address), `SYNC_URL` and `SYNC_SECRET` (the same secret as the Worker's), and the GitHub or Google sign-in keys if used.
-4. **Domain.** Add the domain in the Vercel project's settings and enter the DNS records Vercel shows at the domain's registrar (for example Hostinger's DNS zone editor). Then update `BETTER_AUTH_URL` and the GitHub and Google callback addresses to the domain.
+1. **Sync server.** With a Cloudflare account, run `npx wrangler login`. Make a secret with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`, put it in a JSON file outside the repository as `{"SYNC_SECRET": "..."}`, and run `npm run sync:deploy -- --secrets-file <that file>`. The Worker's address (`https://xdocs-sync.<account>.workers.dev`) becomes `SYNC_URL`, with `wss://` in front instead of `https://`. A custom domain for the Worker needs the domain's DNS on Cloudflare; the workers.dev address works without it.
+2. **Database.** `npm run db:migrate` with Neon's pooled address as `DATABASE_URL` (`-pooler` in the host name), since Vercel runs many short-lived servers.
+3. **App.** `vercel.json` sets Next.js and the Frankfurt region, next to the database; change `regions` to match yours. Create a Vercel project and set these for Production: `DATABASE_URL`, `BETTER_AUTH_SECRET` (a new random string), `BETTER_AUTH_URL` (the site's address), `SYNC_URL`, `SYNC_SECRET` (the Worker's), and the GitHub or Google sign-in keys if used. Then connect the GitHub repository in the project's settings, or deploy with `vercel deploy --prod`; `.vercelignore` keeps secrets and local data out of uploads from a working folder.
+4. **Domain.** Add the domain to the project with `vercel domains add <domain> <project>` and create the record `vercel domains verify <domain>` asks for at the DNS host: for a subdomain, one CNAME record. Vercel issues the certificate once the record is live. If GitHub or Google sign-in is used, add `<domain>/api/auth/callback/github` and `/google` to their apps.
 
 ## Design
 
