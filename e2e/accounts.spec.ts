@@ -1,0 +1,67 @@
+import { expect, test } from '@playwright/test';
+
+const password = () => `pw-${Math.random().toString(36).slice(2, 12)}`;
+const email = (tag: string) => `${tag}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.test`;
+
+test('signed out, every screen leads to sign in', async ({ page }) => {
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/sign-in\?next=%2F/);
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  // No keys in the test server, so no third-party buttons.
+  await expect(page.getByText(/Continue with/)).toHaveCount(0);
+});
+
+test('make an account, make a surface, sign out, sign back in', async ({ page }) => {
+  const address = email('maker');
+  const secret = password();
+  await page.goto('/sign-in');
+  await page.getByRole('link', { name: 'Make an account' }).click();
+  await expect(page.getByRole('heading', { name: 'Make your account' })).toBeVisible();
+  await page.getByLabel('Name').fill('Олена Тест');
+  await page.getByLabel('Email').fill(address);
+  await page.getByLabel(/^Password/).fill(secret);
+  await page.keyboard.press('Enter');
+
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('heading', { name: 'Surfaces' })).toBeVisible();
+  await expect(page.getByText('Олена Тест')).toBeVisible();
+
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await expect(page).toHaveURL(/\/s\/[0-9a-zA-Z]{14}$/);
+  await page.goto('/');
+  await expect(page.locator('a[href^="/s/"]')).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/sign-in/);
+
+  await page.getByLabel('Email').fill(address);
+  await page.getByLabel(/^Password/).fill('not-the-password');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('form').getByRole('alert')).toHaveText('That email and password don’t match.');
+
+  await page.getByLabel(/^Password/).fill(secret);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('a[href^="/s/"]')).toHaveCount(1);
+});
+
+test('nobody else can open your surface', async ({ browser, page }) => {
+  await page.goto('/sign-in?mode=create');
+  await page.getByLabel('Name').fill('Owner');
+  await page.getByLabel('Email').fill(email('owner'));
+  await page.getByLabel(/^Password/).fill(password());
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await expect(page).toHaveURL(/\/s\//);
+  const surface = new URL(page.url()).pathname;
+
+  const other = await (await browser.newContext()).newPage();
+  await other.goto('/sign-in?mode=create');
+  await other.getByLabel('Name').fill('Someone else');
+  await other.getByLabel('Email').fill(email('other'));
+  await other.getByLabel(/^Password/).fill(password());
+  await other.keyboard.press('Enter');
+  await expect(other).toHaveURL('/');
+  const response = await other.goto(surface);
+  expect(response?.status()).toBe(404);
+});
