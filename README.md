@@ -24,7 +24,9 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 - Boards inside boards, shown live in their cards, to any depth.
 - Box selection, resize handles, alignment, front and back, copy, cut, paste, duplicate, nudge, and undo with redo.
 - Zoom with a pinch, Ctrl + scroll or the zoom control. Move around with scroll, Space + drag or the middle mouse button.
-- On a phone the tools sit in one row along the bottom. With a drawing tool a finger draws; with Select it moves the board, and two fingers pinch.
+- On a touch screen a tap selects and brings up the selection bar (colour, front and back, duplicate, delete); a finger on something selected moves it and its handles resize it, a second tap writes in it, and a finger anywhere else moves the board. Two fingers pinch, and a drawing tool turns a finger into a pen.
+- Undo and redo buttons on touch screens, which have no keyboard for Ctrl+Z.
+- On a phone the tools sit in one row along the bottom, fading at the edge where more of them wait.
 - Search the board you are on, pages included.
 
 **Pages**
@@ -52,6 +54,11 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 - New comments reach everyone on the surface as they are posted.
 
 **Throughout**
+- Laid out for every screen: phones upright and on their side, tablets both ways, laptops and wide desktops, checked screen by screen in each.
+- Deleting a surface, a page, a comment or the account asks first, in the app's own dialog; the safe answer is the default.
+- When the connection to the sync server drops, a note says so, and leaving the tab before it is back asks first, so no edit is lost.
+- A surface shows the wordmark's D while its room answers, instead of a blank screen.
+- Installable on a phone's home screen, opening on its own like an app.
 - Every page and board has its own address; reload or Back climbs out one level at a time.
 - A vivid mode in colour, and a Focus switch for black and white.
 - The full keyboard set is behind the `?` button.
