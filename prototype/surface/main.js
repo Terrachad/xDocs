@@ -617,6 +617,28 @@ function linkGeometry(spaceId, link) {
   const a = endCenter(spaceId, link.from);
   const b = endCenter(spaceId, link.to);
   const gap = layout.W * BOARD.linkGap;
+  if (link.style === 'elbow' && r1 && r2) {
+    const overlapX = [Math.max(r1.x, r2.x), Math.min(r1.x + r1.w, r2.x + r2.w)];
+    const overlapY = [Math.max(r1.y, r2.y), Math.min(r1.y + r1.h, r2.y + r2.h)];
+    const below = r2.y >= r1.y + r1.h;
+    const above = r2.y + r2.h <= r1.y;
+    const right = r2.x >= r1.x + r1.w;
+    const left = r2.x + r2.w <= r1.x;
+    if (overlapX[1] - overlapX[0] > 0 && (below || above)) {
+      const x = (overlapX[0] + overlapX[1]) / 2;
+      const sy = below ? 1 : -1;
+      const p1 = { x, y: (below ? r1.y + r1.h : r1.y) + sy * gap };
+      const p2 = { x, y: (below ? r2.y : r2.y + r2.h) - sy * gap };
+      return { line: `M${p1.x} ${p1.y}V${p2.y}`, head: arrowHead(p2, 0, sy), mid: { x, y: (p1.y + p2.y) / 2 } };
+    }
+    if (overlapY[1] - overlapY[0] > 0 && (right || left)) {
+      const y = (overlapY[0] + overlapY[1]) / 2;
+      const sx = right ? 1 : -1;
+      const p1 = { x: (right ? r1.x + r1.w : r1.x) + sx * gap, y };
+      const p2 = { x: (right ? r2.x : r2.x + r2.w) - sx * gap, y };
+      return { line: `M${p1.x} ${p1.y}H${p2.x}`, head: arrowHead(p2, sx, 0), mid: { x: (p1.x + p2.x) / 2, y } };
+    }
+  }
   if (link.style === 'elbow') {
     const horizontal = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
     const sx = Math.sign(b.x - a.x) || 1;
