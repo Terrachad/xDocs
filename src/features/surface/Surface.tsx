@@ -1,6 +1,6 @@
 'use client';
 
-import { createClient } from '@liveblocks/client';
+import { createClient, LiveMap } from '@liveblocks/client';
 import { useEffect, useRef, useState } from 'react';
 import { buildPreview } from '@/lib/preview';
 import { roomOf } from '@/lib/rooms';
@@ -30,6 +30,18 @@ type SurfaceProps = {
   /** A surface this one is a fresh copy of: its content is copied in before the board opens. */
   copyFrom?: string | null;
 };
+
+let client: ReturnType<typeof createClient> | null = null;
+
+/**
+ * One Liveblocks client for the page. Mounting the surface twice (as React does in development) then
+ * shares one connection to the room, and a new room's storage is made once, not raced by two connections.
+ */
+function liveClient() {
+  // The free plan's badge sits bottom left, clear of the tools and the zoom; the row of people starts after it.
+  client ??= createClient({ authEndpoint: '/api/liveblocks-auth', throttle: 16, badgeLocation: 'bottom-left' });
+  return client;
+}
 
 /**
  * Opens the surface's store (its Liveblocks room when live sync is set up, this browser otherwise),
@@ -61,14 +73,23 @@ export function Surface({ id, title, template, live, readOnly, canShare, copyFro
     window.addEventListener('pagehide', sendPreview);
 
     (async () => {
-      // The free plan's badge sits bottom left, clear of the tools and the zoom; the row of people starts after it.
-      const client = live ? createClient({ authEndpoint: '/api/liveblocks-auth', throttle: 16, badgeLocation: 'bottom-left' }) : null;
+      const client = live ? liveClient() : null;
       const open = async (surfaceId: string) => {
         if (!client) return { store: localStore(surfaceId), leave: () => {} };
-        const entered = client.enterRoom(roomOf(surfaceId), { initialPresence: { cursor: null } });
+        // A new room starts with its two maps, made once by Liveblocks: two screens opening it at the same
+        // moment would otherwise each make their own, and one screen's writes would land in a lost map.
+        const entered = client.enterRoom(roomOf(surfaceId), {
+          initialPresence: { cursor: null },
+          initialStorage: () => ({ records: new LiveMap(), texts: new LiveMap() }),
+        });
         return { store: await liveStore(entered.room), leave: entered.leave };
       };
       const opened = await open(id);
+      if (cancelled) {
+        opened.store.destroy();
+        opened.leave();
+        return;
+      }
       store = opened.store;
       leave = opened.leave;
       if (copyFrom && !store.records().size) {
