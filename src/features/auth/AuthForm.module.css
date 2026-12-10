@@ -106,6 +106,13 @@
   }
 }
 
+/* A touchscreen has no Enter key to point at. */
+@media (hover: none) and (pointer: coarse) {
+  .submit kbd {
+    display: none;
+  }
+}
+
 .switch {
   margin: 0;
   font-size: 15px;

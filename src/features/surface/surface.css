@@ -958,7 +958,8 @@ html.kind-phone .back {
   padding: 0 13px;
 }
 
-html.kind-phone .back .key {
+html.kind-phone .back .key,
+html.kind-phone .thread-hint {
   display: none;
 }
 
