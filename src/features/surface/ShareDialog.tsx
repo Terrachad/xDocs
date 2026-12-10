@@ -44,6 +44,8 @@ export function ShareDialog({ surfaceId, open, onClose }: ShareDialogProps) {
     if (!node) return;
     if (open && !node.open) {
       node.showModal();
+      // On a touch screen focusing the email field would raise the keyboard before anyone asked for it.
+      if (matchMedia('(pointer: coarse)').matches) node.focus();
       void refresh();
     } else if (!open && node.open) {
       node.close();
@@ -72,7 +74,7 @@ export function ShareDialog({ surfaceId, open, onClose }: ShareDialogProps) {
   const linkOn = Boolean(state?.links.some((entry) => entry.role === linkRole));
 
   return (
-    <dialog ref={dialog} className="share" aria-labelledby="share-title" onClose={onClose}>
+    <dialog ref={dialog} className="share" aria-labelledby="share-title" onClose={onClose} tabIndex={-1}>
       <h2 id="share-title">Share</h2>
       <p>People you add, and anyone who opens a link, work on this surface live with you.</p>
 
@@ -138,7 +140,7 @@ export function ShareDialog({ surfaceId, open, onClose }: ShareDialogProps) {
                 <span className="share-email">{person.email ?? 'Guest'}</span>
               </span>
               {person.role === 'owner' ? (
-                <span className="share-email">Owner</span>
+                <span className="share-email share-owner">Owner</span>
               ) : (
                 <select
                   className="share-select"

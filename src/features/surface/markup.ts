@@ -37,6 +37,10 @@ export function surfaceMarkup(options: { title: string; intro?: string; canShare
 <nav class="outline" aria-label="On this page"></nav>
 <div class="toolbar" role="toolbar" aria-label="Board tools"></div>
 <div class="selection-bar" role="toolbar" aria-label="Selection" hidden></div>
+<div class="history" role="group" aria-label="Undo and redo">
+  <button type="button" data-history="undo" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 0 10h-3"/></svg></button>
+  <button type="button" data-history="redo" aria-label="Redo (Ctrl+Shift+Z)" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7l4.5 4.5L15 16M19 11.5h-9a5 5 0 0 0 0 10h3"/></svg></button>
+</div>
 <div class="zoom-control" role="group" aria-label="Zoom">
   <button type="button" data-zoom="out" aria-label="Zoom out (Ctrl+-)" title="Zoom out (Ctrl+-)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
   <button type="button" class="zoom-level" data-zoom="actual" aria-label="Actual size (Ctrl+0)" title="Actual size (Ctrl+0)">100%</button>

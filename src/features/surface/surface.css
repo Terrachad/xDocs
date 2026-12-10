@@ -40,7 +40,7 @@ html.is-surface body {
   font-family: var(--text);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  touch-action: pan-y;
+  touch-action: pan-x pan-y;
 }
 
 html.is-board,
@@ -53,6 +53,40 @@ html.is-board body {
 
 html.is-loading body {
   opacity: 0;
+}
+
+/* While the surface's room answers: the wordmark's D, breathing, once the wait is long enough to notice. */
+html.is-loading::after {
+  content: '';
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 30px;
+  margin: -15px 0 0 -23px;
+  border: 3px solid var(--board-fg);
+  border-radius: 3px 15px 15px 3px;
+  opacity: 0;
+  animation: surface-wait 1.4s ease-in-out 0.4s infinite both;
+  pointer-events: none;
+}
+
+@keyframes surface-wait {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+
+  50% {
+    opacity: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.is-loading::after {
+    animation: none;
+    opacity: 0.6;
+  }
 }
 
 .viewport {
@@ -744,6 +778,8 @@ html.tool-select .board-block .thumb {
   left: var(--side);
   top: 40px;
   display: block;
+  padding: 12px 0;
+  margin-top: -12px;
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
 }
@@ -926,6 +962,40 @@ html.kind-phone .toolbar::-webkit-scrollbar {
 
 html.kind-phone .toolbar button {
   flex: none;
+  scroll-snap-align: start;
+}
+
+html.kind-phone .toolbar {
+  scroll-snap-type: x proximity;
+}
+
+/* Where more tools wait past an edge, that edge fades. */
+html.kind-phone .toolbar.more-after {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent);
+}
+
+html.kind-phone .toolbar.more-before {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 44px), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - 44px), transparent);
+}
+
+html.kind-phone .toolbar.more-before.more-after {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent);
+}
+
+/* With the format bar up on a touch screen, the page tools step aside. */
+html.is-formatting:not(.kind-desktop) .toolbar {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Reading a page, a finger scrolls it wherever it lands, notes and boards on the page included. */
+/* Sideways stays allowed for a wide table's own scroller; two fingers are the page's zoom gesture. */
+html.is-reading-page .card.is-open,
+html.is-reading-page.tool-select .card.is-open :is(.note, .sticky, .sticker, .image, .board-card) {
+  touch-action: pan-x pan-y;
 }
 
 /* With a drawing tool on a page, a finger draws instead of scrolling. */
@@ -938,11 +1008,38 @@ html.kind-phone .board-title {
   width: calc(var(--page-w) * 1.3);
 }
 
-html.kind-tablet .back,
 html.kind-phone .back {
   left: auto;
   right: var(--side);
   top: 26px;
+}
+
+/* On a tablet the back button follows the wordmark, so the header's actions keep the right. */
+html.kind-tablet .back {
+  left: calc(var(--side) + 140px);
+  right: auto;
+  top: 30px;
+  max-width: calc(100vw - 2 * var(--side) - 540px);
+  min-width: 96px;
+}
+
+html.kind-tablet.is-reading-page .back {
+  max-width: calc(100vw - 2 * var(--side) - 460px);
+}
+
+.back-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+html.kind-tablet.is-reading-page .mode-switch {
+  display: none;
+}
+
+html.kind-tablet.is-reading-page .chrome-actions {
+  right: var(--side);
 }
 
 html.kind-phone .wordmark {
@@ -1427,6 +1524,92 @@ html.kind-phone .zoom-control {
   display: none;
 }
 
+html.kind-tablet .zoom-control {
+  bottom: calc(28px + var(--tool-size) + 24px);
+}
+
+/* Undo and redo as buttons, for screens without a keyboard; a mouse and keyboard use the shortcuts. */
+.history {
+  position: fixed;
+  left: 24px;
+  bottom: 28px;
+  z-index: 6;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 2px solid var(--board-fg);
+  border-radius: 12px;
+  background: var(--board-bg);
+  color: var(--board-fg);
+}
+
+.history button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.history svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.history button:active {
+  background: var(--board-hover);
+}
+
+.history button:focus-visible {
+  outline: 2px solid var(--board-fg);
+  outline-offset: 2px;
+}
+
+html.kind-tablet .history {
+  bottom: calc(28px + var(--tool-size) + 24px);
+}
+
+/* On a phone it waits above the tools, at the right edge. */
+html.kind-phone .history {
+  left: auto;
+  right: var(--side);
+  bottom: calc(64px + var(--tool-size) + 24px);
+}
+
+html.is-view-only .history,
+html.is-commenting .history,
+html.is-formatting .history {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .history {
+    display: none;
+  }
+}
+
+/* A fingertip is bigger than a cursor: handles take touches well past their drawn edge. */
+@media (pointer: coarse) {
+  .resize-handle::after,
+  .connect-dot::after,
+  .link-handle::after {
+    content: '';
+    position: absolute;
+    inset: calc(-14px / var(--z));
+  }
+}
+
 .zoom-control button {
   display: grid;
   place-items: center;
@@ -1852,6 +2035,10 @@ html.kind-phone .share-banner {
   overflow: auto;
 }
 
+.share:focus {
+  outline: none;
+}
+
 .share h3 {
   margin: 0 0 10px;
   font: 600 14px/1.3 var(--text);
@@ -1906,6 +2093,11 @@ html.kind-phone .share-banner {
   font-weight: 400;
   font-size: 13px;
   color: var(--board-muted);
+}
+
+.share-owner {
+  flex: none;
+  overflow: visible;
 }
 
 .share-select {
@@ -3544,6 +3736,18 @@ html.is-view-only.can-comment:not(.is-reading-page) .toolbar {
   display: none;
 }
 
+html.kind-phone .format-bar {
+  flex-wrap: wrap;
+  justify-content: center;
+  overflow-x: visible;
+  gap: 0;
+}
+
+html.kind-phone .format-bar button {
+  min-width: 32px;
+  padding: 0 5px;
+}
+
 .format-bar > * {
   flex: none;
 }
@@ -3557,3 +3761,51 @@ html.kind-phone .format-bar [data-bar="comment"] span {
   color: inherit;
   text-underline-offset: 3px;
 }
+
+/* Said when the connection to the sync server has been down for a moment. */
+.surface-offline {
+  position: fixed;
+  left: 50%;
+  top: 84px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+  font: 500 14px/1.35 var(--text);
+  transform: translateX(-50%);
+  animation: offline-in 240ms var(--hover-curve);
+}
+
+.surface-offline::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tangerine);
+}
+
+html.kind-phone .surface-offline {
+  top: 64px;
+}
+
+@keyframes offline-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surface-offline {
+    animation: none;
+  }
+}
+

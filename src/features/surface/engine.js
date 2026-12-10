@@ -3,6 +3,7 @@
 // What it draws is kept in `store` (see store.ts) as flat records, so several people can edit at once.
 
 import { locateQuote, textAnchor } from '@/lib/anchors';
+import { confirmAction } from '@/lib/confirm';
 import { randomId } from '@/lib/ids';
 import { fileName, pageToMarkdown, wordCount } from './export';
 import { blocksFromHtml, blocksFromText } from './paste';
@@ -249,6 +250,7 @@ const toolbar = host.querySelector('.toolbar');
 const modeSwitch = host.querySelector('.mode-switch');
 const selectionBar = host.querySelector('.selection-bar');
 const zoomControl = host.querySelector('.zoom-control');
+const historyControl = host.querySelector('.history');
 const zoomLevel = zoomControl.querySelector('.zoom-level');
 const searchForm = host.querySelector('.search');
 const searchInput = searchForm.querySelector('input');
@@ -1041,7 +1043,10 @@ function spaceBounds(id) {
 }
 
 function fitCamera(bounds, maxZoom = 0.6) {
-  const [top, right, bottom, left] = layout.L.fit;
+  const [fitTop, right, fitBottom, left] = layout.L.fit;
+  const short = Math.min(1, layout.vh / 800);
+  const top = layout.kind === 'phone' ? fitTop : Math.max(64, fitTop * short);
+  const bottom = layout.kind === 'phone' ? fitBottom : Math.max(88, fitBottom * short);
   const z = clamp(Math.min((layout.vw - left - right) / bounds.w, (layout.vh - top - bottom) / bounds.h), BOARD.minZoom, maxZoom);
   return {
     z,
@@ -2254,7 +2259,23 @@ function recolourSelection(key) {
   commit();
 }
 
+/** On a phone the tools scroll sideways: the edges fade where more tools wait, and the chosen one stays in view. */
+function markToolbarEdges() {
+  const more = toolbar.scrollWidth - toolbar.clientWidth;
+  toolbar.classList.toggle('more-before', more > 8 && toolbar.scrollLeft > 8);
+  toolbar.classList.toggle('more-after', more > 8 && toolbar.scrollLeft < more - 8);
+}
+toolbar.addEventListener('scroll', markToolbarEdges, { passive: true });
+
 function buildToolbar(set) {
+  requestAnimationFrame(() => {
+    markToolbarEdges();
+    const chosen = toolbar.querySelector('button[aria-pressed="true"]');
+    if (chosen && toolbar.scrollWidth > toolbar.clientWidth) {
+      const left = chosen.offsetLeft - toolbar.scrollLeft;
+      if (left < 0 || left + chosen.offsetWidth > toolbar.clientWidth) toolbar.scrollTo({ left: chosen.offsetLeft - toolbar.clientWidth / 2 + chosen.offsetWidth / 2, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+    }
+  });
   const target = vivid ? swatchTarget() : null;
   const signature = set.map((t) => t.tool).join(',') + `|${shapeKind}|${connectorStyle}|${tool}|${target ? target.colour : '-'}|${stickerKind}|${vivid}`;
   if (toolbar.dataset.signature === signature) return;
@@ -2608,13 +2629,25 @@ function capture(g) {
 }
 
 // A finger draws when a drawing tool is chosen; with Select it moves the board, and two fingers pinch.
+// With Select a finger also edits: it moves what is already selected and takes the resize and connect handles.
+// A tap selects (see touchend); a tap on what is already selected starts writing in it.
 let drawingPointer = null;
+let fingerEditing = false;
 const fingerDraws = (event) => event.pointerType === 'touch' && tool !== 'select' && (!viewOnly || (canComment && tool === 'comment'));
+const fingerEdits = (event) => {
+  if (event.pointerType !== 'touch' || tool !== 'select' || mode !== 'board' || viewOnly) return false;
+  if (event.target.closest('.resize-handle, .connect-dot, .link-handle')) return true;
+  const node = event.target.closest('[data-item]');
+  return Boolean(node && node.dataset.space === activeId && isSelected(activeId, node.dataset.item));
+};
 const ownPointer = (event) => event.pointerType !== 'touch' || event.pointerId === drawingPointer;
 
 function onPointerDown(event) {
-  if ((event.pointerType === 'touch' && !fingerDraws(event)) || (event.button !== 0 && event.button !== 1)) return;
+  if (event.button !== 0 && event.button !== 1) return;
+  const edits = fingerEdits(event);
+  if (event.pointerType === 'touch' && !fingerDraws(event) && !edits) return;
   if (event.pointerType === 'touch') drawingPointer = event.pointerId;
+  fingerEditing = edits;
   if (mode === 'reading') {
     onPagePointerDown(event);
     return;
@@ -2777,6 +2810,8 @@ function onPointerMove(event) {
 
 function onPointerUp(event) {
   if (event.pointerId === drawingPointer) setTimeout(() => (drawingPointer = null));
+  const byFinger = event.pointerType === 'touch';
+  setTimeout(() => (fingerEditing = false));
   if (mode === 'reading') {
     onPagePointerUp(event);
     return;
@@ -2802,6 +2837,9 @@ function onPointerUp(event) {
       requestOpenPage(g.card);
     } else if (g.item && g.item.type === 'board' && g.onThumb) {
       requestOpenBoard(g.item);
+    } else if (byFinger && g.item && g.item.type !== 'ink' && g.item.type !== 'image') {
+      // A finger has no double-click: a tap on what is already selected writes in it.
+      editItem(activeId, g.item);
     }
   } else if (g.type === 'resize') {
     if (g.moved) commit();
@@ -3621,6 +3659,15 @@ listen(window, 'paste', (event) => {
   else paste();
 });
 
+if (historyControl) {
+  historyControl.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-history]');
+    if (!button) return;
+    if (button.dataset.history === 'undo') undo();
+    else redo();
+  });
+}
+
 zoomControl.addEventListener('click', (event) => {
   const button = event.target.closest('[data-zoom]');
   if (!button || mode !== 'board') return;
@@ -4289,7 +4336,11 @@ const formatBar = element('div', 'format-bar');
 formatBar.setAttribute('role', 'toolbar');
 formatBar.setAttribute('aria-label', 'Text style');
 formatBar.hidden = true;
+// The format bar or a menu over a page: on a touch screen the page tools step aside (they run after every menu exists).
+const markFormatting = () => root.classList.toggle('is-formatting', !formatBar.hidden || !blockMenu.hidden || !tableMenu.hidden);
+new MutationObserver(markFormatting).observe(formatBar, { attributes: true, attributeFilter: ['hidden'] });
 const blockMenu = element('div', 'block-menu');
+new MutationObserver(markFormatting).observe(blockMenu, { attributes: true, attributeFilter: ['hidden'] });
 blockMenu.setAttribute('role', 'listbox');
 blockMenu.hidden = true;
 const linkEditor = element('form', 'link-editor');
@@ -5318,6 +5369,7 @@ function tableKey(event, at, range) {
 const tableMenu = element('div', 'block-menu table-menu');
 tableMenu.setAttribute('role', 'menu');
 tableMenu.setAttribute('aria-label', 'Table');
+new MutationObserver(markFormatting).observe(tableMenu, { attributes: true, attributeFilter: ['hidden'] });
 tableMenu.hidden = true;
 host.append(tableMenu);
 let tableFor = null;
@@ -5660,7 +5712,8 @@ pageMenu.addEventListener('click', async (event) => {
     });
   } else if (action === 'delete') {
     const name = titleOf(page).trim() || 'this untitled page';
-    if (!window.confirm(`Delete “${name}”? It goes for everyone on this surface. Undo (Ctrl+Z) brings it back.`)) return;
+    const undoHint = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'Undo (Ctrl+Z)' : 'Undo';
+    if (!(await confirmAction({ title: `Delete “${name}”?`, body: `It goes for everyone on this surface. ${undoHint} brings it back.`, confirm: 'Delete page' }))) return;
     const slug = page.slug;
     onBoard(() => {
       const k = pages.findIndex((entry) => entry.slug === slug);
@@ -6029,7 +6082,7 @@ threadCard.addEventListener('click', async (event) => {
     const data = await postComments({ action: 'resolve', threadId: t.id, resolved: !t.resolved });
     if (data && !t.resolved && !showResolved) closeThreadCard();
   } else if (action === 'delete') {
-    if (!window.confirm('Delete this comment? This cannot be undone.')) return;
+    if (!(await confirmAction({ title: 'Delete this comment?', body: 'It goes for everyone who can see it. This cannot be undone.', confirm: 'Delete comment' }))) return;
     await postComments({ action: 'delete', commentId: button.dataset.id });
   } else if (action === 'edit') {
     const t = threads.find((entry) => entry.id === cardFor.id);
@@ -6550,7 +6603,8 @@ listen(document, 'dblclick', (event) => {
 });
 
 listen(window, 'keydown', (event) => {
-  if (keysDialog.open) return;
+  // An open dialog (shortcuts, sharing) takes its own keys, Escape included.
+  if (keysDialog.open || document.querySelector('dialog[open]')) return;
   if (isEditing()) {
     if (event.key === 'Escape') document.activeElement.blur();
     return;
@@ -6633,8 +6687,11 @@ listen(window, 'keydown', (event) => {
   }
   if (event.key === 'Escape') {
     if (gesture) return;
-    if (tool !== 'select') setTool('select');
+    const panelOpen = !commentPanel.hidden;
+    if (panelOpen && commentsButton && document.activeElement === commentsButton) toggleCommentPanel(false);
+    else if (tool !== 'select') setTool('select');
     else if (selection) clearSelection();
+    else if (panelOpen) toggleCommentPanel(false);
     else {
       event.preventDefault();
       requestBack();
@@ -6743,9 +6800,14 @@ listen(window,
       touch = null;
       return;
     }
+    if (event.touches.length === 1 && fingerEditing) {
+      touch = null;
+      return;
+    }
     if (event.touches.length === 2) {
       touch = { pinch: true, spread: touchSpread(event.touches), center: touchCenter(event.touches), started: false };
-    } else if (event.touches.length === 1 && mode === 'board') {
+    } else if (event.touches.length === 1 && mode === 'board' && viewport.contains(event.target)) {
+      // Only a finger on the board itself moves it: the tools, the selection bar and the header keep their own taps.
       const t = event.touches[0];
       const cardEl = activeId === ROOT ? event.target.closest('.card') : null;
       const boardEl = event.target.closest('.board-card');
@@ -6755,6 +6817,10 @@ listen(window,
         origin: { ...runtime(activeId).camera },
         card: cardEl ? Number(cardEl.dataset.index) : -1,
         board: boardEl && boardEl.dataset.space === activeId ? findItem(activeId, boardEl.dataset.item) : null,
+        item: (() => {
+          const node = event.target.closest('[data-item]');
+          return node && node.dataset.space === activeId ? findItem(activeId, node.dataset.item) : null;
+        })(),
         moved: false,
       };
     }
@@ -6786,6 +6852,7 @@ listen(window,
       return;
     }
     if (!touch.pinch && event.touches.length === 1 && mode === 'board') {
+      if (fingerEditing) return;
       event.preventDefault();
       const t = event.touches[0];
       const dx = t.clientX - touch.start.x;
@@ -6814,6 +6881,8 @@ listen(window, 'touchend', (event) => {
   if (t.moved || mode !== 'board') return;
   if (t.card >= 0) requestOpenPage(t.card);
   else if (t.board) requestOpenBoard(t.board);
+  else if (t.item && !viewOnly) select(activeId, t.item.id);
+  else if (selection) clearSelection();
 });
 
 function headingY(heading) {
