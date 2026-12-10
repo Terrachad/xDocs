@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { Surface } from '@/features/surface/Surface';
 import { liveEnabled } from '@/server/live';
 import { accessTo } from '@/server/surfaces';
-import { getViewer, requireMember } from '@/server/session';
+import { getViewer, requireViewer } from '@/server/session';
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function SurfacePage({ params }: Props) {
   const { id } = await params;
-  const viewer = await requireMember(`/s/${id}`);
+  const viewer = await requireViewer(`/s/${id}`);
   const surface = await accessTo(id, viewer.id);
   if (!surface) notFound();
   return (
@@ -26,6 +26,7 @@ export default async function SurfacePage({ params }: Props) {
       sample={surface.template === 'sample'}
       live={liveEnabled()}
       readOnly={surface.access === 'view' || surface.access === 'comment'}
+      canShare={surface.access === 'owner'}
     />
   );
 }

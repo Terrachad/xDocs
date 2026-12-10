@@ -1,0 +1,32 @@
+.page {
+  min-height: 100dvh;
+  display: grid;
+  align-content: center;
+  gap: 18px;
+  padding: 120px var(--side) 64px;
+}
+
+.title {
+  margin: 0;
+  max-width: 16ch;
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: clamp(32px, 5vw, 64px);
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+}
+
+.text {
+  margin: 0;
+  max-width: 44ch;
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--board-muted);
+}
+
+.home {
+  justify-self: start;
+  margin-top: 12px;
+  font-weight: 500;
+  text-underline-offset: 3px;
+}

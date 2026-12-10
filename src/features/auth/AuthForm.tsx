@@ -8,17 +8,38 @@ import { authClient } from '@/lib/auth-client';
 import { authErrorMessage, MIN_PASSWORD_LENGTH } from '@/lib/auth-rules';
 import styles from './AuthForm.module.css';
 
-type Mode = 'sign-in' | 'create';
+type Mode = 'sign-in' | 'create' | 'guest';
 type Provider = 'github' | 'google';
 
-type AuthFormProps = { mode: Mode; returnTo: string; providers: Provider[] };
+type AuthFormProps = { mode: Mode; returnTo: string; providers: Provider[]; guestAllowed?: boolean };
 
 const PROVIDER_NAMES: Record<Provider, string> = { github: 'GitHub', google: 'Google' };
 
-const modeLink = (mode: Mode, returnTo: string) =>
-  `/sign-in?${new URLSearchParams({ ...(mode === 'create' ? { mode } : {}), next: returnTo })}`;
+const HEADINGS: Record<Mode, { title: string; lede: string; submit: string }> = {
+  'sign-in': { title: 'Sign in', lede: 'Your pages and boards are where you left them.', submit: 'Sign in' },
+  create: {
+    title: 'Make your account',
+    lede: 'Your name is how people see you on a shared surface: on your cursor and next to what you write.',
+    submit: 'Make the account',
+  },
+  guest: {
+    title: 'Join this surface',
+    lede: 'Write your name so the others know who is here. You can make an account later.',
+    submit: 'Join',
+  },
+};
 
-export function AuthForm({ mode, returnTo, providers }: AuthFormProps) {
+const modeLink = (mode: Mode, returnTo: string, guestAllowed: boolean) =>
+  `/sign-in?${new URLSearchParams({ ...(mode === 'sign-in' && !guestAllowed ? {} : { mode }), next: returnTo, ...(guestAllowed ? { guest: '1' } : {}) })}`;
+
+/** A guest account carries just a name. */
+async function joinAsGuest(name: string) {
+  const signedIn = await authClient.signIn.anonymous();
+  if (signedIn.error) return signedIn;
+  return authClient.updateUser({ name });
+}
+
+export function AuthForm({ mode, returnTo, providers, guestAllowed = false }: AuthFormProps) {
   const router = useRouter();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -27,14 +48,18 @@ export function AuthForm({ mode, returnTo, providers }: AuthFormProps) {
   const [busy, setBusy] = useState(false);
 
   const creating = mode === 'create';
+  const guest = mode === 'guest';
+  const text = HEADINGS[mode];
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const { error: failure } = creating
-      ? await authClient.signUp.email({ name: name.trim(), email, password })
-      : await authClient.signIn.email({ email, password });
+    const { error: failure } = guest
+      ? await joinAsGuest(name.trim())
+      : creating
+        ? await authClient.signUp.email({ name: name.trim(), email, password })
+        : await authClient.signIn.email({ email, password });
     if (failure) {
       setError(authErrorMessage(failure));
       setBusy(false);
@@ -48,35 +73,35 @@ export function AuthForm({ mode, returnTo, providers }: AuthFormProps) {
     <main className={styles.board}>
       <Wordmark />
       <form className={styles.page} onSubmit={submit}>
-        <h1 className={styles.title}>{creating ? 'Make your account' : 'Sign in'}</h1>
-        <p className={styles.lede}>
-          {creating
-            ? 'Your name is how people see you on a shared surface: on your cursor and next to what you write.'
-            : 'Your pages and boards are where you left them.'}
-        </p>
+        <h1 className={styles.title}>{text.title}</h1>
+        <p className={styles.lede}>{text.lede}</p>
 
         <div className={styles.fields}>
-          {creating && (
+          {(creating || guest) && (
             <label className={styles.field}>
               <span>Name</span>
               <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required maxLength={60} />
             </label>
           )}
-          <label className={styles.field}>
-            <span>Email</span>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
-          </label>
-          <label className={styles.field}>
-            <span>Password{creating ? `, at least ${MIN_PASSWORD_LENGTH} characters` : ''}</span>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete={creating ? 'new-password' : 'current-password'}
-              minLength={MIN_PASSWORD_LENGTH}
-              required
-            />
-          </label>
+          {!guest && (
+            <>
+              <label className={styles.field}>
+                <span>Email</span>
+                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+              </label>
+              <label className={styles.field}>
+                <span>Password{creating ? `, at least ${MIN_PASSWORD_LENGTH} characters` : ''}</span>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete={creating ? 'new-password' : 'current-password'}
+                  minLength={MIN_PASSWORD_LENGTH}
+                  required
+                />
+              </label>
+            </>
+          )}
           <p className={styles.error} role="alert">
             {error}
           </p>
@@ -84,23 +109,29 @@ export function AuthForm({ mode, returnTo, providers }: AuthFormProps) {
 
         <div className={styles.foot}>
           <button type="submit" className={styles.submit} disabled={busy}>
-            <span>{creating ? 'Make the account' : 'Sign in'}</span>
+            <span>{text.submit}</span>
             <kbd>Enter</kbd>
           </button>
           <p className={styles.switch}>
-            {creating ? (
+            {mode === 'sign-in' ? (
               <>
-                Have an account? <Link href={modeLink('sign-in', returnTo)}>Sign in</Link>
+                New here? <Link href={modeLink('create', returnTo, guestAllowed)}>Make an account</Link>
+                {guestAllowed && (
+                  <>
+                    {' or '}
+                    <Link href={modeLink('guest', returnTo, true)}>join as a guest</Link>
+                  </>
+                )}
               </>
             ) : (
               <>
-                New here? <Link href={modeLink('create', returnTo)}>Make an account</Link>
+                Have an account? <Link href={modeLink('sign-in', returnTo, guestAllowed)}>Sign in</Link>
               </>
             )}
           </p>
         </div>
 
-        {providers.length > 0 && (
+        {providers.length > 0 && !guest && (
           <div className={styles.providers}>
             {providers.map((provider) => (
               <button

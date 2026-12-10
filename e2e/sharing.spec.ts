@@ -1,0 +1,89 @@
+import { expect, test, type Browser, type Page } from '@playwright/test';
+
+const unique = (tag: string) => `${tag}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.test`;
+const ready = (page: Page) =>
+  page.waitForFunction(() => document.querySelector('.surface-host .viewport') && !document.documentElement.classList.contains('is-loading'));
+
+async function account(browser: Browser, name: string) {
+  const page = await (await browser.newContext()).newPage();
+  const email = unique(name.toLowerCase());
+  await page.goto('/sign-in?mode=create');
+  await page.getByLabel('Name').fill(name);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel(/^Password/).fill(`pw-${Math.random().toString(36).slice(2, 12)}`);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/');
+  return { page, email };
+}
+
+async function ownSurface(page: Page) {
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await expect(page).toHaveURL(/\/s\//);
+  await ready(page);
+  return new URL(page.url()).pathname;
+}
+
+async function linkFor(page: Page, role: 'Can view' | 'Can edit') {
+  await page.locator('.share-button').click();
+  const dialog = page.getByRole('dialog', { name: 'Share' });
+  await dialog.getByRole('radiogroup', { name: 'What people with the link can do' }).getByRole('radio', { name: role }).click();
+  await expect(dialog.getByLabel('Share link')).toHaveValue(/\/join\/\w+$/);
+  return dialog.getByLabel('Share link').inputValue();
+}
+
+test('a link lets a guest in with the role it carries, and the owner sees them', async ({ browser }) => {
+  const owner = await account(browser, 'Owner');
+  const surface = await ownSurface(owner.page);
+  const link = await linkFor(owner.page, 'Can edit');
+
+  const guest = await (await browser.newContext()).newPage();
+  await guest.goto(link);
+  await expect(guest.getByRole('heading', { name: 'Join this surface' })).toBeVisible();
+  await guest.getByLabel('Name').fill('Марко Гість');
+  await guest.keyboard.press('Enter');
+  await expect(guest).toHaveURL(surface);
+  await ready(guest);
+  await expect(guest.locator('.toolbar')).toBeVisible();
+
+  const dialog = owner.page.getByRole('dialog', { name: 'Share' });
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await owner.page.locator('.share-button').click();
+  await expect(dialog.getByText('Марко Гість')).toBeVisible();
+  await expect(dialog.getByLabel('What Марко Гість can do')).toHaveValue('edit');
+});
+
+test('a view link opens the surface read only, and turning it off closes it', async ({ browser }) => {
+  const owner = await account(browser, 'Owner');
+  await ownSurface(owner.page);
+  const link = await linkFor(owner.page, 'Can view');
+
+  const viewer = await account(browser, 'Viewer');
+  await viewer.page.goto(link);
+  await ready(viewer.page);
+  await expect(viewer.page.getByText('You can view this surface')).toBeVisible();
+  await expect(viewer.page.locator('.toolbar')).toBeHidden();
+  await expect(viewer.page.locator('.share-button')).toHaveCount(0);
+
+  await owner.page.getByRole('button', { name: 'Turn this link off' }).click();
+  const late = await account(browser, 'Late');
+  await late.page.goto(link);
+  await expect(late.page.getByRole('heading', { name: 'This link no longer opens anything' })).toBeVisible();
+});
+
+test('adding someone by email puts the surface on their list', async ({ browser }) => {
+  const friend = await account(browser, 'Friend');
+  const owner = await account(browser, 'Owner');
+  const surface = await ownSurface(owner.page);
+  await owner.page.locator('.share-button').click();
+  const dialog = owner.page.getByRole('dialog', { name: 'Share' });
+  await dialog.getByLabel('Their email').fill(friend.email);
+  await dialog.getByRole('button', { name: 'Add' }).click();
+  await expect(dialog.getByRole('status')).toHaveText(/Added/);
+
+  await friend.page.reload();
+  await expect(friend.page.locator(`a[href="${surface}"]`)).toContainText('Can edit');
+
+  await dialog.getByLabel('Their email').fill(unique('nobody'));
+  await dialog.getByRole('button', { name: 'Add' }).click();
+  await expect(dialog.getByRole('status')).toHaveText(/Nobody has an account/);
+});

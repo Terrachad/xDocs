@@ -3,13 +3,18 @@
 const escape = (text: string) =>
   text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 
-export function surfaceMarkup(options: { title: string; intro?: string }): string {
+export function surfaceMarkup(options: { title: string; intro?: string; canShare?: boolean; readOnly?: boolean }): string {
   const title = escape(options.title);
   const intro = options.intro ? escape(options.intro) : '';
+  const share = options.canShare
+    ? '<button class="share-button" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14 20 4M13.5 4H20v6.5M18 14.5v4a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6h4"/></svg><span>Share</span></button>'
+    : '';
+  const viewing = options.readOnly ? '<p class="view-only-note">You can view this surface</p>' : '';
   return `<header class="chrome">
   <a class="wordmark" href="/" aria-label="xDocs, home"><img src="/media/xdocs-wordmark.png" alt="" width="954" height="156"></a>
   <button class="back" type="button"><span class="back-label">${title}</span><span class="key">Esc</span></button>
   <p class="place" aria-live="polite"></p>
+  ${share}${viewing}
   <button class="mode-switch" type="button" role="switch" aria-checked="false"><span class="mode-label">Focus</span><span class="mode-track" aria-hidden="true"><span class="mode-knob"></span></span></button>
 </header>
 <p class="empty-board" hidden>An empty board. Pick a tool below and start.</p>

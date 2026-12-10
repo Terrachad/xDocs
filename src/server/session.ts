@@ -24,3 +24,10 @@ export async function requireMember(returnTo: string): Promise<Viewer> {
   if (!viewer || viewer.isGuest) redirect(`/sign-in?next=${encodeURIComponent(returnTo)}`);
   return viewer;
 }
+
+/** Anyone signed in, guests included: enough to open a surface someone shared. */
+export async function requireViewer(returnTo: string): Promise<Viewer> {
+  const viewer = await getViewer();
+  if (!viewer) redirect(`/sign-in?next=${encodeURIComponent(returnTo)}`);
+  return viewer;
+}

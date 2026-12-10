@@ -7,7 +7,9 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 **Accounts and surfaces**
 - Sign up with email and password, or with GitHub and Google once their keys are set.
 - Home lists every surface you own or were let into. Start one empty, or open the sample: five case pages arranged on a board.
-- A surface opens only for its owner and the people it is shared with.
+- Share a surface by email with people who have an account, or by link with anyone. Each link carries a role: view or edit. Someone without an account can open a link as a guest with just a name.
+- The owner sees everyone with access, changes their role or removes them, and can turn a link off.
+- A surface opens only for its owner and the people it is shared with; viewers get it read only.
 
 **On a board**
 - Sticky notes, shapes (rectangle, rounded, ellipse, diamond, triangle, slanted), text, sections, pen, highlighter, stickers and images.
@@ -35,7 +37,9 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 | Board and page engine in the app | Done |
 | Live sync: every sticky, card and line is its own record, so edits merge | Done |
 | Editable pages | Next |
-| Sharing with roles (view, comment, edit) and live cursors | After live sync |
+| Sharing with roles, by email or link, with guest entry | Done |
+| Live cursors and who is here | Next |
+| Comments | Later |
 
 ## Stack
 
@@ -93,7 +97,7 @@ npm run db:migrate
 ## Testing
 
 - **Unit tests** (`src/**/*.test.ts`) cover sign-in rules, ids, room names and the surface records: round trips, merges, undo and drawing order.
-- **Browser tests** (`e2e/`) start the app on port 3201 with a throwaway local database and every outside service switched off, so a run never touches real data. They cover signing up, signing in and out, a wrong password, access to someone else's surface, two tabs of one surface following each other, undo, and the phone layout.
+- **Browser tests** (`e2e/`) start the app on port 3201 with a throwaway local database and every outside service switched off, so a run never touches real data. They cover signing up, signing in and out, a wrong password, access to someone else's surface, sharing by link and by email, joining as a guest, view-only access, turning a link off, two tabs of one surface following each other, undo, and the phone layout.
 - **Surface checks** (`prototype/checks/`) drive the board through about 80 scripted interactions: cards, nested boards, editing, connectors, stickers and images, search, links, reduced motion and touch. They run against the prototype, or against a signed-in sample surface in the app:
 
 ```
@@ -106,12 +110,12 @@ The `--app` run expects the test server on port 3201, which `npm run test:e2e` s
 
 ```
 src/
-  app/                 routes: home, sign-in, /s/[id] for a surface, the auth API
+  app/                 routes: home, sign-in, /s/[id] for a surface, /join/[token] for shared links, the auth and room APIs
   features/
     auth/              the sign-in sheet
     home/              the list of surfaces
     surface/           the engine, its markup and styles, the records and the stores they live in, the sample pages
-  server/              auth, database, sessions, surface access
+  server/              auth, database, sessions, surface access, sharing
   lib/                 rules and helpers shared by server and client
 drizzle/               SQL migrations
 e2e/                   browser tests

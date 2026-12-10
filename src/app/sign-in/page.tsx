@@ -7,14 +7,17 @@ import { getViewer } from '@/server/session';
 
 export const metadata: Metadata = { title: 'Sign in · xDocs' };
 
-type Props = { searchParams: Promise<{ next?: string; mode?: string }> };
+type Props = { searchParams: Promise<{ next?: string; mode?: string; guest?: string }> };
 
 export default async function SignInPage({ searchParams }: Props) {
-  const { next, mode } = await searchParams;
+  const { next, mode, guest } = await searchParams;
   const returnTo = safeReturnPath(next);
   const viewer = await getViewer();
   if (viewer && !viewer.isGuest) redirect(returnTo);
 
   const providers = [...(githubSignInEnabled() ? ['github' as const] : []), ...(googleSignInEnabled() ? ['google' as const] : [])];
-  return <AuthForm mode={mode === 'create' ? 'create' : 'sign-in'} returnTo={returnTo} providers={providers} />;
+  // Someone opening a shared link may have no account: they can come in as a guest.
+  const guestAllowed = guest === '1' && returnTo.startsWith('/join/');
+  const shown = mode === 'create' ? 'create' : guestAllowed && mode !== 'sign-in' ? 'guest' : 'sign-in';
+  return <AuthForm mode={shown} returnTo={returnTo} providers={providers} guestAllowed={guestAllowed} />;
 }

@@ -1814,3 +1814,116 @@ html.kind-phone .share-banner {
   color: var(--board-fg);
   background: var(--board-bg);
 }
+
+/* Sharing with roles. */
+.share {
+  max-height: calc(100dvh - 48px);
+  overflow: auto;
+}
+
+.share h3 {
+  margin: 0 0 10px;
+  font: 600 14px/1.3 var(--text);
+  color: var(--board-fg);
+}
+
+.share-invite,
+.share-section {
+  margin-top: 22px;
+}
+
+
+.share-text-button {
+  margin-top: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--board-muted);
+  font: 500 14px/1.4 var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.share-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1.5px solid var(--frame-line);
+}
+
+.share-people li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1.5px solid var(--frame-line);
+}
+
+.share-person {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.share-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--board-muted);
+}
+
+.share-select {
+  height: 40px;
+  padding: 0 8px;
+  border: 2px solid var(--frame-line);
+  border-radius: 8px;
+  background: var(--board-bg);
+  color: var(--board-fg);
+  font: 500 14px/1 var(--text);
+}
+
+.share > form[method='dialog'] {
+  margin-top: 22px;
+  text-align: right;
+}
+
+.share-people .share-select {
+  height: 34px;
+}
+
+@media (max-width: 560px) {
+  .share {
+    padding: 22px 20px;
+  }
+
+  .share-invite-row {
+    flex-wrap: wrap;
+  }
+
+  .share-invite-row .share-link {
+    flex-basis: 100%;
+  }
+
+  .share-invite-row .share-select {
+    flex: 1;
+  }
+}
+
+.view-only-note {
+  position: absolute;
+  right: calc(var(--side) + 132px);
+  top: 40px;
+  margin: 0;
+  color: var(--paper);
+  font: 500 14px/1.4 var(--text);
+}
+
+html.kind-phone .view-only-note {
+  top: 20px;
+  right: 76px;
+}
