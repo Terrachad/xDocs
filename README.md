@@ -7,7 +7,7 @@ Documents and boards on one live surface. Pull back from a page and it shrinks, 
 Prototypes first, then the app.
 
 - `prototype/seed-a`: the page-to-surface move on its own, with real pages.
-- `prototype/surface`: the board around the pages: cards you can move, lines between them, pen, notes and frames.
+- `prototype/surface`: pages and boards on one surface. Boards open from their cards and hold boards of their own, with sticky notes, shapes, connectors, text, sections, pen and highlighter; pages take mark-up and boards between paragraphs.
 
 Run both from the repository root:
 
