@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { SurfaceSummary } from '@/server/surfaces';
-import { newSurface } from '@/server/surface-actions';
+import { newSampleSurface, newSurface } from '@/server/surface-actions';
+import { Wordmark } from '@/components/Wordmark';
 import { SignOut } from './SignOut';
 import styles from './Home.module.css';
 
@@ -11,6 +12,7 @@ const changed = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short
 export function Home({ name, surfaces }: { name: string; surfaces: SurfaceSummary[] }) {
   return (
     <main className={styles.home}>
+      <Wordmark />
       <header className={styles.head}>
         <h1 className={styles.title}>Surfaces</h1>
         <div className={styles.who}>
@@ -28,6 +30,16 @@ export function Home({ name, surfaces }: { name: string; surfaces: SurfaceSummar
             </button>
           </form>
         </li>
+        {surfaces.length === 0 && (
+          <li>
+            <form action={newSampleSurface}>
+              <button type="submit" className={styles.new}>
+                <span className={styles.sampleMark} aria-hidden="true" />
+                <span>Open the sample: five case pages on a board</span>
+              </button>
+            </form>
+          </li>
+        )}
         {surfaces.map((item) => (
           <li key={item.id}>
             <Link href={`/s/${item.id}`} className={styles.card}>

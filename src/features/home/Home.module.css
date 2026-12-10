@@ -117,3 +117,31 @@
     border-color: var(--board-fg);
   }
 }
+
+/* Two small cards, offset like pages on a board. */
+.sampleMark {
+  position: relative;
+  width: 34px;
+  height: 26px;
+}
+
+.sampleMark::before,
+.sampleMark::after {
+  content: '';
+  position: absolute;
+  width: 22px;
+  height: 16px;
+  border: var(--stroke) solid currentColor;
+  border-radius: 4px;
+}
+
+.sampleMark::before {
+  left: 0;
+  top: 0;
+}
+
+.sampleMark::after {
+  right: 0;
+  bottom: 0;
+  background: var(--board-bg);
+}

@@ -76,6 +76,11 @@ export const rateLimit = pgTable('rate_limit', {
   lastRequest: bigint('last_request', { mode: 'number' }).notNull(),
 });
 
+export type Role = 'edit' | 'comment' | 'view';
+
+/** What a new surface starts from: nothing, or the sample of five case pages. */
+export type Template = 'sample';
+
 /** A surface holds pages and boards. Its live content lives in the Liveblocks room of the same id. */
 export const surface = pgTable(
   'surface',
@@ -86,13 +91,13 @@ export const surface = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     pinned: boolean('pinned').notNull().default(false),
+    template: text('template').$type<Template>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (table) => [index('surface_owner_idx').on(table.ownerId)],
 );
 
-export type Role = 'edit' | 'comment' | 'view';
 
 /** Everyone besides the owner who can open a surface, and what they can do there. */
 export const member = pgTable(

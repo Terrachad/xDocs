@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Onest, Unbounded } from 'next/font/google';
 import type { ReactNode } from 'react';
-import { Wordmark } from '@/components/Wordmark';
 import './globals.css';
 
 // Both families carry Cyrillic, so Ukrainian and Russian text keeps the same voice.
@@ -22,7 +21,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${unbounded.variable} ${onest.variable}`}>
       <body>
-        <Wordmark />
         {children}
       </body>
     </html>

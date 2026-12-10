@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
+import { Wordmark } from '@/components/Wordmark';
 import { authClient } from '@/lib/auth-client';
 import { authErrorMessage, MIN_PASSWORD_LENGTH } from '@/lib/auth-rules';
 import styles from './AuthForm.module.css';
@@ -45,6 +46,7 @@ export function AuthForm({ mode, returnTo, providers }: AuthFormProps) {
 
   return (
     <main className={styles.board}>
+      <Wordmark />
       <form className={styles.page} onSubmit={submit}>
         <h1 className={styles.title}>{creating ? 'Make your account' : 'Sign in'}</h1>
         <p className={styles.lede}>
