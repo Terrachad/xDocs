@@ -3,6 +3,7 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { anonymous } from 'better-auth/plugins';
 import { MIN_PASSWORD_LENGTH } from '@/lib/auth-rules';
+import { removeOwnedRooms } from './accounts';
 import { getDb } from './db';
 import { schema } from './db/schema';
 
@@ -20,6 +21,8 @@ async function createAuth() {
     baseURL: process.env.BETTER_AUTH_URL ?? 'http://localhost:3200',
     database: drizzleAdapter(db, { provider: 'pg', schema }),
     emailAndPassword: { enabled: true, minPasswordLength: MIN_PASSWORD_LENGTH, autoSignIn: true },
+    // Deleting an account takes the password (or a fresh sign-in) and the rooms of the surfaces it owns.
+    user: { deleteUser: { enabled: true, beforeDelete: async (user) => removeOwnedRooms(user.id) } },
     // Per address, in the database so every server instance shares the count. Better Auth applies it in production.
     rateLimit: {
       storage: 'database',
