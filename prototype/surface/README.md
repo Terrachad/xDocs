@@ -22,7 +22,6 @@ On a phone the board pans, zooms and opens pages; drawing tools are for larger s
 
 ## Where things come from
 
-- Pages: the same word-for-word copy as `seed-a`.
-- The note and the line's label are quoted from `design-language/BRIEF.md`.
+- Pages: the same word-for-word copy as `seed-a`. The frames group them by the families their cases list.
 - Shapes: pages are cut like the wordmark's D; arrowheads use the x's 37 degree strokes; tool buttons use the o's corner radius.
 - The board is kept in this browser's local storage between visits.

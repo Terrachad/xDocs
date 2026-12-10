@@ -142,8 +142,7 @@ function buildSheet(page) {
       sheet.append(list);
     }
     if (block.rows) {
-      const isReadings = page.slug !== 'design-language';
-      const rows = element('dl', isReadings ? 'rows is-readings' : 'rows');
+      const rows = element('dl', 'rows is-readings');
       for (const [term, detail] of block.rows) {
         const row = element('div');
         row.append(element('dt', '', term), element('dd', '', detail));
@@ -230,20 +229,21 @@ function measureLayout() {
   });
 
   const count = pages.length;
-  const rows = Math.ceil(count / L.columns);
-  const byWidth = (vw - 2 * L.side - (L.columns - 1) * L.gapX) / L.columns;
+  const columns = Math.min(L.columns, count);
+  const rows = Math.ceil(count / columns);
+  const byWidth = (vw - 2 * L.side - (columns - 1) * L.gapX) / columns;
   const roomForCards = vh - L.headH - L.bottom - rows * L.labelH - (rows - 1) * L.gapY;
   const byHeight = roomForCards / (rows * L.cardRatio);
   const cardWidth = Math.floor(Math.max(60, Math.min(byWidth, byHeight)));
   const cardHeight = cardWidth * L.cardRatio;
-  const blockWidth = L.columns * cardWidth + (L.columns - 1) * L.gapX;
+  const blockWidth = columns * cardWidth + (columns - 1) * L.gapX;
   const blockHeight = rows * (cardHeight + L.labelH) + (rows - 1) * L.gapY;
   const left = Math.round((vw - blockWidth) / 2);
   const top = Math.round(L.headH + Math.max(0, (vh - L.headH - L.bottom - blockHeight) / 2));
 
   slots = pages.map((_, i) => {
-    const column = i % L.columns;
-    const row = Math.floor(i / L.columns);
+    const column = i % columns;
+    const row = Math.floor(i / columns);
     return {
       column,
       row,

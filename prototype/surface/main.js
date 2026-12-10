@@ -52,13 +52,13 @@ const BOARD = {
   inkMinStepPx: 1.5,
   minLinkPx: 24,
   minFramePx: 40,
-  storageKey: 'xdocs-surface-board-1',
+  storageKey: 'xdocs-surface-board-2',
 };
 
 const LAYOUTS = {
   desktop: {
     pageWidth: 760, side: 96, pageTop: 104, pageBottom: 168, cardRatio: 1.3,
-    pad: [112, 96, 136], type: [49, 26, 19], fit: [64, 96, 132, 96], outlineGap: 72, outlineRoom: 280,
+    pad: [112, 96, 136], type: [49, 26, 19], fit: [120, 96, 132, 96], outlineGap: 72, outlineRoom: 280,
     buttonHeight: 40, toolSize: 44,
   },
   tablet: {
@@ -73,8 +73,6 @@ const LAYOUTS = {
   },
 };
 
-const NOTE_ON_BOARD = 'One big moment per screen, then calm.';
-const LINK_FROM_BRIEF = 'First project to use it';
 const FACES_TO_MEASURE = ['500 49px Unbounded', '400 19px Onest', '500 15px Onest', '600 16px Onest'];
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -191,8 +189,7 @@ function buildSheet(page) {
       sheet.append(list);
     }
     if (block.rows) {
-      const isReadings = page.slug !== 'design-language';
-      const rows = element('dl', isReadings ? 'rows is-readings' : 'rows');
+      const rows = element('dl', 'rows is-readings');
       for (const [term, detail] of block.rows) {
         const row = element('div');
         row.append(element('dt', '', term), element('dd', '', detail));
@@ -295,32 +292,29 @@ function initialBoard() {
   const cardY = top + G;
   const labelH = Math.round(W * BOARD.labelHeight);
   const frameH = G + CH + labelH + Math.round(G * 0.6);
-  const noteW = Math.round(W * BOARD.noteWidth);
-  const briefIndex = pages.findIndex((page) => page.slug === 'design-language');
-  const firstProject = pages.findIndex((page) => page.slug === 'meetsphere');
-  const cases = pages.map((_, i) => i).filter((i) => i !== briefIndex);
-
-  const noteX = G;
-  const briefX = noteX + noteW + Math.round(G * 0.75);
-  const briefFrameW = briefX + W + G;
-  const casesX = briefFrameW + Math.round(G * BOARD.frameGap);
-  const casesFrameW = G + cases.length * W + (cases.length - 1) * G + G;
+  const bySlug = (slug) => pages.findIndex((page) => page.slug === slug);
+  const graphics = ['fauna-milanese-7'].map(bySlug);
+  const web = ['meetsphere', 'magica-italia', 'ediltouch', 'bohostore'].map(bySlug);
+  const rowWidth = (count) => G + count * W + (count - 1) * G + G;
+  const webX = rowWidth(graphics.length) + Math.round(G * BOARD.frameGap);
 
   const cards = pages.map(() => ({ x: 0, y: cardY }));
-  cards[briefIndex] = { x: briefX, y: cardY };
-  cases.forEach((pageIndex, k) => {
-    cards[pageIndex] = { x: casesX + G + k * (W + G), y: cardY };
+  graphics.forEach((pageIndex, k) => {
+    cards[pageIndex] = { x: G + k * (W + G), y: cardY };
+  });
+  web.forEach((pageIndex, k) => {
+    cards[pageIndex] = { x: webX + G + k * (W + G), y: cardY };
   });
 
   return {
     width: W,
     cards,
     frames: [
-      { id: newId('f'), x: 0, y: top, w: briefFrameW, h: frameH, label: 'The brief' },
-      { id: newId('f'), x: casesX, y: top, w: casesFrameW, h: frameH, label: 'Cases' },
+      { id: newId('f'), x: 0, y: top, w: rowWidth(graphics.length), h: frameH, label: 'Graphics' },
+      { id: newId('f'), x: webX, y: top, w: rowWidth(web.length), h: frameH, label: 'Web' },
     ],
-    notes: [{ id: newId('n'), x: noteX, y: cardY + Math.round(W * 0.12), text: NOTE_ON_BOARD }],
-    links: [{ id: newId('l'), from: { card: briefIndex }, to: { card: firstProject }, label: LINK_FROM_BRIEF }],
+    notes: [],
+    links: [{ id: newId('l'), from: { card: bySlug('magica-italia') }, to: { card: bySlug('ediltouch') }, label: '' }],
     ink: [],
   };
 }
