@@ -2758,11 +2758,53 @@ html.is-view-only .sheet a[href] {
   color: rgba(255, 255, 255, 0.64);
 }
 
-/* The block chooser: choices in named groups, each with a line on what it is. */
+/* The block chooser: a header when it needs one, the choices in named groups, and a line of keys. */
 .block-chooser {
-  width: 300px;
-  max-height: min(440px, 60vh);
+  display: flex;
+  flex-direction: column;
+  width: 304px;
+  max-height: min(470px, 62vh);
+  padding: 0;
+  overflow: hidden;
+  transform-origin: 0 0;
+}
+
+.block-chooser:not([hidden]) {
+  animation: chooser-in 170ms var(--hover-curve);
+}
+
+@keyframes chooser-in {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+
+.chooser-list {
+  display: grid;
+  align-content: start;
+  min-height: 0;
   padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.24) transparent;
+}
+
+/* More choices past an end: that end fades. */
+.block-chooser.more-below .chooser-list {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+
+.block-chooser.more-above .chooser-list {
+  -webkit-mask-image: linear-gradient(to top, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to top, #000 calc(100% - 28px), transparent);
+}
+
+.block-chooser.more-above.more-below .chooser-list {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent);
 }
 
 .block-chooser .choice-group {
@@ -2784,6 +2826,18 @@ html.is-view-only .sheet a[href] {
 
 .block-chooser .choice {
   min-height: 48px;
+  transition: background-color 90ms linear;
+}
+
+/* The highlight follows the mouse, so a hover tint of its own would light two rows at once. */
+@media (hover: hover) {
+  .block-chooser .choice:hover:not([aria-selected="true"]) {
+    background: transparent;
+  }
+}
+
+.block-chooser .choice[aria-selected="true"] .glyph {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
 }
 
 .block-chooser .words {
@@ -2800,9 +2854,101 @@ html.is-view-only .sheet a[href] {
   white-space: nowrap;
 }
 
+/* In "Turn into", what the block is now carries a check. */
+.block-chooser .current-mark svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--paper);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* After a + or the page tools: what is typed filters, shown here. */
+.chooser-filter {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 14px 11px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  font: 500 14px/1.2 var(--text);
+}
+
+.chooser-filter svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.6);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.chooser-filter .filter-hint {
+  color: rgba(255, 255, 255, 0.46);
+}
+
+.chooser-filter .filter-query::after {
+  content: "";
+  display: inline-block;
+  width: 1.5px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: currentColor;
+  animation: filter-caret 1.1s steps(1) infinite;
+}
+
+@keyframes filter-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+.chooser-keys {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  padding: 9px 14px 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.5);
+  font: 400 12px/1 var(--text);
+}
+
+.chooser-keys kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-right: 3px;
+  padding: 0 4px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 5px;
+  color: rgba(255, 255, 255, 0.82);
+  font: 500 11px/1 var(--text);
+}
+
+.block-chooser .empty {
+  display: grid;
+  gap: 4px;
+  padding: 14px 12px;
+}
+
+.block-chooser .empty-title {
+  color: var(--paper);
+  font-weight: 500;
+}
+
+.block-chooser .empty-hint {
+  color: rgba(255, 255, 255, 0.56);
+  font-size: 12.5px;
+}
+
 /* Markdown shortcuts are typed on a keyboard; a touch screen leaves them out. */
 @media (pointer: coarse) {
-  .block-chooser kbd {
+  .block-chooser .choice kbd {
     display: none;
   }
 }
@@ -2810,9 +2956,23 @@ html.is-view-only .sheet a[href] {
 /* On a phone the chooser is a sheet along the bottom of what is visible, with room for a thumb. */
 .block-chooser.is-sheet {
   width: calc(100vw - 16px);
-  padding: 8px;
-  border-radius: 20px;
-  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.28);
+  border-radius: 22px;
+  box-shadow: 0 -12px 44px rgba(0, 0, 0, 0.3);
+}
+
+.block-chooser.is-sheet:not([hidden]) {
+  animation: chooser-sheet-in 260ms var(--hover-curve);
+}
+
+@keyframes chooser-sheet-in {
+  from {
+    opacity: 0.4;
+    translate: 0 40px;
+  }
+}
+
+.block-chooser.is-sheet .chooser-list {
+  padding: 2px 8px 10px;
 }
 
 .block-chooser.is-sheet .choice {
@@ -2831,6 +2991,80 @@ html.is-view-only .sheet a[href] {
 
 .block-chooser.is-sheet .about {
   font-size: 13.5px;
+}
+
+.chooser-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 12px 6px 18px;
+}
+
+.chooser-grip {
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.chooser-title {
+  margin: 0;
+  font: 500 17px/1.2 var(--display);
+}
+
+.chooser-close {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--paper);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.chooser-close svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.chooser-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  background: rgba(0, 0, 0, 0.32);
+  animation: chooser-backdrop-in 200ms ease-out;
+}
+
+.chooser-backdrop[hidden] {
+  display: none;
+}
+
+@keyframes chooser-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .block-chooser:not([hidden]),
+  .block-chooser.is-sheet:not([hidden]),
+  .chooser-backdrop,
+  .chooser-filter .filter-query::after {
+    animation: none;
+  }
 }
 
 /* The + beside a page's block, in its left margin: the block chooser without knowing about /. */

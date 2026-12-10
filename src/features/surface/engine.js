@@ -4351,15 +4351,19 @@ const markFormatting = () => root.classList.toggle('is-formatting', !formatBar.h
 new MutationObserver(markFormatting).observe(formatBar, { attributes: true, attributeFilter: ['hidden'] });
 const blockMenu = element('div', 'block-menu block-chooser');
 new MutationObserver(markFormatting).observe(blockMenu, { attributes: true, attributeFilter: ['hidden'] });
-blockMenu.setAttribute('role', 'listbox');
 blockMenu.hidden = true;
+const chooserList = element('div', 'chooser-list');
+chooserList.setAttribute('role', 'listbox');
+chooserList.id = 'block-chooser-list';
+const chooserBackdrop = element('div', 'chooser-backdrop');
+chooserBackdrop.hidden = true;
 const linkEditor = element('form', 'link-editor');
 linkEditor.hidden = true;
 linkEditor.innerHTML =
   '<input type="text" name="href" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste or type a link" aria-label="Link address">' +
   '<button type="submit">Apply</button><button type="button" data-link="open">Open</button><button type="button" data-link="remove">Remove</button>';
 const linkInput = linkEditor.querySelector('input');
-host.append(formatBar, blockMenu, linkEditor);
+host.append(formatBar, chooserBackdrop, blockMenu, linkEditor);
 
 const STYLE_BUTTONS = [
   { style: 'bold', label: 'Bold', keys: 'Ctrl+B', glyph: '<b>B</b>' },
@@ -4565,35 +4569,76 @@ function menuChoices() {
   return choices.filter((choice) => choice.label.toLowerCase().includes(query) || choice.words.includes(query));
 }
 
+/** The choice a block already is, for the turn-into menu. */
+function choiceIdOf(block) {
+  if (!block) return null;
+  if (block.kind === 'h') return `h${levelOf(block)}`;
+  return BLOCK_CHOICES.some((choice) => choice.id === block.kind) ? block.kind : null;
+}
+
+const CHECK_MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const SEARCH_MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l4.5 4.5"/></svg>';
+const CLOSE_MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+const preciseKeys = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+
 function choiceOption(choice, k) {
   const option = element('button', 'choice');
   option.type = 'button';
+  option.id = `block-choice-${choice.id}`;
   option.setAttribute('role', 'option');
   option.setAttribute('aria-selected', String(k === menu.index));
-  option.setAttribute('aria-label', choice.label);
+  const current = menu.mode === 'turn' && choice.id === menu.current;
+  option.setAttribute('aria-label', current ? `${choice.label}, what it is now` : choice.label);
   option.setAttribute('aria-description', choice.about);
   option.dataset.choice = choice.id;
+  if (current) option.classList.add('is-current');
   const glyph = element('span', `glyph is-${choice.id}`, choice.glyph);
   glyph.setAttribute('aria-hidden', 'true');
   const words = element('span', 'words');
   words.append(element('span', 'name', choice.label), element('span', 'about', choice.about));
   option.append(glyph, words);
-  if (choice.hint) option.append(element('kbd', '', choice.hint));
+  if (current) {
+    const mark = element('span', 'current-mark');
+    mark.innerHTML = CHECK_MARK;
+    option.append(mark);
+  } else if (choice.hint) option.append(element('kbd', '', choice.hint));
   return option;
 }
+
+/** The highlighted choice: marked in the list, and named to a screen reader from the words being written in. */
+function markChoice() {
+  if (!menu) return;
+  const chosen = menuChoices()[menu.index];
+  for (const el of chooserList.querySelectorAll('[data-choice]')) el.setAttribute('aria-selected', String(Boolean(chosen) && el.dataset.choice === chosen.id));
+  if (menu.el) {
+    if (chosen) menu.el.setAttribute('aria-activedescendant', `block-choice-${chosen.id}`);
+    else menu.el.removeAttribute('aria-activedescendant');
+  }
+}
+
+/** The list's ends fade where more choices wait above or below. */
+function markChooserEdges() {
+  const more = chooserList.scrollHeight - chooserList.clientHeight;
+  blockMenu.classList.toggle('more-above', more > 4 && chooserList.scrollTop > 4);
+  blockMenu.classList.toggle('more-below', more > 4 && chooserList.scrollTop < more - 4);
+}
+chooserList.addEventListener('scroll', markChooserEdges, { passive: true });
 
 function renderBlockMenu() {
   if (!menu) return;
   const choices = menuChoices();
+  const query = menu.query.trim();
   if (!choices.length) {
-    blockMenu.replaceChildren(element('p', 'empty', 'No block by that name'));
+    const empty = element('p', 'empty');
+    empty.append(element('span', 'empty-title', `Nothing matches “${query}”`), element('span', 'empty-hint', menu.mode === 'slash' ? 'Keep typing, or a space goes on writing' : 'Try another word'));
+    chooserList.replaceChildren(empty);
   } else {
     menu.index = clamp(menu.index, 0, choices.length - 1);
-    if (menu.query.trim()) {
-      blockMenu.replaceChildren(...choices.map((choice, k) => choiceOption(choice, k)));
+    if (query) {
+      chooserList.replaceChildren(...choices.map((choice, k) => choiceOption(choice, k)));
     } else {
       // Nothing typed yet: the choices in their groups, each under its name.
-      blockMenu.replaceChildren(
+      chooserList.replaceChildren(
         ...BLOCK_GROUPS.map((name) => {
           const members = choices.filter((choice) => choice.group === name);
           if (!members.length) return null;
@@ -4608,10 +4653,43 @@ function renderBlockMenu() {
       );
     }
   }
+  const phone = layout.kind === 'phone';
+  const parts = [];
+  if (phone) {
+    // A phone's sheet says what it is for and has its own way to close.
+    const head = element('div', 'chooser-head');
+    const title = element('h2', 'chooser-title', menu.mode === 'turn' ? 'Turn into' : 'Insert a block');
+    const close = element('button', 'chooser-close');
+    close.type = 'button';
+    close.dataset.chooser = 'close';
+    close.setAttribute('aria-label', 'Close');
+    close.innerHTML = CLOSE_MARK;
+    head.append(element('span', 'chooser-grip'), title, close);
+    parts.push(head);
+  } else if (menu.mode === 'insert') {
+    // Opened from a + or the page tools: typing filters here, as it does after a /.
+    const filter = element('div', 'chooser-filter');
+    filter.setAttribute('aria-hidden', 'true');
+    const icon = element('span', 'filter-icon');
+    icon.innerHTML = SEARCH_MARK;
+    filter.append(icon, element('span', query ? 'filter-query' : 'filter-hint', query || 'Type to filter'));
+    parts.push(filter);
+  }
+  parts.push(chooserList);
+  if (!phone && preciseKeys() && choices.length) {
+    const keys = element('p', 'chooser-keys');
+    keys.setAttribute('aria-hidden', 'true');
+    keys.innerHTML = '<span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> choose</span><span><kbd>Esc</kbd> close</span>';
+    parts.push(keys);
+  }
+  blockMenu.replaceChildren(...parts);
   blockMenu.hidden = false;
+  chooserBackdrop.hidden = !(phone && menu.mode !== 'slash');
   placeBlockMenu();
-  const selected = blockMenu.querySelector('[aria-selected="true"]');
+  const selected = chooserList.querySelector('[aria-selected="true"]');
   if (selected) selected.scrollIntoView({ block: 'nearest' });
+  markChoice();
+  markChooserEdges();
 }
 
 /** Beside the words on a larger screen; on a phone a sheet along the bottom of what is visible, above the keyboard. */
@@ -4621,6 +4699,13 @@ function placeBlockMenu() {
   blockMenu.classList.toggle('is-sheet', phone);
   if (!phone) {
     const box = menu.box;
+    // Fit the room on the side that has more of it, so the line it was opened for stays in view.
+    const view = window.visualViewport;
+    const viewTop = view ? view.offsetTop : 0;
+    const viewBottom = viewTop + (view ? view.height : window.innerHeight);
+    const below = viewBottom - box.bottom - 18;
+    const above = box.top - viewTop - 18;
+    blockMenu.style.maxHeight = `${Math.round(Math.max(180, Math.min(470, Math.max(below, above))))}px`;
     const w = blockMenu.offsetWidth;
     if (menu.from === 'tools' && layout.kind === 'desktop') {
       // Beside the upright page tools.
@@ -4644,8 +4729,12 @@ if (window.visualViewport) {
 
 function openBlockMenu(at, { turn = false, slashAt = -1 } = {}) {
   formatBar.hidden = true;
-  menu = { mode: turn ? 'turn' : 'slash', key: at.key, el: at.el, i: at.i, turn, slashAt, query: '', index: 0, box: caretRect() || at.el.getBoundingClientRect() };
-  blockMenu.setAttribute('aria-label', turn ? 'Turn into' : 'Insert a block');
+  const current = turn ? choiceIdOf(at.block) : null;
+  menu = { mode: turn ? 'turn' : 'slash', current, key: at.key, el: at.el, i: at.i, turn, slashAt, query: '', index: 0, box: caretRect() || at.el.getBoundingClientRect() };
+  // Turning a block into another starts on what it is now.
+  if (current) menu.index = Math.max(0, menuChoices().findIndex((choice) => choice.id === current));
+  chooserList.setAttribute('aria-label', turn ? 'Turn into' : 'Insert a block');
+  at.el.setAttribute('aria-controls', chooserList.id);
   renderBlockMenu();
   syncInsertButton();
 }
@@ -4737,14 +4826,19 @@ function openInsertMenu(afterId, box, from = 'plus') {
   if (mode !== 'reading' || focus < 0 || viewOnly || !afterId) return;
   formatBar.hidden = true;
   menu = { mode: 'insert', from, key: null, el: null, i: focus, after: afterId, turn: false, slashAt: -1, query: '', index: 0, box };
-  blockMenu.setAttribute('aria-label', 'Insert a block');
+  chooserList.setAttribute('aria-label', 'Insert a block');
   renderBlockMenu();
   syncInsertButton();
 }
 
 function closeBlockMenu() {
+  if (menu && menu.el) {
+    menu.el.removeAttribute('aria-activedescendant');
+    menu.el.removeAttribute('aria-controls');
+  }
   menu = null;
   blockMenu.hidden = true;
+  chooserBackdrop.hidden = true;
   syncInsertButton();
 }
 
@@ -4845,6 +4939,21 @@ function updateMenu(at) {
 }
 
 blockMenu.addEventListener('pointerdown', (event) => event.preventDefault());
+// The highlight follows the mouse, so Enter and a click agree on what is chosen.
+blockMenu.addEventListener('pointermove', (event) => {
+  if (!menu || event.pointerType !== 'mouse') return;
+  const option = event.target.closest('[data-choice]');
+  if (!option) return;
+  const k = menuChoices().findIndex((choice) => choice.id === option.dataset.choice);
+  if (k >= 0 && k !== menu.index) {
+    menu.index = k;
+    markChoice();
+  }
+});
+chooserBackdrop.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  closeBlockMenu();
+});
 listen(
   document,
   'pointerdown',
@@ -4856,6 +4965,10 @@ listen(
   true,
 );
 blockMenu.addEventListener('click', (event) => {
+  if (event.target.closest('[data-chooser="close"]')) {
+    closeBlockMenu();
+    return;
+  }
   const option = event.target.closest('[data-choice]');
   if (option) chooseBlock(BLOCK_CHOICES.find((choice) => choice.id === option.dataset.choice));
 });
@@ -4986,14 +5099,23 @@ listen(document, 'selectionchange', () => {
 function menuKey(event) {
   if (!menu) return false;
   const choices = menuChoices();
+  const mod = event.ctrlKey || event.metaKey || event.altKey;
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     if (!choices.length) return false;
     menu.index = (menu.index + (event.key === 'ArrowDown' ? 1 : -1) + choices.length) % choices.length;
+    renderBlockMenu();
+  } else if ((event.key === 'Home' || event.key === 'End') && choices.length && menu.mode !== 'slash') {
+    menu.index = event.key === 'Home' ? 0 : choices.length - 1;
     renderBlockMenu();
   } else if ((event.key === 'Enter' || event.key === 'Tab') && choices.length) {
     chooseBlock(choices[menu.index]);
   } else if (event.key === 'Escape') {
     closeBlockMenu();
+  } else if (menu.mode === 'insert' && !mod && (event.key === 'Backspace' || event.key.length === 1)) {
+    // Opened from a + or the page tools, the menu has no words of its own: what is typed filters it.
+    menu.query = event.key === 'Backspace' ? menu.query.slice(0, -1) : (menu.query + event.key).slice(0, 24);
+    menu.index = 0;
+    renderBlockMenu();
   } else return false;
   event.preventDefault();
   event.stopPropagation();
