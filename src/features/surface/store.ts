@@ -82,6 +82,26 @@ export interface SurfaceStore {
 }
 
 const HISTORY_DEPTH = 120;
+const SEED_PART_BYTES = 300_000;
+
+/** Changes in runs of about a set size, so no single message to the room is too large. */
+export function inParts(changes: Change[], limit = SEED_PART_BYTES): Change[][] {
+  const parts: Change[][] = [];
+  let part: Change[] = [];
+  let size = 0;
+  for (const change of changes) {
+    const bytes = JSON.stringify(change.after ?? null).length + change.key.length;
+    if (part.length && size + bytes > limit) {
+      parts.push(part);
+      part = [];
+      size = 0;
+    }
+    part.push(change);
+    size += bytes;
+  }
+  if (part.length) parts.push(part);
+  return parts;
+}
 /** Typing that stops for this long ends one step of undo. */
 const TYPING_STEP_MS = 800;
 
@@ -421,7 +441,8 @@ export async function liveStore(room: Room): Promise<SurfaceStore> {
       write(changes);
     },
     seed(changes) {
-      write(changes);
+      // A copy of a surface with images can be megabytes: it goes in a few hundred kilobytes at a time.
+      for (const part of inParts(changes)) write(part);
       room.history.clear();
     },
     group(edit) {

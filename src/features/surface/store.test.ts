@@ -1,4 +1,4 @@
-import { applyText, localStore, textChange } from './store';
+import { applyText, inParts, localStore, textChange } from './store';
 
 describe('textChange', () => {
   it('finds the one edit between two texts', () => {
@@ -57,5 +57,14 @@ describe('localStore words', () => {
     const store = localStore('old');
     expect(store.readRich('p/title')).toEqual([['Plain title']]);
     store.destroy();
+  });
+});
+
+describe('seeding in parts', () => {
+  it('keeps every change, in order, in parts no larger than the limit unless one change is', () => {
+    const changes = [10, 10, 50, 10, 200, 10].map((n, i) => ({ key: `k${i}`, before: undefined, after: 'x'.repeat(n) }));
+    const parts = inParts(changes, 60);
+    expect(parts.flat().map((c) => c.key)).toEqual(changes.map((c) => c.key));
+    expect(parts.map((part) => part.map((c) => c.key))).toEqual([['k0', 'k1'], ['k2'], ['k3'], ['k4'], ['k5']]);
   });
 });
