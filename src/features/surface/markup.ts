@@ -10,7 +10,6 @@ export function surfaceMarkup(options: { title: string; intro?: string }): strin
   <a class="wordmark" href="/" aria-label="xDocs, home"><img src="/media/xdocs-wordmark.png" alt="" width="954" height="156"></a>
   <button class="back" type="button"><span class="back-label">${title}</span><span class="key">Esc</span></button>
   <p class="place" aria-live="polite"></p>
-  <button class="share-button" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14 20 4M13.5 4H20v6.5M18 14.5v4a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6h4"/></svg><span>Share</span></button>
   <button class="mode-switch" type="button" role="switch" aria-checked="false"><span class="mode-label">Focus</span><span class="mode-track" aria-hidden="true"><span class="mode-knob"></span></span></button>
 </header>
 <p class="empty-board" hidden>An empty board. Pick a tool below and start.</p>
@@ -37,22 +36,6 @@ export function surfaceMarkup(options: { title: string; intro?: string }): strin
   <input type="search" name="q" placeholder="Search this board" aria-label="Search this board" autocomplete="off">
   <ol class="search-results" aria-label="Results"></ol>
 </form>
-<dialog class="share" aria-labelledby="share-title">
-  <h2 id="share-title">Share</h2>
-  <p>Anyone with this link gets a copy of this surface in their own browser, opened where you are now.</p>
-  <div class="share-role" role="radiogroup" aria-label="What they can do">
-    <button type="button" role="radio" aria-checked="true" data-role="view">Can view</button>
-    <button type="button" role="radio" aria-checked="false" data-role="edit">Can edit their copy</button>
-  </div>
-  <div class="share-row">
-    <input class="share-link" readonly aria-label="Share link">
-    <button type="button" class="share-copy">Copy link</button>
-  </div>
-  <p class="share-note" hidden></p>
-  <p class="share-later">Live sharing, where everyone sees the same boards change as they work, comes with the shared app.</p>
-  <form method="dialog"><button type="submit">Done</button></form>
-</dialog>
-<div class="share-banner" hidden><span class="share-banner-text"></span><button type="button" class="keep-copy">Keep a copy</button></div>
 <dialog class="keys" aria-labelledby="keys-title">
   <h2 id="keys-title">Keyboard</h2>
   <dl>

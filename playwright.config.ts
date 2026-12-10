@@ -29,7 +29,8 @@ export default defineConfig({
   webServer: {
     command: `npx next dev --port ${PORT}`,
     url: `http://localhost:${PORT}/sign-in`,
-    reuseExistingServer: false,
+    // Reuses a test server already running on this port, as started by the same command and env.
+    reuseExistingServer: true,
     timeout: 120_000,
     // Empty values win over .env.local: Next never lets a file replace a variable that is already set.
     env: {

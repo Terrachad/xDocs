@@ -32,8 +32,8 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 | Part | State |
 | --- | --- |
 | Accounts, surfaces, access checks | Done |
-| Board and page engine in the app | Done, saved in the browser for now |
-| Shared storage with live sync (Liveblocks) | In progress |
+| Board and page engine in the app | Done |
+| Live sync: every sticky, card and line is its own record, so edits merge | Done |
 | Editable pages | Next |
 | Sharing with roles (view, comment, edit) and live cursors | After live sync |
 
@@ -69,7 +69,7 @@ To connect real services, copy `.env.example` to `.env.local` and fill in what y
 | `BETTER_AUTH_URL` | The site's public address. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub sign-in. Empty: the button is hidden. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. Empty: the button is hidden. |
-| `LIVEBLOCKS_SECRET_KEY` | Live sync. |
+| `LIVEBLOCKS_SECRET_KEY` | Live sync. Empty: each browser keeps its own copy, and its tabs stay in step. |
 
 With a Neon database set, create its tables once, and again after pulling new migrations:
 
@@ -92,9 +92,9 @@ npm run db:migrate
 
 ## Testing
 
-- **Unit tests** (`src/**/*.test.ts`) cover sign-in rules, ids and the surface document model.
-- **Browser tests** (`e2e/`) start the app on port 3201 with a throwaway local database and every outside service switched off, so a run never touches real data. They cover signing up, signing in and out, a wrong password, access to someone else's surface, and the phone layout.
-- **Surface checks** (`prototype/checks/`) drive the board through 80 scripted interactions: cards, nested boards, editing, connectors, stickers and images, search, links, reduced motion and touch. They run against the prototype, or against a signed-in sample surface in the app:
+- **Unit tests** (`src/**/*.test.ts`) cover sign-in rules, ids, room names and the surface records: round trips, merges, undo and drawing order.
+- **Browser tests** (`e2e/`) start the app on port 3201 with a throwaway local database and every outside service switched off, so a run never touches real data. They cover signing up, signing in and out, a wrong password, access to someone else's surface, two tabs of one surface following each other, undo, and the phone layout.
+- **Surface checks** (`prototype/checks/`) drive the board through about 80 scripted interactions: cards, nested boards, editing, connectors, stickers and images, search, links, reduced motion and touch. They run against the prototype, or against a signed-in sample surface in the app:
 
 ```
 npm run prototype:check -- --app
@@ -110,7 +110,7 @@ src/
   features/
     auth/              the sign-in sheet
     home/              the list of surfaces
-    surface/           the engine, its markup and styles, the document model, the sample pages
+    surface/           the engine, its markup and styles, the records and the stores they live in, the sample pages
   server/              auth, database, sessions, surface access
   lib/                 rules and helpers shared by server and client
 drizzle/               SQL migrations
@@ -120,6 +120,10 @@ prototype/
   surface/             the full surface prototype the engine came from
   checks/              the scripted surface checks
 ```
+
+## How live sync works
+
+A surface is one Liveblocks room. Its content is kept as flat records, one for each space, item, page card and page mark, with geometry in units that are the same on every screen. The engine edits its own copy; on every finished change it sends only the records that differ, as one step of undo. Changes from other people wait while you are in the middle of a drag or typing, then land together. The server checks each person's access to a surface before it lets them into the room, and people who can only view or comment get a read-only room.
 
 ## Design
 

@@ -38,7 +38,9 @@ async function appSession() {
   if (inApp) console.log(`On ${env.SURFACE_URL}\n`);
   let passed = 0;
   let failed = 0;
-  for (const suite of only.length ? only : SUITES) {
+  // Sharing by copy belongs to the prototype; the app shares with roles instead.
+  const suites = only.length ? only : SUITES.filter((suite) => !(inApp && suite === 'share'));
+  for (const suite of suites) {
     const run = spawnSync(process.execPath, [path.join(__dirname, `${suite}.cjs`)], { encoding: 'utf8', env });
     const lines = (run.stdout || '').split('\n').filter(Boolean);
     const pass = lines.filter((line) => line.startsWith('PASS')).length;

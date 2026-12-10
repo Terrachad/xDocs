@@ -15,7 +15,6 @@
     "check": "tsc --noEmit && eslint . && vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "live": "liveblocks dev",
     "prototype": "node prototype/serve.cjs",
     "prototype:check": "node prototype/checks/run.cjs"
   },
@@ -49,7 +48,6 @@
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.1",
     "jsdom": "31.0.1",
-    "liveblocks": "1.9.0",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   }

@@ -1802,3 +1802,15 @@ html.kind-phone .share-banner {
   right: 12px;
   bottom: 12px;
 }
+
+.surface-failed {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--side);
+  text-align: center;
+  color: var(--board-fg);
+  background: var(--board-bg);
+}

@@ -151,7 +151,7 @@ const ACTIVE = `[...document.querySelectorAll('.viewport > .world')].find((w) =>
   await page.mouse.move(1500, 300);
   await ctrl('v');
   const boards = await page.evaluate(`(${ACTIVE}).querySelectorAll(':scope > .board-card').length`);
-  const spacesCount = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem(Object.keys(localStorage).find((key) => key.startsWith('xdocs-surface-board-3') && key.endsWith('-desktop'))) || '{"spaces":{}}').spaces).length);
+  const spacesCount = await page.evaluate(() => Object.keys((document.querySelector('.surface-host')?.surfaceDoc?.() ?? JSON.parse(localStorage.getItem(Object.keys(localStorage).find((key) => key.startsWith('xdocs-surface-board-3') && key.endsWith('-desktop'))) || '{"spaces":{}}')).spaces).length);
   check('copying a board card pastes a separate board', boards === 2, { boards, spacesCount });
 
   await page.keyboard.press('Escape');

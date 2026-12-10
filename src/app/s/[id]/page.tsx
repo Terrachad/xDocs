@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Surface } from '@/features/surface/Surface';
+import { liveEnabled } from '@/server/live';
 import { accessTo } from '@/server/surfaces';
 import { getViewer, requireMember } from '@/server/session';
 
@@ -18,5 +19,13 @@ export default async function SurfacePage({ params }: Props) {
   const viewer = await requireMember(`/s/${id}`);
   const surface = await accessTo(id, viewer.id);
   if (!surface) notFound();
-  return <Surface id={id} title={surface.title} sample={surface.template === 'sample'} />;
+  return (
+    <Surface
+      id={id}
+      title={surface.title}
+      sample={surface.template === 'sample'}
+      live={liveEnabled()}
+      readOnly={surface.access === 'view' || surface.access === 'comment'}
+    />
+  );
 }

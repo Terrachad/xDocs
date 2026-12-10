@@ -68,7 +68,7 @@ const ACTIVE = `[...document.querySelectorAll('.viewport > .world')].find((w) =>
   await page.mouse.up();
   await wait(600);
   const reattached = await page.evaluate(() => {
-    const data = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((key) => key.startsWith('xdocs-surface-board-3') && key.endsWith('-desktop'))));
+    const data = (document.querySelector('.surface-host')?.surfaceDoc?.() ?? JSON.parse(localStorage.getItem(Object.keys(localStorage).find((key) => key.startsWith('xdocs-surface-board-3') && key.endsWith('-desktop')))));
     const board = Object.values(data.spaces).find((s) => s.id !== 'root' && s.items.some((it) => it.type === 'link'));
     const link = board.items.find((it) => it.type === 'link');
     const end = board.items.find((it) => it.type === 'sticky' && it.text === 'End');
@@ -82,7 +82,7 @@ const ACTIVE = `[...document.querySelectorAll('.viewport > .world')].find((w) =>
   await page.mouse.up();
   await wait(500);
   const freed = await page.evaluate(() => {
-    const data = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((key) => key.startsWith('xdocs-surface-board-3') && key.endsWith('-desktop'))));
+    const data = (document.querySelector('.surface-host')?.surfaceDoc?.() ?? JSON.parse(localStorage.getItem(Object.keys(localStorage).find((key) => key.startsWith('xdocs-surface-board-3') && key.endsWith('-desktop')))));
     const board = Object.values(data.spaces).find((s) => s.id !== 'root' && s.items.some((it) => it.type === 'link'));
     return board.items.find((it) => it.type === 'link').to;
   });

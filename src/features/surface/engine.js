@@ -1,7 +1,11 @@
 // The surface engine: pages and boards on one zoomable surface, drawn straight into the DOM.
 // mountSurface() builds it inside `host` and returns destroy(), which removes every listener it added.
+// What it draws is kept in `store` (see store.ts) as flat records, so several people can edit at once.
 
-export function mountSurface(host, { pages, surfaceId, title, markup }) {
+import { randomId } from '@/lib/ids';
+import { applyChanges, diff, flatten, unflatten } from './records';
+
+export function mountSurface(host, { pages, title, markup, store, readOnly = false }) {
 let destroyed = false;
 const cleanups = [];
 function listen(target, type, handler, options) {
@@ -45,7 +49,7 @@ const MOTION = {
   dragThresholdPx: 5,
   hoverLiftPx: -8,
   spyLinePx: 160,
-  saveDelayMs: 400,
+  remoteSyncMs: 60,
 };
 
 const BOARD = {
@@ -75,8 +79,6 @@ const BOARD = {
   inkSimplifyPx: 1.2,
   inkMinStepPx: 1.5,
   minDrawPx: 24,
-  storageKey: 'xdocs-surface-board-3',
-  historyDepth: 120,
   handlePx: 14,
   minItemPx: 24,
   nudgePx: 1,
@@ -220,13 +222,6 @@ const searchForm = host.querySelector('.search');
 const searchInput = searchForm.querySelector('input');
 const searchResults = searchForm.querySelector('.search-results');
 const keysDialog = host.querySelector('.keys');
-const shareButton = host.querySelector('.share-button');
-const shareDialog = host.querySelector('.share');
-const shareLink = shareDialog.querySelector('.share-link');
-const shareNote = shareDialog.querySelector('.share-note');
-const shareBanner = host.querySelector('.share-banner');
-const SHARE_PREFIX = '#share=';
-const SHARE_MAX_CHARS = 600000;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const cardEls = [];
@@ -252,17 +247,12 @@ let touch = null;
 let ignoreNextPop = false;
 let rafId = 0;
 let outlineHeadings = [];
-let saveTimer = 0;
-let nextId = 1;
 let vivid = true;
 let spaceHeld = false;
 let clipboard = null;
 let pointerAt = null;
 let hoverTarget = null;
-let sessionOnly = false;
-let shareHash = '';
-let viewOnly = false;
-const edits = { undo: [], redo: [], last: null };
+let viewOnly = readOnly;
 const toolColours = { sticky: 'lemon', shape: 'sky', section: 'mint', pen: 'ink', marker: 'lemon', sticker: 'coral' };
 let stickerKind = 'plus';
 
@@ -306,7 +296,7 @@ const ramp = ([from, to], v) => {
   const t = clamp01((v - from) / (to - from));
   return t * t * (3 - 2 * t);
 };
-const newId = (prefix) => `${prefix}${nextId++}`;
+const newId = (prefix) => `${prefix}${randomId(10)}`;
 const zoomProgress = (z, from, to) => (Math.abs(Math.log(to / from)) < 1e-6 ? 1 : clamp01(Math.log(z / from) / Math.log(to / from)));
 
 function element(tag, className, text) {
@@ -483,9 +473,9 @@ function initialDoc() {
         id: ROOT,
         title,
         items: [
-          { id: newId('f'), type: 'section', x: 0, y: top, w: rowWidth(graphics.length), h: frameH, label: 'Graphics', color: 'coral' },
-          { id: newId('f'), type: 'section', x: webX, y: top, w: rowWidth(web.length), h: frameH, label: 'Web', color: 'sky' },
-          { id: newId('l'), type: 'link', style: 'straight', from: { card: bySlug('magica-italia') }, to: { card: bySlug('ediltouch') }, label: '' },
+          { id: 'f-graphics', type: 'section', x: 0, y: top, w: rowWidth(graphics.length), h: frameH, label: 'Graphics', color: 'coral' },
+          { id: 'f-web', type: 'section', x: webX, y: top, w: rowWidth(web.length), h: frameH, label: 'Web', color: 'sky' },
+          { id: 'l-sample', type: 'link', style: 'straight', from: { card: bySlug('magica-italia') }, to: { card: bySlug('ediltouch') }, label: '' },
         ],
       },
     },
@@ -499,8 +489,8 @@ function pageMarks(i) {
   return doc.pageMarks[slug];
 }
 
-function scaleDoc(data, factor) {
-  const s = (v) => v * factor;
+function scaleDoc(data, factor, fix = (v) => v) {
+  const s = (v) => fix(v * factor);
   data.width = layout.W;
   data.cards = data.cards.map((c) => ({ x: s(c.x), y: s(c.y) }));
   for (const space of Object.values(data.spaces)) {
@@ -525,46 +515,98 @@ function scaleDoc(data, factor) {
   return data;
 }
 
-function loadDoc() {
-  try {
-    const raw = localStorage.getItem(`${BOARD.storageKey}-${surfaceId}-${layout.kind}`);
-    if (!raw) return null;
-    const data = JSON.parse(raw);
-    if (!data || !data.spaces || !data.spaces[ROOT] || !Array.isArray(data.cards) || data.cards.length !== pages.length) return null;
-    const ids = Object.values(data.spaces).flatMap((space) => [space.id, ...space.items.map((item) => item.id)]);
-    for (const marks of Object.values(data.pageMarks || {})) ids.push(...marks.ink.map((k) => k.id), ...marks.stickies.map((k) => k.id), ...marks.blocks.map((k) => k.id));
-    nextId = Math.max(nextId, ...ids.map((id) => Number(String(id).replace(/^\D+/, '')) || 0), 0) + 1;
-    data.pageMarks = data.pageMarks || {};
-    return data.width && data.width !== layout.W ? scaleDoc(data, layout.W / data.width) : data;
-  } catch {
-    return null;
+// The store keeps geometry in canonical units, where a page card is CANON wide on every device,
+// and names pages by slug. This side keeps device pixels and page indexes.
+const CANON = 760;
+const toThousandths = (v) => Math.round(v * 1000) / 1000;
+
+function recordsDoc(source) {
+  const data = scaleDoc(JSON.parse(JSON.stringify(source)), CANON / layout.W, toThousandths);
+  const cards = {};
+  data.cards.forEach((card, i) => {
+    if (pages[i]) cards[pages[i].slug] = card;
+  });
+  for (const space of Object.values(data.spaces)) {
+    for (const item of space.items) {
+      for (const end of [item.from, item.to]) {
+        if (end && end.card !== undefined) {
+          end.page = pages[end.card] ? pages[end.card].slug : null;
+          delete end.card;
+        }
+      }
+    }
   }
+  return { spaces: data.spaces, cards, pageMarks: data.pageMarks };
 }
+
+function engineDoc(shared) {
+  const data = JSON.parse(JSON.stringify(shared));
+  const index = new Map(pages.map((page, i) => [page.slug, i]));
+  let fallback = null;
+  data.cards = pages.map((page, i) => {
+    if (data.cards[page.slug]) return data.cards[page.slug];
+    fallback = fallback || initialDoc();
+    return { x: (fallback.cards[i].x * CANON) / layout.W, y: (fallback.cards[i].y * CANON) / layout.W };
+  });
+  data.spaces[ROOT] = data.spaces[ROOT] || { id: ROOT, title, items: [] };
+  for (const space of Object.values(data.spaces)) {
+    // A line to a page this surface no longer has would point nowhere.
+    space.items = space.items.filter((item) => [item.from, item.to].every((end) => !end || end.page === undefined || index.has(end.page)));
+    for (const item of space.items) {
+      for (const end of [item.from, item.to]) {
+        if (end && end.page !== undefined) {
+          end.card = index.get(end.page);
+          delete end.page;
+        }
+      }
+    }
+  }
+  return scaleDoc(data, layout.W / CANON);
+}
+
+// storeRecords mirrors the store. syncedRecords is what this screen's doc was last built from or
+// last wrote, so a commit sends only this person's edits, never a stale copy of someone else's.
+let storeRecords = new Map();
+let syncedRecords = new Map();
+let remoteDirty = false;
+let syncTimer = 0;
+let unsubscribeStore = null;
 
 function commit() {
-  const now = JSON.stringify(doc);
-  if (now === edits.last) return;
-  if (edits.last) edits.undo.push(edits.last);
-  if (edits.undo.length > BOARD.historyDepth) edits.undo.shift();
-  edits.redo = [];
-  edits.last = now;
-  saveDoc();
+  const now = flatten(recordsDoc(doc));
+  const changes = diff(syncedRecords, now);
+  syncedRecords = now;
+  if (!changes.length || viewOnly) return;
+  applyChanges(storeRecords, changes);
+  store.apply(changes);
+  if (remoteDirty) scheduleSync();
 }
 
-function saveDoc() {
-  if (sessionOnly) return;
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(writeDoc, MOTION.saveDelayMs);
+function onStoreChanges(changes) {
+  applyChanges(storeRecords, changes);
+  remoteDirty = true;
+  scheduleSync();
 }
 
-function writeDoc() {
-  saveTimer = 0;
-  try {
-    localStorage.setItem(`${BOARD.storageKey}-${surfaceId}-${layout.kind}`, JSON.stringify(doc));
-  } catch {
-    // Storage can be unavailable in private windows; the board then lives for this visit only.
-  }
+// Someone else's change waits while this person is mid-gesture or typing, then lands whole.
+const busy = () => Boolean(gesture || zoomGesture || (touch && touch.started) || mode === 'travel' || mode === 'zoom' || isEditing());
+
+function scheduleSync() {
+  if (syncTimer) return;
+  syncTimer = setTimeout(() => {
+    syncTimer = 0;
+    if (!remoteDirty || destroyed) return;
+    if (busy()) {
+      scheduleSync();
+      return;
+    }
+    remoteDirty = false;
+    syncedRecords = new Map(storeRecords);
+    restore(engineDoc(unflatten(storeRecords)));
+  }, MOTION.remoteSyncMs);
 }
+
+
 
 const spaceData = (id) => doc.spaces[id];
 const findItem = (spaceId, itemId) => spaceData(spaceId).items.find((item) => item.id === itemId);
@@ -1313,11 +1355,11 @@ function closePage() {
 }
 
 function navHash(hash) {
-  return shareHash || hash;
+  return hash;
 }
 
 function surfaceUrl() {
-  return location.pathname + location.search + shareHash;
+  return location.pathname + location.search;
 }
 
 function slugFromHash() {
@@ -1530,7 +1572,7 @@ listen(window, 'popstate', () => {
   const top = nav[nav.length - 1];
   const below = nav[nav.length - 2];
   const hash = location.hash;
-  if (top && hash === (below ? below.hash : shareHash)) {
+  if (top && hash === (below ? below.hash : '')) {
     if (mode === 'reading') closePage();
     else if (mode === 'board' && activeId !== ROOT) closeBoard();
     return;
@@ -2977,17 +3019,15 @@ function fitView() {
 }
 
 function undo() {
-  if (!edits.undo.length || mode === 'travel' || mode === 'zoom') return;
-  edits.redo.push(edits.last);
-  edits.last = edits.undo.pop();
-  restore(edits.last);
+  if (mode === 'travel' || mode === 'zoom' || viewOnly) return;
+  commit();
+  store.undo();
 }
 
 function redo() {
-  if (!edits.redo.length || mode === 'travel' || mode === 'zoom') return;
-  edits.undo.push(edits.last);
-  edits.last = edits.redo.pop();
-  restore(edits.last);
+  if (mode === 'travel' || mode === 'zoom' || viewOnly) return;
+  commit();
+  store.redo();
 }
 
 function resetToRoot() {
@@ -3011,10 +3051,10 @@ function resetToRoot() {
   history.replaceState({ level: 0 }, '', surfaceUrl());
 }
 
-function restore(json) {
+function restore(next) {
   const previous = selection;
   selection = null;
-  doc = JSON.parse(json);
+  doc = next;
   for (const [id, rt] of [...spaces]) {
     if (id !== ROOT && !doc.spaces[id]) {
       rt.world.remove();
@@ -3029,7 +3069,6 @@ function restore(json) {
   if (previous && previous.page !== undefined) renderPageMarks(previous.page);
   for (const id of spaces.keys()) renderHandle(id);
   cardEls.forEach((card) => card.classList.remove('is-selected'));
-  saveDoc();
   updateChrome();
 }
 
@@ -3262,103 +3301,6 @@ function openLocation(location) {
   }
 }
 
-function currentLocation() {
-  const top = nav[nav.length - 1];
-  if (!top) return null;
-  if (top.type === 'page') return { page: pages[top.page].slug };
-  return { space: top.child };
-}
-
-async function encodeShare(payload) {
-  const bytes = new TextEncoder().encode(JSON.stringify(payload));
-  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-  const packed = new Uint8Array(await new Response(stream).arrayBuffer());
-  let binary = '';
-  for (let k = 0; k < packed.length; k += 0x8000) binary += String.fromCharCode(...packed.subarray(k, k + 0x8000));
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-async function decodeShare(text) {
-  const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
-  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return JSON.parse(await new Response(stream).text());
-}
-
-function withoutImages(data) {
-  const copy = JSON.parse(JSON.stringify(data));
-  for (const space of Object.values(copy.spaces)) space.items = space.items.filter((it) => it.type !== 'image');
-  return copy;
-}
-
-let shareRole = 'view';
-
-async function refreshShareLink() {
-  const base = `${location.origin}${location.pathname}${SHARE_PREFIX}`;
-  const payload = { v: 1, role: shareRole, at: currentLocation(), doc };
-  let code = await encodeShare(payload);
-  let note = '';
-  if (code.length > SHARE_MAX_CHARS) {
-    code = await encodeShare({ ...payload, doc: withoutImages(doc) });
-    note = 'Images are left out of this link to keep it short enough to send.';
-  }
-  shareLink.value = base + code;
-  shareNote.textContent = note;
-  shareNote.hidden = !note;
-}
-
-function setShareRole(role) {
-  shareRole = role;
-  for (const option of shareDialog.querySelectorAll('[data-role]')) option.setAttribute('aria-checked', String(option.dataset.role === role));
-  refreshShareLink();
-}
-
-shareButton.addEventListener('click', () => {
-  if (mode === 'travel' || mode === 'zoom') return;
-  clearSelection();
-  shareDialog.showModal();
-  setShareRole(shareRole);
-});
-shareDialog.addEventListener('click', async (event) => {
-  const option = event.target.closest('[data-role]');
-  if (option) setShareRole(option.dataset.role);
-  if (event.target.closest('.share-copy')) {
-    try {
-      await navigator.clipboard.writeText(shareLink.value);
-      event.target.closest('.share-copy').textContent = 'Copied';
-    } catch {
-      shareLink.select();
-    }
-  }
-});
-shareDialog.addEventListener('close', () => {
-  shareDialog.querySelector('.share-copy').textContent = 'Copy link';
-});
-
-function applyShareMode(role) {
-  sessionOnly = true;
-  viewOnly = role === 'view';
-  root.classList.toggle('is-view-only', viewOnly);
-  shareBanner.hidden = false;
-  shareBanner.querySelector('.share-banner-text').textContent = viewOnly
-    ? 'A shared copy, view only. Nothing here is saved.'
-    : 'A shared copy. Your changes stay in this tab.';
-}
-
-shareBanner.querySelector('.keep-copy').addEventListener('click', () => {
-  const replace = window.confirm('Keep this copy? It replaces the boards saved in this browser.');
-  if (!replace) return;
-  sessionOnly = false;
-  viewOnly = false;
-  root.classList.remove('is-view-only');
-  shareBanner.hidden = true;
-  shareHash = '';
-  for (const frame of nav) frame.hash = frame.type === 'page' ? `#/${pages[frame.page].slug}` : `#/b/${frame.child}`;
-  saveDoc();
-  const top = nav[nav.length - 1];
-  history.replaceState({ level: nav.length }, '', top ? top.hash : surfaceUrl());
-  updateChrome();
-});
 
 function requestOpenBoard(item) {
   openBoard({ space: item.space, item }, { returnCamera: { ...runtime(activeId).camera } });
@@ -3990,26 +3932,17 @@ async function start() {
   await document.fonts.ready;
   if (destroyed) return;
   measureLayout();
-  let shared = null;
-  if (location.hash.startsWith(SHARE_PREFIX)) {
-    try {
-      shared = await decodeShare(location.hash.slice(SHARE_PREFIX.length));
-      if (!shared.doc || !shared.doc.spaces || !Array.isArray(shared.doc.cards) || shared.doc.cards.length !== pages.length) shared = null;
-    } catch {
-      shared = null;
-    }
+  storeRecords = store.records();
+  if (!storeRecords.size) {
+    const first = flatten(recordsDoc(initialDoc()));
+    if (!viewOnly) store.seed(diff(new Map(), first));
+    storeRecords = first;
   }
-  if (shared) {
-    doc = shared.doc;
-    doc.pageMarks = doc.pageMarks || {};
-    if (doc.width && doc.width !== layout.W) scaleDoc(doc, layout.W / doc.width);
-    const ids = Object.values(doc.spaces).flatMap((space) => [space.id, ...space.items.map((item) => item.id)]);
-    nextId = Math.max(nextId, ...ids.map((id) => Number(String(id).replace(/^\D+/, '')) || 0), 0) + 1;
-    applyShareMode(shared.role);
-  } else {
-    doc = loadDoc() || initialDoc();
-  }
-  edits.last = JSON.stringify(doc);
+  syncedRecords = new Map(storeRecords);
+  doc = engineDoc(unflatten(storeRecords));
+  unsubscribeStore = store.subscribe(onStoreChanges);
+  root.classList.toggle('is-view-only', viewOnly);
+  host.surfaceDoc = () => recordsDoc(doc);
   runtime(ROOT);
   pages.forEach((_, i) => renderPageMarks(i));
   sheetEls.forEach((sheet) => {
@@ -4022,11 +3955,7 @@ async function start() {
   updateChrome();
   const i = pages.findIndex((page) => page.slug === slugFromHash());
   const boardMatch = location.hash.match(/^#\/b\/([\w-]+)$/);
-  if (shared) {
-    shareHash = location.hash;
-    history.replaceState({ level: 0 }, '', surfaceUrl());
-    openLocation(shared.at);
-  } else if (i >= 0) {
+  if (i >= 0) {
     nav.push({ type: 'page', page: i, returnCamera: null, hash: navHash(`#/${pages[i].slug}`) });
     focus = i;
     markOpen(i, true);
@@ -4047,10 +3976,8 @@ start();
 function destroy() {
   destroyed = true;
   cancelAnimationFrame(rafId);
-  if (saveTimer) {
-    clearTimeout(saveTimer);
-    writeDoc();
-  }
+  clearTimeout(syncTimer);
+  if (unsubscribeStore) unsubscribeStore();
   cleanups.splice(0).forEach((undo) => undo());
   root.className = classesBefore;
   document.body.style.height = '';
