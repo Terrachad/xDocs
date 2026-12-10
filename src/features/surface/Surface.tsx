@@ -29,19 +29,28 @@ type SurfaceProps = {
   canShare: boolean;
   /** Whether this person may leave comments: everyone but those who can only view. */
   canComment: boolean;
+  /** Who is signed in: the live connection belongs to them. */
+  viewerId: string;
   /** A surface this one is a fresh copy of: its content is copied in before the board opens. */
   copyFrom?: string | null;
 };
 
 let client: ReturnType<typeof createClient> | null = null;
+let clientFor: string | null = null;
 
 /**
- * One Liveblocks client for the page. Mounting the surface twice (as React does in development) then
- * shares one connection to the room, and a new room's storage is made once, not raced by two connections.
+ * One Liveblocks client for the page and the person signed in. Mounting the surface twice (as React does
+ * in development) then shares one connection to the room, so a new room's storage is made once. Someone
+ * else signing in in the same tab gets a client of their own: the old one's tokens go with it.
  */
-function liveClient() {
+function liveClient(viewerId: string) {
+  if (client && clientFor !== viewerId) {
+    client.logout();
+    client = null;
+  }
   // The free plan's badge sits bottom left, clear of the tools and the zoom; the row of people starts after it.
   client ??= createClient({ authEndpoint: '/api/liveblocks-auth', throttle: 16, badgeLocation: 'bottom-left' });
+  clientFor = viewerId;
   return client;
 }
 
@@ -49,7 +58,7 @@ function liveClient() {
  * Opens the surface's store (its Liveblocks room when live sync is set up, this browser otherwise),
  * then mounts the engine on it. Leaving takes both down again.
  */
-export function Surface({ id, title, template, live, readOnly, canShare, canComment, copyFrom = null }: SurfaceProps) {
+export function Surface({ id, title, template, live, readOnly, canShare, canComment, viewerId, copyFrom = null }: SurfaceProps) {
   const host = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -75,7 +84,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
     window.addEventListener('pagehide', sendPreview);
 
     (async () => {
-      const client = live ? liveClient() : null;
+      const client = live ? liveClient(viewerId) : null;
       const open = async (surfaceId: string) => {
         if (!client) return { store: localStore(surfaceId), leave: () => {} };
         // A new room starts with its two maps, made once by Liveblocks: two screens opening it at the same
@@ -139,7 +148,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
       leave();
       html.classList.remove(...SURFACE_CLASSES);
     };
-  }, [id, title, template, live, readOnly, canShare, canComment, copyFrom]);
+  }, [id, title, template, live, readOnly, canShare, canComment, viewerId, copyFrom]);
 
   if (failed) {
     return (
