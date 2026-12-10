@@ -15,6 +15,13 @@
       "when": 1796878332593,
       "tag": "0001_surface_template",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796883705620,
+      "tag": "0002_surface_preview",
+      "breakpoints": true
     }
   ]
 }

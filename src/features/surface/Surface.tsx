@@ -2,7 +2,9 @@
 
 import { createClient } from '@liveblocks/client';
 import { useEffect, useRef, useState } from 'react';
+import { buildPreview } from '@/lib/preview';
 import { roomOf } from '@/lib/rooms';
+import { rename } from '@/server/surface-actions';
 import { mountSurface } from './engine';
 import { surfaceMarkup } from './markup';
 import { ShareDialog } from './ShareDialog';
@@ -13,6 +15,8 @@ import './surface.css';
 const SAMPLE_INTRO = 'Five cases. Arrange them, link them, draw on the board. Open any page, then pinch it small to come back.';
 // Shown on the html element from the first frame, so the page never flashes the home screen's colours.
 const SURFACE_CLASSES = ['is-surface', 'is-board', 'is-loading'];
+// The home screen's miniature is written at most this often while someone works.
+const PREVIEW_EVERY_MS = 4000;
 
 type SurfaceProps = { id: string; title: string; sample: boolean; live: boolean; readOnly: boolean; canShare: boolean };
 
@@ -32,6 +36,18 @@ export function Surface({ id, title, sample, live, readOnly, canShare }: Surface
     let engine: { destroy: () => void } | null = null;
     let store: SurfaceStore | null = null;
     let leave = () => {};
+    let previewTimer = 0;
+    let latest: unknown = null;
+    // keepalive lets the request finish even when the page is unloading.
+    const sendPreview = () => {
+      window.clearTimeout(previewTimer);
+      previewTimer = 0;
+      if (!latest) return;
+      const body = JSON.stringify(buildPreview(latest as Parameters<typeof buildPreview>[0]));
+      latest = null;
+      void fetch(`/api/surfaces/${id}/preview`, { method: 'POST', body, keepalive: true, headers: { 'content-type': 'application/json' } }).catch(() => {});
+    };
+    window.addEventListener('pagehide', sendPreview);
 
     (async () => {
       if (live) {
@@ -50,6 +66,13 @@ export function Surface({ id, title, sample, live, readOnly, canShare }: Surface
         markup: surfaceMarkup({ title, intro: sample ? SAMPLE_INTRO : undefined, canShare, readOnly }),
         store,
         readOnly,
+        canRename: canShare,
+        onRename: (name: string) => rename(id, name),
+        onChange: (doc: unknown) => {
+          if (readOnly) return;
+          latest = doc;
+          previewTimer ||= window.setTimeout(sendPreview, PREVIEW_EVERY_MS);
+        },
       });
       host.current.querySelector('.share-button')?.addEventListener('click', () => setSharing(true));
     })().catch(() => {
@@ -58,6 +81,8 @@ export function Surface({ id, title, sample, live, readOnly, canShare }: Surface
 
     return () => {
       cancelled = true;
+      sendPreview();
+      window.removeEventListener('pagehide', sendPreview);
       engine?.destroy();
       store?.destroy();
       leave();

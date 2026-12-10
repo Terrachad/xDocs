@@ -1,4 +1,5 @@
-import { bigint, boolean, index, integer, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import type { Preview } from '@/lib/preview';
 
 const createdAt = () => timestamp('created_at').notNull().defaultNow();
 const updatedAt = () =>
@@ -92,6 +93,8 @@ export const surface = pgTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     pinned: boolean('pinned').notNull().default(false),
     template: text('template').$type<Template>(),
+    /** A miniature of the surface's board for the home screen, written by the board as it changes. */
+    preview: jsonb('preview').$type<Preview>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

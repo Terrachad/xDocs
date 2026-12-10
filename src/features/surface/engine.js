@@ -6,7 +6,20 @@ import { randomId } from '@/lib/ids';
 import { applyChanges, diff, flatten, isKnown, unflatten } from './records';
 import { textChange } from './store';
 
-export function mountSurface(host, { pages: seedPages, title, markup, store, readOnly = false }) {
+/**
+ * @param {HTMLElement} host
+ * @param {{
+ *   pages: object[],
+ *   title: string,
+ *   markup: string,
+ *   store: import('./store').SurfaceStore,
+ *   readOnly?: boolean,
+ *   canRename?: boolean,
+ *   onRename?: (name: string) => Promise<string | null>,
+ *   onChange?: (doc: object) => void,
+ * }} options
+ */
+export function mountSurface(host, { pages: seedPages, title, markup, store, readOnly = false, canRename = false, onRename = async () => null, onChange = () => {} }) {
 let pages = [];
 let destroyed = false;
 const cleanups = [];
@@ -712,6 +725,7 @@ function commit() {
   if (!changes.length || viewOnly) return;
   applyChanges(storeRecords, changes);
   store.apply(changes);
+  onChange(recordsDoc(doc));
   if (remoteDirty) scheduleSync();
 }
 
@@ -2391,6 +2405,7 @@ function onPointerDown(event) {
   }
   if (mode !== 'board') return;
   if (event.target.closest('.toolbar')) return;
+  if (event.target === boardTitle && boardTitle.isContentEditable) return;
   if (event.target.closest('[contenteditable="true"]')) return;
   if (isEditing()) document.activeElement.blur();
   const start = { x: event.clientX, y: event.clientY };
@@ -3227,6 +3242,7 @@ function restore(next) {
   const previous = selection;
   selection = null;
   doc = next;
+  if (document.activeElement !== boardTitle) boardTitle.textContent = spaceData(ROOT).title;
   for (const [id, rt] of [...spaces]) {
     if (id !== ROOT && !doc.spaces[id]) {
       rt.world.remove();
@@ -3553,6 +3569,31 @@ listen(viewport, 'pointermove', (event) => {
   sendCursor({ space: activeId, x: Math.round(at.x * k), y: Math.round(at.y * k) });
 });
 listen(viewport, 'pointerleave', () => sendCursor(null));
+
+const boardTitle = rootWorld.querySelector('.board-title h1');
+boardTitle.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' || event.key === 'Escape') {
+    event.preventDefault();
+    if (event.key === 'Escape') boardTitle.textContent = spaceData(ROOT).title;
+    boardTitle.blur();
+  }
+});
+boardTitle.addEventListener('blur', async () => {
+  const typed = boardTitle.textContent.replace(/\s+/g, ' ').trim();
+  if (!typed || typed === spaceData(ROOT).title) {
+    boardTitle.textContent = spaceData(ROOT).title;
+    return;
+  }
+  const name = await onRename(typed);
+  if (!name) {
+    boardTitle.textContent = spaceData(ROOT).title;
+    return;
+  }
+  spaceData(ROOT).title = name;
+  boardTitle.textContent = name;
+  commit();
+  updateChrome();
+});
 
 listen(window, 'pointermove', onPointerMove);
 listen(window, 'pointerup', onPointerUp);
@@ -4376,6 +4417,12 @@ async function start() {
   unsubscribeStore = store.subscribe(onStoreChanges);
   root.classList.toggle('is-view-only', viewOnly);
   host.surfaceDoc = () => recordsDoc(doc);
+  if (canRename && !viewOnly) {
+    boardTitle.contentEditable = 'plaintext-only';
+    boardTitle.spellcheck = false;
+    boardTitle.title = 'Type to rename this surface';
+  }
+  onChange(recordsDoc(doc));
   runtime(ROOT);
   pages.forEach((_, i) => renderPageMarks(i));
   sheetEls.forEach((sheet) => {

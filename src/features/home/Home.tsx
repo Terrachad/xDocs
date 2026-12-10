@@ -2,6 +2,8 @@ import Link from 'next/link';
 import type { SurfaceSummary } from '@/server/surfaces';
 import { newSampleSurface, newSurface } from '@/server/surface-actions';
 import { Wordmark } from '@/components/Wordmark';
+import { DeleteSurface } from './DeleteSurface';
+import { Miniature } from './Miniature';
 import { SignOut } from './SignOut';
 import styles from './Home.module.css';
 
@@ -41,13 +43,17 @@ export function Home({ name, surfaces }: { name: string; surfaces: SurfaceSummar
           </li>
         )}
         {surfaces.map((item) => (
-          <li key={item.id}>
+          <li key={item.id} className={styles.item}>
             <Link href={`/s/${item.id}`} className={styles.card}>
-              <span className={styles.cardTitle}>{item.title}</span>
-              <span className={styles.meta}>
-                {ACCESS_LABELS[item.access]} · {changed.format(item.updatedAt)}
+              {item.preview ? <Miniature preview={item.preview} /> : <span className={styles.blank}>Nothing here yet</span>}
+              <span className={styles.cardText}>
+                <span className={styles.cardTitle}>{item.title}</span>
+                <span className={styles.meta}>
+                  {ACCESS_LABELS[item.access]} · {changed.format(item.updatedAt)}
+                </span>
               </span>
             </Link>
+            {item.access === 'owner' && <DeleteSurface id={item.id} title={item.title} />}
           </li>
         ))}
       </ul>

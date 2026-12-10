@@ -6,7 +6,8 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 
 **Accounts and surfaces**
 - Sign up with email and password, or with GitHub and Google once their keys are set.
-- Home lists every surface you own or were let into. Start one empty, or open the sample: five case pages arranged on a board.
+- Home lists every surface you own or were let into, each with a miniature of its board. Start one empty, or open the sample: five case pages arranged on a board.
+- The owner renames a surface by typing over its title on the board, and deletes it from home.
 - Share a surface by email with people who have an account, or by link with anyone. Each link carries a role: view or edit. Someone without an account can open a link as a guest with just a name.
 - The owner sees everyone with access, changes their role or removes them, and can turn a link off.
 - Everyone on a surface sees the others' pointers on the board they are looking at, in each person's own colour with their name, and a row of who is here.
@@ -42,7 +43,8 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 | Live sync: every sticky, card and line is its own record, so edits merge | Done |
 | Pages made and deleted on the surface | Done |
 | Writing on pages, together | Done |
-| Miniatures of each surface on the home screen | Next |
+| Miniatures, renaming and deleting surfaces | Done |
+| Drawing tools on phones | Next |
 | Sharing with roles, by email or link, with guest entry | Done |
 | Live cursors and who is here | Done |
 | Comments | Later |
@@ -103,7 +105,7 @@ npm run db:migrate
 ## Testing
 
 - **Unit tests** (`src/**/*.test.ts`) cover sign-in rules, ids, room names and the surface records: round trips, merges, undo and drawing order.
-- **Browser tests** (`e2e/`) start the app on port 3201 with a throwaway local database and every outside service switched off, so a run never touches real data. They cover signing up, signing in and out, a wrong password, access to someone else's surface, sharing by link and by email, joining as a guest, view-only access, turning a link off, two tabs of one surface following each other, undo, and the phone layout.
+- **Browser tests** (`e2e/`) start the app on port 3201 with a throwaway local database and every outside service switched off, so a run never touches real data. They cover signing up, signing in and out, a wrong password, miniatures, renaming and deleting a surface, access to someone else's surface, sharing by link and by email, joining as a guest, view-only access, turning a link off, two tabs of one surface following each other, undo, and the phone layout.
 - **Surface checks** (`prototype/checks/`) drive the board through about 80 scripted interactions: cards, nested boards, editing, connectors, stickers and images, search, links, reduced motion and touch. They run against the prototype, or against a signed-in sample surface in the app:
 
 ```

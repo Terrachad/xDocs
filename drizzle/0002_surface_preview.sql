@@ -1,0 +1,1 @@
+ALTER TABLE "surface" ADD COLUMN "preview" jsonb;

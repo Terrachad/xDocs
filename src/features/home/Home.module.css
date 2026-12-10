@@ -91,7 +91,85 @@
 }
 
 .card {
+  position: relative;
+  overflow: hidden;
+  padding: 0;
   border: var(--stroke) solid var(--board-fg);
+}
+
+.item {
+  position: relative;
+}
+
+.miniature,
+.blank {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding: 18px 20px 0;
+}
+
+.blank {
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: var(--board-muted);
+}
+
+.miniPage {
+  fill: var(--paper);
+}
+
+.miniSection {
+  fill: none;
+  stroke: var(--frame-line);
+  stroke-width: 8;
+}
+
+.miniFill {
+  fill: var(--board-fg);
+}
+
+.miniOutline {
+  fill: none;
+  stroke: var(--board-fg);
+  stroke-width: 8;
+}
+
+.cardText {
+  display: grid;
+  gap: 6px;
+  padding: 12px 22px 18px;
+}
+
+.delete {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--board-bg);
+  color: var(--board-muted);
+  font: 500 13px/1 var(--text);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity var(--hover-ms) var(--hover-curve), color var(--hover-ms) var(--hover-curve);
+}
+
+.item:hover .delete,
+.item:focus-within .delete {
+  opacity: 1;
+}
+
+.delete:hover {
+  color: var(--coral);
+}
+
+@media (hover: none) {
+  .delete {
+    opacity: 1;
+  }
 }
 
 .cardTitle {

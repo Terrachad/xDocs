@@ -2020,3 +2020,16 @@ html:not(.is-vivid) .here-tag {
 .sheet > .meta:empty {
   display: none;
 }
+
+/* The owner renames the surface by typing over the board's title. */
+.board-title h1[contenteditable] {
+  pointer-events: auto;
+  cursor: text;
+  outline: none;
+  border-radius: 12px;
+  transition: box-shadow var(--hover-ms) var(--hover-curve);
+}
+
+.board-title h1[contenteditable]:focus {
+  box-shadow: 0 0 0 calc(var(--page-w) * 0.012) var(--lemon);
+}
