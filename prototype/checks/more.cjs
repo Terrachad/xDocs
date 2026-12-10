@@ -231,7 +231,7 @@ async function sticky(page, x, y, text) {
     await page.tap('.back');
     await page.waitForTimeout(1300);
     const info = await page.evaluate(() => ({ hash: location.hash, w: innerWidth, sw: document.documentElement.scrollWidth, toolbar: getComputedStyle(document.querySelector('.toolbar')).display }));
-    check('phone: tap opens a page, Back returns, no overflow, no tools', opened === '#/fauna-milanese-7' && info.hash === '' && info.sw === info.w && info.toolbar === 'none', { opened, ...info });
+    check('phone: tap opens a page, Back returns, no overflow, tools in one row', opened === '#/fauna-milanese-7' && info.hash === '' && info.sw === info.w && info.toolbar === 'flex', { opened, ...info });
     check('no page errors (phone)', page.errors.length === 0, page.errors);
     await ctx.close();
   }

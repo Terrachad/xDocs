@@ -19,6 +19,7 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 - Boards inside boards, shown live in their cards, to any depth.
 - Box selection, resize handles, alignment, front and back, copy, cut, paste, duplicate, nudge, and undo with redo.
 - Zoom with a pinch, Ctrl + scroll or the zoom control. Move around with scroll, Space + drag or the middle mouse button.
+- On a phone the tools sit in one row along the bottom. With a drawing tool a finger draws; with Select it moves the board, and two fingers pinch.
 - Search the board you are on, pages included.
 
 **Pages**
@@ -44,10 +45,10 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 | Pages made and deleted on the surface | Done |
 | Writing on pages, together | Done |
 | Miniatures, renaming and deleting surfaces | Done |
-| Drawing tools on phones | Next |
+| Drawing tools on phones | Done |
+| Comments | Next |
 | Sharing with roles, by email or link, with guest entry | Done |
 | Live cursors and who is here | Done |
-| Comments | Later |
 
 ## Stack
 

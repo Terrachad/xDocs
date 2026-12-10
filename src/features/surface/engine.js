@@ -1312,7 +1312,7 @@ function updateChrome() {
   backLabel.textContent = backTarget();
   placeTitle.textContent = inBoard ? spaceData(activeId).title : '';
   placeTitle.style.visibility = inBoard && !reading ? '' : 'hidden';
-  emptyState.textContent = layout.kind === 'phone' ? 'An empty board.' : 'An empty board. Pick a tool below and start.';
+  emptyState.textContent = 'An empty board. Pick a tool below and start.';
   const showOutline = reading && layout.outlineFits && outlineHeadings.length > 1;
   outline.style.opacity = reading ? '1' : '0';
   outline.style.visibility = showOutline ? '' : 'hidden';
@@ -2397,8 +2397,14 @@ function capture(g) {
   }
 }
 
+// A finger draws when a drawing tool is chosen; with Select it moves the board, and two fingers pinch.
+let drawingPointer = null;
+const fingerDraws = (event) => event.pointerType === 'touch' && tool !== 'select' && !viewOnly;
+const ownPointer = (event) => event.pointerType !== 'touch' || event.pointerId === drawingPointer;
+
 function onPointerDown(event) {
-  if (event.pointerType === 'touch' || (event.button !== 0 && event.button !== 1)) return;
+  if ((event.pointerType === 'touch' && !fingerDraws(event)) || (event.button !== 0 && event.button !== 1)) return;
+  if (event.pointerType === 'touch') drawingPointer = event.pointerId;
   if (mode === 'reading') {
     onPagePointerDown(event);
     return;
@@ -2493,7 +2499,7 @@ function onPointerMove(event) {
     onPagePointerMove(event);
     return;
   }
-  if (!gesture || event.pointerType === 'touch') return;
+  if (!gesture || !ownPointer(event)) return;
   const dx = event.clientX - gesture.start.x;
   const dy = event.clientY - gesture.start.y;
   if (!gesture.moved && Math.hypot(dx, dy) < MOTION.dragThresholdPx) return;
@@ -2553,11 +2559,12 @@ function onPointerMove(event) {
 }
 
 function onPointerUp(event) {
+  if (event.pointerId === drawingPointer) setTimeout(() => (drawingPointer = null));
   if (mode === 'reading') {
     onPagePointerUp(event);
     return;
   }
-  if (!gesture || event.pointerType === 'touch') return;
+  if (!gesture || !ownPointer(event)) return;
   const g = gesture;
   gesture = null;
   viewport.classList.remove('is-panning');
@@ -3945,7 +3952,8 @@ function addBoardBlock() {
 }
 
 function onPagePointerDown(event) {
-  if (event.pointerType === 'touch' || event.button !== 0) return;
+  if ((event.pointerType === 'touch' && !fingerDraws(event)) || event.button !== 0) return;
+  if (event.pointerType === 'touch') drawingPointer = event.pointerId;
   const i = focus;
   const sheet = sheetEls[i];
   if (!sheet.contains(event.target)) return;
@@ -3994,7 +4002,7 @@ function onPagePointerDown(event) {
 }
 
 function onPagePointerMove(event) {
-  if (!gesture || event.pointerType === 'touch') return;
+  if (!gesture || !ownPointer(event)) return;
   const i = focus;
   const dx = event.clientX - gesture.start.x;
   const dy = event.clientY - gesture.start.y;
@@ -4020,7 +4028,7 @@ function onPagePointerMove(event) {
 }
 
 function onPagePointerUp(event) {
-  if (!gesture || event.pointerType === 'touch') return;
+  if (!gesture || !ownPointer(event)) return;
   const i = focus;
   const g = gesture;
   gesture = null;
@@ -4173,7 +4181,6 @@ listen(window, 'keydown', (event) => {
     nudge(arrows[event.key][0] * step, arrows[event.key][1] * step);
     return;
   }
-  if (layout.kind === 'phone') return;
   const entry = currentTools().find((t) => t.key === event.key.toLowerCase());
   if (entry) {
     event.preventDefault();
@@ -4238,6 +4245,15 @@ listen(window,
   'touchstart',
   (event) => {
     if (mode === 'travel') return;
+    if (event.touches.length === 2 && drawingPointer !== null) {
+      gesture = null;
+      if (mode === 'board') for (const id of ['preview-link', 'preview-ink', 'preview-draw', 'preview-marquee']) clearPreview(id);
+      drawingPointer = null;
+    }
+    if (event.touches.length === 1 && tool !== 'select' && !viewOnly) {
+      touch = null;
+      return;
+    }
     if (event.touches.length === 2) {
       touch = { pinch: true, spread: touchSpread(event.touches), center: touchCenter(event.touches), started: false };
     } else if (event.touches.length === 1 && mode === 'board') {

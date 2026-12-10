@@ -909,8 +909,27 @@ html.is-reading-page.kind-desktop .toolbar {
   transform: none;
 }
 
+/* On a phone the tools sit in one row above the bottom edge, and scroll sideways when they do not fit. */
 html.kind-phone .toolbar {
+  bottom: 64px;
+  max-width: calc(100vw - 2 * var(--side));
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+}
+
+html.kind-phone .toolbar::-webkit-scrollbar {
   display: none;
+}
+
+html.kind-phone .toolbar button {
+  flex: none;
+}
+
+/* With a drawing tool on a page, a finger draws instead of scrolling. */
+html.is-reading-page:not(.tool-select) .sheet {
+  touch-action: none;
 }
 
 /* A phone frames the first column of cards, so the board's title wraps to that width. */
