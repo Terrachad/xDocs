@@ -6,8 +6,11 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 
 **Accounts and surfaces**
 - Sign up with email and password, or with GitHub and Google once their keys are set.
-- Home lists every surface you own or were let into, each with a miniature of its board. Start one empty, or open the sample: five case pages arranged on a board.
-- The owner renames a surface by typing over its title on the board, and deletes it from home.
+- Your account page changes your name and password, signs you out everywhere else, and deletes the account with the surfaces you own.
+- Home lists every surface you own or were let into, each with a miniature of its board. Find one by name, sort by last change, name or creation, show yours or those shared with you, and pin the ones you use to the top.
+- Start a surface empty or from a template: meeting notes, a project plan, a retrospective board, or the sample of five case pages.
+- Each surface on home has its options: rename, pin, duplicate (pages, words, tables and boards copied under a new name) and delete, or leave one someone shared with you.
+- The owner also renames a surface by typing over its title on the board; until then it reads as a prompt to name it.
 - Share a surface by email with people who have an account, or by link with anyone. Each link carries a role: view or edit. Someone without an account can open a link as a guest with just a name.
 - The owner sees everyone with access, changes their role or removes them, and can turn a link off.
 - Everyone on a surface sees the others' pointers on the board they are looking at, in each person's own colour with their name, and a row of who is here.
@@ -23,7 +26,9 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 - Search the board you are on, pages included.
 
 **Pages**
-- New page (N) on the surface's board places a page card in view; select it and press Delete to remove it, with any boards between its paragraphs.
+- New page (N) on the surface's board places a page card in view. A new page has no name until you give it one: write its title, or select its card and press F2 (or Rename) to name it from the board.
+- The page menu counts words and reading time, copies the page's link, duplicates the page beside it, exports it as Markdown, prints it or saves it as a PDF on its own, and deletes it.
+- The browser tab names where you are: the page or board, then the surface.
 - Pages sync live like everything else: a page made or deleted in one place appears or goes everywhere.
 - Blocks: text, headings at three levels, bulleted, numbered and to-do lists that nest five deep, quotes, code, callouts, dividers, tables and boards.
 - Inline styles: bold, italic, underline, strikethrough, inline code, links and highlights in the board's colours. Select words for the format bar, or use the keys (Ctrl+B, I, U, E, K, Ctrl+Shift+X, Ctrl+Shift+H).
@@ -54,6 +59,9 @@ Pages and boards on one surface. A surface holds pages and boards side by side. 
 | Tables on pages | Done |
 | Miniatures, renaming and deleting surfaces | Done |
 | Drawing tools on phones | Done |
+| Naming pages from the board, the page menu, Markdown and print | Done |
+| Templates, finding, sorting, pinning and copying surfaces | Done |
+| Account page | Done |
 | Comments | Next |
 | Sharing with roles, by email or link, with guest entry | Done |
 | Live cursors and who is here | Done |
