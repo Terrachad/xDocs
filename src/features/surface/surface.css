@@ -913,6 +913,11 @@ html.kind-phone .toolbar {
   display: none;
 }
 
+/* A phone frames the first column of cards, so the board's title wraps to that width. */
+html.kind-phone .board-title {
+  width: calc(var(--page-w) * 1.3);
+}
+
 html.kind-tablet .back,
 html.kind-phone .back {
   left: auto;
