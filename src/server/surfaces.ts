@@ -7,24 +7,47 @@ import { member, surface, type Role, type Template } from './db/schema';
 
 export type Access = 'owner' | Role;
 
-export type SurfaceSummary = { id: string; title: string; access: Access; updatedAt: Date; preview: Preview | null };
+export type SurfaceSummary = {
+  id: string;
+  title: string;
+  access: Access;
+  pinned: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+  preview: Preview | null;
+};
 
 /** Every surface the person owns or was let into, most recently changed first. */
 export async function listSurfaces(userId: string): Promise<SurfaceSummary[]> {
   const db = await getDb();
   const rows = await db
-    .select({ id: surface.id, title: surface.title, ownerId: surface.ownerId, role: member.role, updatedAt: surface.updatedAt, preview: surface.preview })
+    .select({
+      id: surface.id,
+      title: surface.title,
+      ownerId: surface.ownerId,
+      role: member.role,
+      ownerPinned: surface.pinned,
+      memberPinned: member.pinned,
+      createdAt: surface.createdAt,
+      updatedAt: surface.updatedAt,
+      preview: surface.preview,
+    })
     .from(surface)
     .leftJoin(member, and(eq(member.surfaceId, surface.id), eq(member.userId, userId)))
     .where(or(eq(surface.ownerId, userId), eq(member.userId, userId)))
     .orderBy(desc(surface.updatedAt));
-  return rows.map((row) => ({
-    id: row.id,
-    title: row.title,
-    access: row.ownerId === userId ? 'owner' : (row.role ?? 'view'),
-    updatedAt: row.updatedAt,
-    preview: row.preview ?? null,
-  }));
+  return rows.map((row) => {
+    const owner = row.ownerId === userId;
+    return {
+      id: row.id,
+      title: row.title,
+      access: owner ? 'owner' : (row.role ?? 'view'),
+      pinned: Boolean(owner ? row.ownerPinned : row.memberPinned),
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      preview: row.preview ?? null,
+    };
+  });
 }
 
 export async function createSurface(ownerId: string, title: string, template: Template | null = null): Promise<string> {
@@ -74,6 +97,39 @@ export async function renameSurface(surfaceId: string, ownerId: string, title: s
     .where(and(eq(surface.id, surfaceId), eq(surface.ownerId, ownerId)))
     .returning({ id: surface.id });
   return updated.length ? name : null;
+}
+
+/** Pins a surface to the top of this person's home screen, or unpins it. */
+export async function pinSurface(surfaceId: string, userId: string, pinned: boolean): Promise<void> {
+  const db = await getDb();
+  const owned = await db
+    .update(surface)
+    .set({ pinned })
+    .where(and(eq(surface.id, surfaceId), eq(surface.ownerId, userId)))
+    .returning({ id: surface.id });
+  if (!owned.length) await db.update(member).set({ pinned }).where(and(eq(member.surfaceId, surfaceId), eq(member.userId, userId)));
+}
+
+/** Someone the surface was shared with takes it off their list. The owner cannot leave their own. */
+export async function leaveSurface(surfaceId: string, userId: string): Promise<boolean> {
+  const db = await getDb();
+  const left = await db.delete(member).where(and(eq(member.surfaceId, surfaceId), eq(member.userId, userId))).returning({ id: member.surfaceId });
+  return left.length > 0;
+}
+
+/**
+ * A new surface for a copy, owned by whoever copies it. Its content is copied in the browser from the
+ * original's room, which the copier can already open; only people who can edit the original may copy it.
+ */
+export async function copySurface(surfaceId: string, userId: string): Promise<string | null> {
+  const access = await accessTo(surfaceId, userId);
+  if (!access || (access.access !== 'owner' && access.access !== 'edit')) return null;
+  const db = await getDb();
+  const [source] = await db.select({ preview: surface.preview }).from(surface).where(eq(surface.id, surfaceId)).limit(1);
+  const id = randomId();
+  const name = `${access.title} copy`.slice(0, MAX_TITLE);
+  await db.insert(surface).values({ id, title: name, ownerId: userId, template: null, preview: source?.preview ?? null });
+  return id;
 }
 
 /** Removes the surface with its members and links. Its room goes too, when live sync is on. */

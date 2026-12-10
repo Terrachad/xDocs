@@ -142,36 +142,6 @@
   padding: 12px 22px 18px;
 }
 
-.delete {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--board-bg);
-  color: var(--board-muted);
-  font: 500 13px/1 var(--text);
-  opacity: 0;
-  cursor: pointer;
-  transition: opacity var(--hover-ms) var(--hover-curve), color var(--hover-ms) var(--hover-curve);
-}
-
-.item:hover .delete,
-.item:focus-within .delete {
-  opacity: 1;
-}
-
-.delete:hover {
-  color: var(--coral);
-}
-
-@media (hover: none) {
-  .delete {
-    opacity: 1;
-  }
-}
-
 .cardTitle {
   font-family: var(--display);
   font-weight: 500;
@@ -222,4 +192,260 @@
   right: 0;
   bottom: 0;
   background: var(--board-bg);
+}
+
+/* Finding, sorting and filtering surfaces. */
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-top: 40px;
+}
+
+.find {
+  flex: 1 1 260px;
+  max-width: 420px;
+  height: 44px;
+  padding: 0 16px;
+  border: var(--stroke) solid var(--frame-line);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--board-fg);
+  font: 400 15px/1 var(--text);
+  outline: none;
+  transition: border-color var(--hover-ms) var(--hover-curve);
+}
+
+.find::placeholder {
+  color: var(--board-muted);
+}
+
+.find:focus {
+  border-color: var(--board-fg);
+}
+
+.filters {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--board-hover);
+}
+
+.filter {
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--board-muted);
+  font: 500 14px/1 var(--text);
+  cursor: pointer;
+}
+
+.filter[aria-checked='true'] {
+  background: var(--board-fg);
+  color: var(--board-bg);
+}
+
+.sort {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  font-size: 14px;
+  color: var(--board-muted);
+}
+
+.sort select {
+  height: 40px;
+  padding: 0 12px;
+  border: var(--stroke) solid var(--frame-line);
+  border-radius: 10px;
+  background: var(--board-bg);
+  color: var(--board-fg);
+  font: 500 14px/1 var(--text);
+  cursor: pointer;
+}
+
+.none {
+  margin: 28px 0 0;
+  color: var(--board-muted);
+}
+
+/* A card's options: rename, pin, duplicate, delete or leave. */
+.more {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--board-bg);
+  color: var(--board-fg);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity var(--hover-ms) var(--hover-curve);
+}
+
+.more svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.item:hover .more,
+.item:focus-within .more,
+.more[aria-expanded='true'] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .more {
+    opacity: 1;
+  }
+}
+
+.menu {
+  position: absolute;
+  top: 52px;
+  right: 10px;
+  z-index: 3;
+  display: grid;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--board-fg);
+  color: var(--board-bg);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+}
+
+.menu button {
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: 500 14px/1.2 var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu button:hover,
+.menu button:focus-visible {
+  background: color-mix(in srgb, var(--board-bg) 16%, transparent);
+  outline: none;
+}
+
+.menu .danger {
+  color: var(--coral);
+}
+
+.renameField {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 38px;
+  height: 40px;
+  padding: 0 10px;
+  border: var(--stroke) solid var(--board-fg);
+  border-radius: 10px;
+  background: var(--board-bg);
+  color: var(--board-fg);
+  font: 500 18px/1 var(--display);
+  outline: none;
+}
+
+.pin {
+  color: var(--board-fg);
+}
+
+.item[data-pinned] .card {
+  border-color: var(--board-fg);
+  box-shadow: inset 0 0 0 1px var(--board-fg);
+}
+
+/* Starting from a template. */
+.templates {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  padding: 14px 10px 10px;
+  border: var(--stroke) solid var(--frame-line);
+  border-radius: 16px;
+}
+
+.templatesTitle {
+  margin: 0 12px 6px;
+  font-size: 13px;
+  color: var(--board-muted);
+}
+
+.templates form {
+  display: contents;
+}
+
+.template {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--board-fg);
+  font: 500 15px/1.2 var(--text);
+  text-align: left;
+  cursor: pointer;
+  align-items: center;
+}
+
+.template > span:first-child {
+  flex: none;
+  white-space: nowrap;
+}
+
+.templateHint {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--board-muted);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .template:hover {
+    background: var(--board-hover);
+  }
+}
+
+.template:focus-visible {
+  outline: 2px solid var(--board-fg);
+  outline-offset: -2px;
+}
+
+.account {
+  color: inherit;
+  text-decoration: none;
+}
+
+.account:hover {
+  color: var(--board-fg);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

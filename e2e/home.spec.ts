@@ -41,8 +41,62 @@ test('home shows a miniature of each surface, and the owner renames and deletes 
   await expect(page.locator(`a[href="${surface}"]`)).toContainText('Trip to Milan');
 
   page.once('dialog', (dialog) => dialog.accept());
-  await page.getByRole('button', { name: 'Delete Trip to Milan' }).click();
+  await page.getByRole('button', { name: 'Options for Trip to Milan' }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
   await expect(page.locator(`a[href="${surface}"]`)).toHaveCount(0);
   const response = await page.goto(surface);
   expect(response?.status()).toBe(404);
+});
+
+test('templates start surfaces; home finds, pins, renames and copies them', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: /^Meeting notes/ }).click();
+  await expect(page).toHaveURL(/\/s\//);
+  await ready(page);
+  await expect(page.locator('.board-title h1')).toHaveText('Meeting notes');
+  await expect(page.locator('.label .t')).toHaveText('Weekly sync');
+  await expect(page.locator('.world > .sticky').first()).toHaveText('Came up, not for today');
+  await page.locator('.card').click();
+  await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
+  await expect(page.locator('.card.is-open .li.is-number')).toHaveCount(3);
+  await expect(page.locator('.card.is-open .li.is-todo')).toHaveText('Who does what, by when');
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Project plan/ }).click();
+  await ready(page);
+  await page.locator('.card').click();
+  await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
+  await expect(page.locator('.card.is-open .table-block')).toHaveCount(2);
+
+  await page.goto('/');
+  const titles = page.locator('ul > li a[href^="/s/"]');
+  await expect(titles).toHaveCount(2);
+  await page.getByRole('searchbox', { name: 'Find a surface by name' }).fill('plan');
+  await expect(titles).toHaveCount(1);
+  await expect(titles).toContainText('Project plan');
+  await page.getByRole('searchbox', { name: 'Find a surface by name' }).fill('');
+
+  // Pinned surfaces come first, whatever the order.
+  await page.getByRole('button', { name: 'Options for Meeting notes' }).click();
+  await page.getByRole('menuitem', { name: 'Pin to the top' }).click();
+  await expect(titles.first()).toContainText('Meeting notes');
+  await expect(titles.first()).toContainText('Pinned');
+
+  await page.getByRole('button', { name: 'Options for Meeting notes' }).click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await page.getByRole('textbox', { name: 'Surface name' }).fill('Team sync');
+  await page.keyboard.press('Enter');
+  await expect(titles.first()).toContainText('Team sync');
+
+  // A copy carries the original's pages, words and tables, under its own name.
+  await page.getByRole('button', { name: 'Options for Project plan' }).click();
+  await page.getByRole('menuitem', { name: 'Duplicate' }).click();
+  await expect(page).toHaveURL(/\/s\/\w+$/);
+  await ready(page);
+  await expect(page.locator('.board-title h1')).toHaveText('Project plan copy');
+  await page.locator('.card').click();
+  await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
+  await expect(page.locator('.card.is-open .table-block').nth(1)).toContainText('Design agreed');
+  await page.goto('/');
+  await expect(titles).toHaveCount(3);
 });

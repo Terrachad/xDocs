@@ -4,27 +4,38 @@ import { createClient } from '@liveblocks/client';
 import { useEffect, useRef, useState } from 'react';
 import { buildPreview } from '@/lib/preview';
 import { roomOf } from '@/lib/rooms';
+import { diff } from './records';
 import { rename } from '@/server/surface-actions';
 import { mountSurface } from './engine';
 import { surfaceMarkup } from './markup';
 import { ShareDialog } from './ShareDialog';
-import { SAMPLE_PAGES } from './sample-pages';
+import { TEMPLATES } from './templates';
+import type { Template } from '@/lib/templates';
 import { liveStore, localStore, type SurfaceStore } from './store';
 import './surface.css';
 
-const SAMPLE_INTRO = 'Five cases. Arrange them, link them, draw on the board. Open any page, then pinch it small to come back.';
 // Shown on the html element from the first frame, so the page never flashes the home screen's colours.
 const SURFACE_CLASSES = ['is-surface', 'is-board', 'is-loading'];
 // The home screen's miniature is written at most this often while someone works.
 const PREVIEW_EVERY_MS = 4000;
 
-type SurfaceProps = { id: string; title: string; sample: boolean; live: boolean; readOnly: boolean; canShare: boolean };
+type SurfaceProps = {
+  id: string;
+  title: string;
+  /** What a new surface starts from; its pages and board go in when the room is still empty. */
+  template: Template | null;
+  live: boolean;
+  readOnly: boolean;
+  canShare: boolean;
+  /** A surface this one is a fresh copy of: its content is copied in before the board opens. */
+  copyFrom?: string | null;
+};
 
 /**
  * Opens the surface's store (its Liveblocks room when live sync is set up, this browser otherwise),
  * then mounts the engine on it. Leaving takes both down again.
  */
-export function Surface({ id, title, sample, live, readOnly, canShare }: SurfaceProps) {
+export function Surface({ id, title, template, live, readOnly, canShare, copyFrom = null }: SurfaceProps) {
   const host = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -50,20 +61,35 @@ export function Surface({ id, title, sample, live, readOnly, canShare }: Surface
     window.addEventListener('pagehide', sendPreview);
 
     (async () => {
-      if (live) {
-        // The free plan's badge sits bottom left, clear of the tools and the zoom; the row of people starts after it.
-        const client = createClient({ authEndpoint: '/api/liveblocks-auth', throttle: 16, badgeLocation: 'bottom-left' });
-        const entered = client.enterRoom(roomOf(id), { initialPresence: { cursor: null } });
-        leave = entered.leave;
-        store = await liveStore(entered.room);
-      } else {
-        store = localStore(id);
+      // The free plan's badge sits bottom left, clear of the tools and the zoom; the row of people starts after it.
+      const client = live ? createClient({ authEndpoint: '/api/liveblocks-auth', throttle: 16, badgeLocation: 'bottom-left' }) : null;
+      const open = async (surfaceId: string) => {
+        if (!client) return { store: localStore(surfaceId), leave: () => {} };
+        const entered = client.enterRoom(roomOf(surfaceId), { initialPresence: { cursor: null } });
+        return { store: await liveStore(entered.room), leave: entered.leave };
+      };
+      const opened = await open(id);
+      store = opened.store;
+      leave = opened.leave;
+      if (copyFrom && !store.records().size) {
+        // A fresh copy: everything on the original goes in as this surface's first content, under its new name.
+        const source = await open(copyFrom);
+        const records = source.store.records();
+        const board = records.get('space/root');
+        if (board && typeof board === 'object' && !Array.isArray(board)) records.set('space/root', { ...board, title });
+        store.seed(diff(new Map(), records));
+        store.seedTexts(source.store.allTexts());
+        source.store.destroy();
+        source.leave();
       }
+      if (copyFrom) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.hash);
       if (cancelled || !host.current) return;
+      const seed = template && !copyFrom ? TEMPLATES[template] : null;
       engine = mountSurface(host.current, {
-        pages: sample ? SAMPLE_PAGES : [],
+        pages: seed ? seed.pages : [],
+        board: seed && 'board' in seed ? seed.board : null,
         title,
-        markup: surfaceMarkup({ title, intro: sample ? SAMPLE_INTRO : undefined, canShare, readOnly }),
+        markup: surfaceMarkup({ title, intro: seed ? seed.intro : undefined, canShare, readOnly }),
         store,
         readOnly,
         canRename: canShare,
@@ -88,7 +114,7 @@ export function Surface({ id, title, sample, live, readOnly, canShare }: Surface
       leave();
       html.classList.remove(...SURFACE_CLASSES);
     };
-  }, [id, title, sample, live, readOnly, canShare]);
+  }, [id, title, template, live, readOnly, canShare, copyFrom]);
 
   if (failed) {
     return (

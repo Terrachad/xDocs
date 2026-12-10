@@ -26,7 +26,7 @@ async function appSession() {
   await page.waitForURL(`${APP}/`);
   const storageState = path.join(outDir('app'), 'session.json');
   await page.context().storageState({ path: storageState });
-  await page.getByRole('button', { name: /Open the sample/ }).click();
+  await page.getByRole('button', { name: /^Portfolio/ }).click();
   await page.waitForURL(/\/s\/\w+$/);
   const surface = page.url();
   await browser.close();

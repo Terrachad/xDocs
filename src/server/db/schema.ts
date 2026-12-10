@@ -1,5 +1,6 @@
 import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
 import type { Preview } from '@/lib/preview';
+import type { Template } from '@/lib/templates';
 
 const createdAt = () => timestamp('created_at').notNull().defaultNow();
 const updatedAt = () =>
@@ -79,8 +80,8 @@ export const rateLimit = pgTable('rate_limit', {
 
 export type Role = 'edit' | 'comment' | 'view';
 
-/** What a new surface starts from: nothing, or the sample of five case pages. */
-export type Template = 'sample';
+/** What a new surface starts from, when not from nothing (see lib/templates.ts). */
+export type { Template };
 
 /** A surface holds pages and boards. Its live content lives in the Liveblocks room of the same id. */
 export const surface = pgTable(
@@ -113,6 +114,8 @@ export const member = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     role: text('role').$type<Role>().notNull(),
+    /** Kept at the top of this member's home screen. The owner's pin is on the surface itself. */
+    pinned: boolean('pinned').notNull().default(false),
     createdAt: createdAt(),
   },
   (table) => [primaryKey({ columns: [table.surfaceId, table.userId] }), index('member_user_idx').on(table.userId)],

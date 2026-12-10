@@ -66,6 +66,8 @@ export interface SurfaceStore {
   dropText(key: string): void;
   /** A new surface's first texts, outside undo. */
   seedTexts(texts: Record<string, string | Rich>): void;
+  /** Every text with its styles, by key: what a copy of the surface starts from. */
+  allTexts(): Record<string, Rich>;
   /** Texts edited elsewhere, with the edits when known. */
   onText(listener: TextListener): () => void;
   /** Where this person's pointer is, for the others to see. */
@@ -272,6 +274,7 @@ export function localStore(surfaceId: string): SurfaceStore {
       for (const [textId, text] of Object.entries(seed)) texts.set(textId, asRich(text));
       saveTexts();
     },
+    allTexts: () => Object.fromEntries(texts),
     onText(listener) {
       textListeners.add(listener);
       return () => textListeners.delete(listener);
@@ -458,6 +461,7 @@ export async function liveStore(room: Room): Promise<SurfaceStore> {
       endTyping();
       room.batch(() => texts.delete(textId));
     },
+    allTexts: () => Object.fromEntries([...texts.entries()].map(([textId, node]) => [textId, asRich(node.toJSON())])),
     seedTexts(seed) {
       room.batch(() => {
         for (const [textId, text] of Object.entries(seed)) texts.set(textId, new LiveText(typeof text === 'string' ? text : asRich(text)));

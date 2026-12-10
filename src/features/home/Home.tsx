@@ -1,15 +1,12 @@
-import Link from 'next/link';
 import type { SurfaceSummary } from '@/server/surfaces';
-import { newSampleSurface, newSurface } from '@/server/surface-actions';
+import { newSurface } from '@/server/surface-actions';
 import { Wordmark } from '@/components/Wordmark';
-import { DeleteSurface } from './DeleteSurface';
-import { Miniature } from './Miniature';
+import { TEMPLATE_HINTS, TEMPLATE_NAMES, type Template } from '@/lib/templates';
 import { SignOut } from './SignOut';
+import { SurfaceList } from './SurfaceList';
 import styles from './Home.module.css';
 
-const ACCESS_LABELS = { owner: 'Yours', edit: 'Can edit', comment: 'Can comment', view: 'Can view' } as const;
-
-const changed = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const TEMPLATE_ORDER: Template[] = ['notes', 'plan', 'retro', 'sample'];
 
 export function Home({ name, surfaces }: { name: string; surfaces: SurfaceSummary[] }) {
   return (
@@ -18,12 +15,14 @@ export function Home({ name, surfaces }: { name: string; surfaces: SurfaceSummar
       <header className={styles.head}>
         <h1 className={styles.title}>Surfaces</h1>
         <div className={styles.who}>
-          <span>{name}</span>
+          <a href="/settings" className={styles.account}>
+            {name}
+          </a>
           <SignOut />
         </div>
       </header>
 
-      <ul className={styles.grid}>
+      <SurfaceList surfaces={surfaces}>
         <li>
           <form action={newSurface}>
             <button type="submit" className={styles.new}>
@@ -32,31 +31,21 @@ export function Home({ name, surfaces }: { name: string; surfaces: SurfaceSummar
             </button>
           </form>
         </li>
-        {surfaces.length === 0 && (
-          <li>
-            <form action={newSampleSurface}>
-              <button type="submit" className={styles.new}>
-                <span className={styles.sampleMark} aria-hidden="true" />
-                <span>Open the sample: five case pages on a board</span>
-              </button>
-            </form>
-          </li>
-        )}
-        {surfaces.map((item) => (
-          <li key={item.id} className={styles.item}>
-            <Link href={`/s/${item.id}`} className={styles.card}>
-              {item.preview ? <Miniature preview={item.preview} /> : <span className={styles.blank}>Nothing here yet</span>}
-              <span className={styles.cardText}>
-                <span className={styles.cardTitle}>{item.title}</span>
-                <span className={styles.meta}>
-                  {ACCESS_LABELS[item.access]} · {changed.format(item.updatedAt)}
-                </span>
-              </span>
-            </Link>
-            {item.access === 'owner' && <DeleteSurface id={item.id} title={item.title} />}
-          </li>
-        ))}
-      </ul>
+        <li>
+          <div className={styles.templates}>
+            <p className={styles.templatesTitle}>From a template</p>
+            {TEMPLATE_ORDER.map((template) => (
+              <form key={template} action={newSurface}>
+                <input type="hidden" name="template" value={template} />
+                <button type="submit" className={styles.template}>
+                  <span>{TEMPLATE_NAMES[template]}</span>
+                  <span className={styles.templateHint}>{TEMPLATE_HINTS[template]}</span>
+                </button>
+              </form>
+            ))}
+          </div>
+        </li>
+      </SurfaceList>
     </main>
   );
 }

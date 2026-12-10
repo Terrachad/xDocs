@@ -1,0 +1,200 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useMemo, useRef, useState, useTransition, type KeyboardEvent } from 'react';
+import type { SurfaceSummary } from '@/server/surfaces';
+import { duplicate, leave, removeSurface, rename, setPinned } from '@/server/surface-actions';
+import { Miniature } from './Miniature';
+import styles from './Home.module.css';
+
+const ACCESS_LABELS = { owner: 'Yours', edit: 'Can edit', comment: 'Can comment', view: 'Can view' } as const;
+const SORTS = { changed: 'Last changed', name: 'Name', created: 'Created' } as const;
+const FILTERS = { all: 'All', mine: 'Yours', shared: 'Shared with you' } as const;
+type Sort = keyof typeof SORTS;
+type Filter = keyof typeof FILTERS;
+
+const changed = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+
+/** The home screen's surfaces: found by name, sorted, filtered by whose they are, pinned ones first. */
+export function SurfaceList({ surfaces, children }: { surfaces: SurfaceSummary[]; children?: React.ReactNode }) {
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<Sort>('changed');
+  const [filter, setFilter] = useState<Filter>('all');
+  const shown = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase();
+    const list = surfaces
+      .filter((item) => (filter === 'all' ? true : filter === 'mine' ? item.access === 'owner' : item.access !== 'owner'))
+      .filter((item) => !needle || item.title.toLocaleLowerCase().includes(needle));
+    const order = (a: SurfaceSummary, b: SurfaceSummary) =>
+      sort === 'name' ? byName.compare(a.title, b.title) : sort === 'created' ? +b.createdAt - +a.createdAt : +b.updatedAt - +a.updatedAt;
+    return [...list.filter((item) => item.pinned).sort(order), ...list.filter((item) => !item.pinned).sort(order)];
+  }, [surfaces, query, sort, filter]);
+  const shared = surfaces.some((item) => item.access !== 'owner');
+
+  return (
+    <>
+      {surfaces.length > 0 && (
+        <div className={styles.tools} role="search">
+          <input
+            className={styles.find}
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Find a surface"
+            aria-label="Find a surface by name"
+          />
+          {shared && (
+            <div className={styles.filters} role="radiogroup" aria-label="Show">
+              {(Object.keys(FILTERS) as Filter[]).map((key) => (
+                <button key={key} type="button" role="radio" aria-checked={filter === key} className={styles.filter} onClick={() => setFilter(key)}>
+                  {FILTERS[key]}
+                </button>
+              ))}
+            </div>
+          )}
+          <label className={styles.sort}>
+            <span>Sort by</span>
+            <select value={sort} onChange={(event) => setSort(event.target.value as Sort)}>
+              {(Object.keys(SORTS) as Sort[]).map((key) => (
+                <option key={key} value={key}>
+                  {SORTS[key]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      <ul className={styles.grid}>
+        {children}
+        {shown.map((item) => (
+          <SurfaceCard key={item.id} item={item} />
+        ))}
+      </ul>
+      {surfaces.length > 0 && !shown.length && <p className={styles.none}>No surface by that name.</p>}
+    </>
+  );
+}
+
+function SurfaceCard({ item }: { item: SurfaceSummary }) {
+  const router = useRouter();
+  const [renaming, setRenaming] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [pending, start] = useTransition();
+  const field = useRef<HTMLInputElement>(null);
+  const owner = item.access === 'owner';
+  const canCopy = item.access === 'owner' || item.access === 'edit';
+
+  const finishRename = (save: boolean) => {
+    const name = field.current?.value.trim() ?? '';
+    setRenaming(false);
+    if (save && name && name !== item.title) start(async () => void (await rename(item.id, name)));
+  };
+  const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') finishRename(true);
+    if (event.key === 'Escape') finishRename(false);
+  };
+  const act = (action: () => Promise<unknown>) => {
+    setMenu(false);
+    start(async () => void (await action()));
+  };
+
+  return (
+    <li className={styles.item} data-pinned={item.pinned || undefined}>
+      <Link href={`/s/${item.id}`} className={styles.card} aria-label={item.title} tabIndex={renaming ? -1 : undefined}>
+        {item.preview ? <Miniature preview={item.preview} /> : <span className={styles.blank}>Nothing here yet</span>}
+        <span className={styles.cardText}>
+          <span className={styles.cardTitle}>{renaming ? ' ' : item.title}</span>
+          <span className={styles.meta}>
+            {item.pinned && <span className={styles.pin}>Pinned · </span>}
+            {ACCESS_LABELS[item.access]} · {changed.format(item.updatedAt)}
+          </span>
+        </span>
+      </Link>
+      {renaming && (
+        <input
+          ref={field}
+          className={styles.renameField}
+          defaultValue={item.title}
+          maxLength={120}
+          aria-label="Surface name"
+          autoFocus
+          onFocus={(event) => event.target.select()}
+          onKeyDown={onKey}
+          onBlur={() => finishRename(true)}
+        />
+      )}
+      <button
+        type="button"
+        className={styles.more}
+        aria-label={`Options for ${item.title}`}
+        aria-haspopup="menu"
+        aria-expanded={menu}
+        disabled={pending}
+        onClick={() => setMenu((open) => !open)}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 12h.01M12 12h.01M18 12h.01" />
+        </svg>
+      </button>
+      {menu && (
+        <div
+          className={styles.menu}
+          role="menu"
+          aria-label={`Options for ${item.title}`}
+          onKeyDown={(event) => event.key === 'Escape' && setMenu(false)}
+          onBlur={(event) => !event.currentTarget.contains(event.relatedTarget as Node) && setMenu(false)}
+        >
+          {owner && (
+            <button type="button" role="menuitem" autoFocus onClick={() => (setMenu(false), setRenaming(true))}>
+              Rename
+            </button>
+          )}
+          <button type="button" role="menuitem" autoFocus={!owner} onClick={() => act(() => setPinned(item.id, !item.pinned))}>
+            {item.pinned ? 'Unpin' : 'Pin to the top'}
+          </button>
+          {canCopy && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() =>
+                act(async () => {
+                  const id = await duplicate(item.id);
+                  if (id) router.push(`/s/${id}?from=${item.id}`);
+                })
+              }
+            >
+              Duplicate
+            </button>
+          )}
+          {owner ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.danger}
+              onClick={() => {
+                if (window.confirm(`Delete “${item.title}”? Its pages and boards go for everyone it is shared with. This cannot be undone.`)) act(() => removeSurface(item.id));
+                else setMenu(false);
+              }}
+            >
+              Delete
+            </button>
+          ) : (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.danger}
+              onClick={() => {
+                if (window.confirm(`Leave “${item.title}”? It goes from your list until someone shares it with you again.`)) act(() => leave(item.id));
+                else setMenu(false);
+              }}
+            >
+              Leave
+            </button>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
