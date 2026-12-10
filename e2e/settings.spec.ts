@@ -45,3 +45,36 @@ test('the account page renames you, changes the password and deletes the account
   await page.keyboard.press('Enter');
   await expect(page.locator('form [role="alert"]')).toHaveText('That email and password don’t match.');
 });
+
+test('signing out everywhere else ends the other session, and signing in there again works', async ({ browser }) => {
+  const email = `sessions-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.test`;
+  const password = `pw-${Math.random().toString(36).slice(2, 12)}`;
+  const a = await (await browser.newContext()).newPage();
+  await a.goto('/sign-in?mode=create');
+  await a.getByLabel('Name').fill('Two Places');
+  await a.getByLabel('Email').fill(email);
+  await a.getByLabel(/^Password/).fill(password);
+  await a.keyboard.press('Enter');
+  await expect(a).toHaveURL('/');
+
+  const b = await (await browser.newContext()).newPage();
+  await b.goto('/sign-in');
+  await b.getByLabel('Email').fill(email);
+  await b.getByLabel(/^Password/).fill(password);
+  await b.keyboard.press('Enter');
+  await expect(b).toHaveURL('/');
+  await b.goto('/settings');
+  await b.getByRole('button', { name: 'Sign out everywhere else' }).click();
+  await expect(b.getByText('Done. Only this browser is signed in.')).toBeVisible();
+
+  // The first browser still holds a cookie for the session that ended.
+  await a.reload();
+  await expect(a).toHaveURL(/\/sign-in/);
+  await a.getByLabel('Email').fill(email);
+  await a.getByLabel(/^Password/).fill(password);
+  await a.keyboard.press('Enter');
+  await expect(a).toHaveURL('/');
+  await a.waitForTimeout(1500);
+  await expect(a).toHaveURL('/');
+  await expect(a.getByRole('button', { name: 'New surface' })).toBeVisible();
+});

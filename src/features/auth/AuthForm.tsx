@@ -55,6 +55,11 @@ export function AuthForm({ mode, returnTo, providers, guestAllowed = false }: Au
     event.preventDefault();
     setBusy(true);
     setError(null);
+    // A cookie left from a session that ended elsewhere (signed out everywhere, a new password) would be
+    // expired in the same answer that brings the new session, and take the new one with it: clear it first.
+    // A guest's live session stays, so signing up can take it over.
+    const current = await authClient.getSession().catch(() => null);
+    if (!current || !current.data) await authClient.signOut().catch(() => {});
     const { error: failure } = guest
       ? await joinAsGuest(name.trim())
       : creating
