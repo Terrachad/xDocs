@@ -26,6 +26,24 @@ const ACTIVE = `[...document.querySelectorAll('.viewport > .world')].find((w) =>
   const cards = () => page.evaluate(() => [...document.querySelectorAll('.card')].map((c) => c.style.transform));
   const camera = (sel = '.world') => page.evaluate((s) => document.querySelector(s).style.transform, sel);
 
+  for (const [where, x, y] of [['empty board', 1500, 200], ['a page card', 700, 520]]) {
+    const cardsBefore = await cards();
+    const cameraBefore = await camera();
+    await page.mouse.move(x, y);
+    await page.mouse.down({ button: 'middle' });
+    await page.mouse.move(x - 160, y - 60, { steps: 8 });
+    await page.mouse.up({ button: 'middle' });
+    await wait(150);
+    const moved = (await camera()) !== cameraBefore;
+    const cardsStill = JSON.stringify(await cards()) === JSON.stringify(cardsBefore);
+    const opened = await page.evaluate(() => location.hash);
+    check(`the middle button drags the board, starting on ${where}`, moved && cardsStill && !opened, { moved, cardsStill, opened });
+  }
+  // Back to the opening view for the checks below.
+  await page.reload();
+  await page.waitForFunction(() => !document.documentElement.classList.contains('is-loading'));
+  await wait(700);
+
   const r3 = await page.evaluate(() => { const a = document.querySelector('.card[data-index="2"]').getBoundingClientRect(); const b = document.querySelector('.card[data-index="3"]').getBoundingClientRect(); return { x1: a.x - 20, y1: a.y - 20, x2: b.x + b.width - 30, y2: b.y + 80, cx: a.x + a.width / 2, cy: a.y + 120 }; });
   const before = await cards();
   await page.mouse.move(r3.x1, r3.y1);

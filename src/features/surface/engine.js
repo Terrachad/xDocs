@@ -3374,6 +3374,13 @@ viewport.addEventListener('pointercancel', (event) => {
   for (const id of ['preview-link', 'preview-ink', 'preview-draw', 'preview-marquee']) clearPreview(id);
 });
 viewport.addEventListener('dragstart', (event) => event.preventDefault());
+// The middle button drags the board. Without this, Windows starts autoscroll and Linux pastes.
+viewport.addEventListener('mousedown', (event) => {
+  if (event.button === 1) event.preventDefault();
+});
+viewport.addEventListener('auxclick', (event) => {
+  if (event.button === 1) event.preventDefault();
+});
 
 function contentBlocks(i) {
   return [...sheetEls[i].querySelectorAll(':scope > [data-block]')];
