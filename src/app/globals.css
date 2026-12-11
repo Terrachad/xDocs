@@ -24,7 +24,7 @@
   --page-edge: none;
 }
 
-/* Colour, the default: a warm light board. Without it (Focus) everything stays black and white. */
+/* Colour, when switched on: a warm light board. Without it, xDocs' own black and white. */
 html.is-vivid {
   --board-bg: #f3f2ee;
   --board-fg: #141414;

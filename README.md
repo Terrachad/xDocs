@@ -64,7 +64,7 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 - A surface shows the wordmark's D while its room answers, instead of a blank screen.
 - Installable on a phone's home screen, opening on its own like an app.
 - Every page and board has its own address; reload or Back climbs out one level at a time.
-- Colour by default, and a Focus switch for black and white, on home and on every surface alike. The choice is remembered and set before the first paint, so no screen flashes the other; picking a colour in Focus turns colour back on.
+- Black and white, xDocs' own look, by default; a Colour switch on home and on every surface turns on the light board in colour. The choice is kept only once someone makes it, and set before the first paint so no screen flashes the other look; picking a colour while in black and white turns colour on.
 - Two ways out, each always the same: Surfaces, top left, leads to every surface from anywhere in one, and Close (or Esc, or a phone's Back) takes an open page or a board inside the board back to the board around it. The header fits every width without covering the page, and on a phone it steps out of the way while a page is read downwards and comes back on the way up.
 - On a phone every control is finger sized: the header's buttons, the tools, undo and redo at 40 to 44 pixels, and the selection bar's colours on a row of their own.
 - The full keyboard set is behind the `?` button.
