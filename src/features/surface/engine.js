@@ -27,9 +27,10 @@ import { caretOnEdgeLine, caretRect, offsetAtPoint, offsetsIn, pointAt, renderRi
  *   canRename?: boolean,
  *   onRename?: (name: string) => Promise<string | null>,
  *   onChange?: (doc: object) => void,
+ *   goHome?: (() => void) | null,
  * }} options
  */
-export function mountSurface(host, { pages: seedPages, board: seedBoard = null, title, markup, store, readOnly = false, canComment = false, surfaceId = null, uploadImage = null, canRename = false, onRename = async () => null, onChange = () => {} }) {
+export function mountSurface(host, { pages: seedPages, board: seedBoard = null, title, markup, store, readOnly = false, canComment = false, surfaceId = null, uploadImage = null, canRename = false, onRename = async () => null, onChange = () => {}, goHome = null }) {
 let pages = [];
 let destroyed = false;
 const cleanups = [];
@@ -57,6 +58,7 @@ const MOTION = {
   candidateFade: [0.75, 0.97],
   labelFade: [0, 0.2],
   readingChromeIn: [0.86, 1],
+  homeOut: [0, 0.3],
   othersReturnMs: 260,
   firstRevealMs: 420,
   reducedFadeMs: 160,
@@ -134,7 +136,7 @@ const LAYOUTS = {
   },
   phone: {
     pageWidth: 0, side: 16, pageTop: 68, pageBottom: 88, cardRatio: 1.18,
-    pad: [48, 22, 64], type: [32, 21, 17], fit: [72, 16, 24, 16], outlineGap: 0, outlineRoom: Infinity,
+    pad: [48, 22, 64], type: [32, 21, 17], fit: [104, 16, 24, 16], outlineGap: 0, outlineRoom: Infinity,
     buttonHeight: 36, toolSize: 44,
   },
 };
@@ -251,7 +253,11 @@ const emptyState = host.querySelector('.empty-board');
 const wordmark = host.querySelector('.wordmark');
 const outline = host.querySelector('.outline');
 const toolbar = host.querySelector('.toolbar');
+const toolTray = element('div', 'tool-tray');
+toolTray.hidden = true;
+toolbar.after(toolTray);
 const modeSwitch = host.querySelector('.mode-switch');
+const chromeActions = host.querySelector('.chrome-actions');
 const selectionBar = host.querySelector('.selection-bar');
 const zoomControl = host.querySelector('.zoom-control');
 const historyControl = host.querySelector('.history');
@@ -1530,11 +1536,11 @@ function updateChrome() {
   zoomControl.hidden = mode === 'reading';
   const inBoard = activeId !== ROOT;
   const reading = mode === 'reading';
-  const showBack = reading || inBoard;
-  backButton.style.opacity = showBack ? '1' : '0';
-  backButton.style.visibility = showBack ? '' : 'hidden';
-  backButton.style.pointerEvents = showBack ? '' : 'none';
-  backLabel.textContent = backTarget();
+  // The back button always says where it leads: up a level, or from the top board to the list of surfaces.
+  setBack(reading || inBoard ? backTarget() : null);
+  backButton.style.opacity = '1';
+  backButton.style.visibility = '';
+  backButton.style.pointerEvents = '';
   placeTitle.textContent = inBoard ? spaceData(activeId).title : '';
   placeTitle.style.visibility = inBoard && !reading ? '' : 'hidden';
   const unnamed = spaceData(ROOT).title === NEW_SURFACE_TITLE;
@@ -1552,8 +1558,54 @@ function updateChrome() {
   buildToolbar(currentTools());
   toolbar.style.opacity = '1';
   toolbar.style.visibility = '';
+  toolTray.style.opacity = '';
   if (mode !== 'board') sendCursor(null);
   renderPeers();
+  placeHeader();
+}
+
+function setBack(label) {
+  const home = label === null;
+  const text = home ? 'Surfaces' : label;
+  if (backLabel.textContent !== text) backLabel.textContent = text;
+  backButton.classList.toggle('is-home', home);
+  backButton.setAttribute('aria-label', home ? 'All surfaces' : `Back to ${text}`);
+  backButton.title = home ? 'All surfaces' : `Back to ${text} (Esc)`;
+}
+
+// The way back fits the room it has: on a phone's page one row with the wordmark and the page's actions,
+// on a tablet the gap between the wordmark and the actions, on a desktop's page the margin beside the page.
+// Where room is short the Esc hint goes first, then the label is cut short; nothing lies over the page.
+function placeHeader() {
+  if (!layout) return;
+  const side = layout.L.side;
+  const reading = root.classList.contains('is-reading-page');
+  const phonePage = layout.kind === 'phone' && reading;
+  backButton.style.maxWidth = '';
+  backButton.classList.remove('is-tight');
+  chromeActions.classList.remove('is-compact');
+  let room = null;
+  if (phonePage) room = layout.vw - 2 * side - wordmark.offsetWidth - 14 - chromeActions.offsetWidth - 8;
+  else if (layout.kind === 'tablet') {
+    const gap = () => chromeActions.getBoundingClientRect().left - backButton.getBoundingClientRect().left - 12;
+    // Short of room, the actions keep their icons and give up their words before the way back is cut.
+    if (gap() < backButton.offsetWidth) chromeActions.classList.add('is-compact');
+    room = gap();
+  }
+  else if (layout.kind === 'desktop' && reading) room = layout.pageLeft - backButton.getBoundingClientRect().left - 14;
+  if (room !== null) {
+    if (backButton.offsetWidth > room) backButton.classList.add('is-tight');
+    backButton.style.maxWidth = `${Math.max(72, Math.floor(room))}px`;
+  }
+  const right = phonePage ? `${side + backButton.offsetWidth + 8}px` : '';
+  if (chromeActions.style.right !== right) chromeActions.style.right = right;
+}
+
+if (typeof ResizeObserver !== 'undefined') {
+  const headerWatch = new ResizeObserver(() => placeHeader());
+  headerWatch.observe(chromeActions);
+  headerWatch.observe(backButton);
+  cleanups.push(() => headerWatch.disconnect());
 }
 
 function backTarget() {
@@ -1571,11 +1623,14 @@ function renderFocus(clip) {
   setOthers(1 - ramp(MOTION.othersFade, q), 1 - ramp(MOTION.labelFade, q));
   sheetEls[focus].style.height = `${clip === undefined ? lerp(layout.clipHeight, heights[focus], Math.pow(q, MOTION.clipUnrollPower)) : clip}px`;
   const chrome = ramp(MOTION.readingChromeIn, q);
-  backButton.style.opacity = String(chrome);
-  backButton.style.visibility = chrome > 0 ? '' : 'hidden';
+  const shown = chrome > 0 ? chrome : 1 - ramp(MOTION.homeOut, q);
+  setBack(chrome > 0 ? backTarget() : null);
+  backButton.style.opacity = String(shown);
+  backButton.style.visibility = shown > 0 ? '' : 'hidden';
   outline.style.opacity = String(chrome);
   outline.style.visibility = chrome > 0 && layout.outlineFits && outlineHeadings.length > 1 ? '' : 'hidden';
   toolbar.style.opacity = String(1 - ramp([0, 0.3], q) + ramp([0.9, 1], q));
+  toolTray.style.opacity = toolbar.style.opacity;
 }
 
 function pageCamera(i, scroll = 0) {
@@ -1674,7 +1729,6 @@ function enterReading() {
   cardEls[i].removeAttribute('aria-label');
   cardEls[i].tabIndex = -1;
   cardEls.forEach((_, j) => setHover(j, false));
-  wordmark.href = '#/';
   setOthers(0, 0);
   setTool('select');
   updateChrome();
@@ -1706,7 +1760,6 @@ function leaveReading() {
   cardEls[i].href = navHash(`#/${pages[i].slug}`);
   cardEls[i].setAttribute('aria-label', `Open ${pages[i].title}`);
   cardEls[i].removeAttribute('tabindex');
-  wordmark.removeAttribute('href');
   clearSelection();
 }
 
@@ -2292,11 +2345,13 @@ function buildToolbar(set) {
       if (left < 0 || left + chosen.offsetWidth > toolbar.clientWidth) toolbar.scrollTo({ left: chosen.offsetLeft - toolbar.clientWidth / 2 + chosen.offsetWidth / 2, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
     }
   });
-  const target = vivid ? swatchTarget() : null;
-  const signature = set.map((t) => t.tool).join(',') + `|${shapeKind}|${connectorStyle}|${tool}|${target ? target.colour : '-'}|${stickerKind}|${vivid}`;
+  const target = swatchTarget();
+  const trayHost = layout && layout.kind === 'phone' ? toolTray : toolbar;
+  const signature = set.map((t) => t.tool).join(',') + `|${shapeKind}|${connectorStyle}|${tool}|${target ? target.colour : '-'}|${stickerKind}|${vivid}|${layout ? layout.vw : 0}`;
   if (toolbar.dataset.signature === signature) return;
   toolbar.dataset.signature = signature;
   toolbar.replaceChildren();
+  toolTray.replaceChildren();
   toolbar.setAttribute('aria-label', set === PAGE_TOOLS ? 'Page tools' : 'Board tools');
   for (const entry of set) {
     const button = element('button');
@@ -2324,8 +2379,11 @@ function buildToolbar(set) {
       pick.innerHTML = sticker.path ? `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="${sticker.path}"/></svg>` : `<span>${sticker.text}</span>`;
       tray.append(pick);
     }
-    toolbar.append(tray);
+    trayHost.append(tray);
+    if (trayHost === toolbar && layout && toolbar.offsetWidth > layout.vw - 2 * layout.L.side) toolTray.append(tray);
   }
+  toolTray.hidden = !toolTray.childElementCount;
+  root.classList.toggle('has-tool-tray', !toolTray.hidden);
   if (!target) return;
   const swatches = element('div', 'swatches');
   swatches.setAttribute('role', 'group');
@@ -2340,7 +2398,22 @@ function buildToolbar(set) {
     swatch.setAttribute('aria-pressed', String(key === target.colour));
     swatches.append(swatch);
   }
-  toolbar.append(swatches);
+  trayHost.append(swatches);
+  // Tools and colours wider than the window: the colours move up into the tray, where all of them show.
+  const vertical = set === PAGE_TOOLS && layout && layout.kind === 'desktop';
+  if (trayHost === toolbar && !vertical && layout && toolbar.offsetWidth > layout.vw - 2 * layout.L.side) {
+    for (const group of toolbar.querySelectorAll(':scope > .swatches')) toolTray.append(group);
+  }
+  toolTray.hidden = !toolTray.childElementCount;
+  root.classList.toggle('has-tool-tray', !toolTray.hidden);
+}
+
+// Focus hides colour; choosing one is asking to see it, so Focus steps aside.
+function showColour() {
+  if (vivid) return;
+  vivid = true;
+  applyMode();
+  say('Focus is off, so colour shows');
 }
 
 function currentTools() {
@@ -2373,7 +2446,7 @@ function setTool(next) {
   syncInsertButton();
 }
 
-toolbar.addEventListener('click', (event) => {
+function toolbarClick(event) {
   const pick = event.target.closest('.sticker-pick');
   if (pick) {
     stickerKind = pick.dataset.sticker;
@@ -2384,12 +2457,17 @@ toolbar.addEventListener('click', (event) => {
   if (swatch) {
     const target = swatchTarget();
     if (target) target.apply(swatch.dataset.colour);
+    showColour();
     buildToolbar(currentTools());
     return;
   }
   const button = event.target.closest('button[data-tool]');
   if (button) setTool(button.dataset.tool);
-});
+}
+
+toolbar.addEventListener('click', toolbarClick);
+toolTray.addEventListener('click', toolbarClick);
+toolTray.addEventListener('pointerdown', (event) => event.stopPropagation());
 
 function loadMode() {
   try {
@@ -2932,7 +3010,8 @@ function onPointerUp(event) {
     else if (tool === 'section') item = addItem({ id: newId('f'), type: 'section', x, y, w, h, label: '', color: toolColours.section });
     else item = createBoardItem(x, y, w, h);
     setTool('select');
-    if (item.type !== 'shape') editItem(activeId, item);
+    if (item.type === 'shape') select(activeId, item.id);
+    else editItem(activeId, item);
   }
 }
 
@@ -3122,7 +3201,7 @@ function buildSelectionBar() {
     const sizeNames = { s: 'Small text', m: 'Medium text', l: 'Large text' };
     selectionBar.append(barGroup(...Object.entries(BOARD.textSizes).map(([key, value]) => barButton(`text:${key}`, `text-${key}`, sizeNames[key], texts.every((it) => (it.fs || 1) === value)))));
   }
-  if (colourables.length && vivid) {
+  if (colourables.length) {
     const swatches = element('div', 'bar-group swatches');
     for (const key of PALETTE) {
       const swatch = element('button', 'swatch');
@@ -3262,6 +3341,7 @@ selectionBar.addEventListener('click', (event) => {
   else if (action === 'text') applyToSelected('text', (it) => { it.fs = BOARD.textSizes[value]; });
   else if (action === 'colour') {
     recolourSelection(value);
+    showColour();
     buildSelectionBar();
   } else if (action === 'align') alignSelection(value);
   else if (action === 'front') reorder(true);
@@ -7510,13 +7590,22 @@ function openFocusedThumb(thumb) {
   }
 }
 
-backButton.addEventListener('click', requestBack);
-wordmark.addEventListener('click', (event) => {
-  // On the surface's own board the wordmark leads home; anywhere deeper it steps back a level.
-  if (!nav.length && activeId === ROOT) return;
+// Home is the list of surfaces; the app's own router takes the way there when it is given, a plain link otherwise.
+function leaveForHome(event) {
+  if (!goHome || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return false;
   event.preventDefault();
-  requestBack();
+  goHome();
+  return true;
+}
+
+backButton.addEventListener('click', (event) => {
+  if (!backButton.classList.contains('is-home')) {
+    requestBack();
+    return;
+  }
+  if (!leaveForHome(event)) wordmark.click();
 });
+wordmark.addEventListener('click', leaveForHome);
 
 function touchCenter(touches) {
   return { x: (touches[0].clientX + touches[1].clientX) / 2, y: (touches[0].clientY + touches[1].clientY) / 2 };
@@ -7530,6 +7619,11 @@ listen(window,
   'touchstart',
   (event) => {
     if (mode === 'travel') return;
+    // A zoom still open with no finger left on the glass lost its end somewhere: settle it before anything new.
+    if (zoomGesture && !touch && event.touches.length === 1) {
+      endZoomGesture();
+      return;
+    }
     if (event.touches.length === 2 && drawingPointer !== null) {
       gesture = null;
       if (mode === 'board') for (const id of ['preview-link', 'preview-ink', 'preview-draw', 'preview-marquee']) clearPreview(id);
@@ -7619,11 +7713,12 @@ listen(window,
   { passive: false },
 );
 
-listen(window, 'touchend', (event) => {
+function touchEnded(event) {
   if (!touch) return;
   const t = touch;
+  const cancelled = event.type === 'touchcancel';
   if (t.pinch) {
-    if (event.touches.length < 2) {
+    if (cancelled || event.touches.length < 2) {
       touch = null;
       if (t.started && zoomGesture) endZoomGesture();
     }
@@ -7631,11 +7726,24 @@ listen(window, 'touchend', (event) => {
   }
   touch = null;
   clearTimeout(t.pressTimer);
-  if (t.pressed || t.moved || mode !== 'board') return;
+  // A cancel is the browser taking the touch over: the gesture settles, but it was never a tap.
+  if (cancelled || t.pressed || t.moved || mode !== 'board') return;
   if (t.card >= 0) requestOpenPage(t.card);
   else if (t.board) requestOpenBoard(t.board);
   else if (t.item && !viewOnly) select(activeId, t.item.id);
   else if (selection) clearSelection();
+}
+
+listen(window, 'touchend', touchEnded);
+listen(window, 'touchcancel', touchEnded);
+// A zoom that loses its window part way (another app, a dialog of the system) settles as if let go,
+// so the board never stays caught between a page and itself.
+listen(window, 'blur', () => {
+  if (touch) {
+    clearTimeout(touch.pressTimer);
+    touch = null;
+  }
+  if (zoomGesture) endZoomGesture();
 });
 
 function headingY(heading) {
@@ -7676,7 +7784,11 @@ function updateOutlineSpy() {
 listen(window, 'scroll', updateOutlineSpy, { passive: true });
 
 function relayout() {
-  if (mode !== 'board' && mode !== 'reading') return;
+  if (mode !== 'board' && mode !== 'reading') {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(relayout, 200);
+    return;
+  }
   const before = measureLayout();
   if (before !== layout.W) scaleDoc(doc, layout.W / before);
   for (const id of spaces.keys()) renderSpace(id);
@@ -7697,6 +7809,8 @@ function relayout() {
   }
   mountChildren(activeId === ROOT || mode === 'reading' ? ROOT : activeId);
   syncInsertButton();
+  buildToolbar(currentTools());
+  placeHeader();
 }
 
 let resizeTimer = 0;

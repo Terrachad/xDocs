@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { buildPreview } from '@/lib/preview';
 import { diff, type Json } from './records';
@@ -51,6 +52,7 @@ type SurfaceProps = {
  */
 export function Surface({ id, title, template, live, readOnly, canShare, canComment, copyFrom = null }: SurfaceProps) {
   const host = useRef<HTMLDivElement>(null);
+  const router = useRouter();
   const [failed, setFailed] = useState<false | 'offline' | Lost>(false);
   const [sharing, setSharing] = useState(false);
   const [cutOff, setCutOff] = useState(false);
@@ -124,6 +126,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
         readOnly,
         canRename: canShare,
         onRename: (name: string) => rename(id, name),
+        goHome: () => router.push('/'),
         onChange: (doc: unknown) => {
           if (readOnly) return;
           latest = doc;
@@ -146,7 +149,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
       leave();
       html.classList.remove(...SURFACE_CLASSES);
     };
-  }, [id, title, template, live, readOnly, canShare, canComment, copyFrom]);
+  }, [id, title, template, live, readOnly, canShare, canComment, copyFrom, router]);
 
   // Edits made while cut off live only in this tab until the connection is back: leaving would lose them.
   useEffect(() => {
