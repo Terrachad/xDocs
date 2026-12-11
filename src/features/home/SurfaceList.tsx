@@ -74,8 +74,8 @@ export function SurfaceList({ surfaces, children }: { surfaces: SurfaceSummary[]
       )}
       <ul className={styles.grid}>
         {children}
-        {shown.map((item) => (
-          <SurfaceCard key={item.id} item={item} />
+        {shown.map((item, index) => (
+          <SurfaceCard key={item.id} item={item} index={index} />
         ))}
       </ul>
       {surfaces.length > 0 && !shown.length && <p className={styles.none}>No surface by that name.</p>}
@@ -83,7 +83,7 @@ export function SurfaceList({ surfaces, children }: { surfaces: SurfaceSummary[]
   );
 }
 
-function SurfaceCard({ item }: { item: SurfaceSummary }) {
+function SurfaceCard({ item, index }: { item: SurfaceSummary; index: number }) {
   const router = useRouter();
   const changed = useInBrowser() ? inLocal : inUtc;
   const [renaming, setRenaming] = useState(false);
@@ -108,7 +108,7 @@ function SurfaceCard({ item }: { item: SurfaceSummary }) {
   };
 
   return (
-    <li className={styles.item} data-pinned={item.pinned || undefined}>
+    <li className={`${styles.item} ${styles.rise}`} style={{ '--i': index } as React.CSSProperties} data-pinned={item.pinned || undefined}>
       <Link href={`/s/${item.id}`} className={styles.card} aria-label={item.title} tabIndex={renaming ? -1 : undefined}>
         {item.preview ? <Miniature preview={item.preview} /> : <span className={styles.blank}>Nothing here yet</span>}
         <span className={styles.cardText}>

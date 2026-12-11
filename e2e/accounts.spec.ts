@@ -23,7 +23,7 @@ test('make an account, make a surface, sign out, sign back in', async ({ page })
   await page.keyboard.press('Enter');
 
   await expect(page).toHaveURL('/');
-  await expect(page.getByRole('heading', { name: 'Surfaces' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Surfaces', exact: true })).toBeVisible();
   await expect(page.getByText('Олена Тест')).toBeVisible();
 
   await page.getByRole('button', { name: 'New surface' }).click();

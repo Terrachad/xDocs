@@ -13,6 +13,11 @@
   height: 20px;
 }
 
+/* The wordmark is white; on the light board it turns dark. */
+:global(html.is-vivid) .wordmark img {
+  filter: invert(1);
+}
+
 @media (max-width: 640px) {
   .wordmark {
     top: 16px;

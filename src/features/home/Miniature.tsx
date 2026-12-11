@@ -14,7 +14,7 @@ export function Miniature({ preview }: { preview: Preview }) {
       aria-hidden="true"
     >
       {preview.shapes.map((shape, i) => {
-        const fill = shape.c ? `var(--${shape.c})` : undefined;
+        const fill = shape.c ? `var(--tone-${shape.c}, var(--${shape.c}))` : undefined;
         if (shape.k === 'page') {
           const r = shape.w * PAGE_CORNER;
           const d = `M${shape.x} ${shape.y}h${shape.w - r}a${r} ${r} 0 0 1 ${r} ${r}v${shape.h - r}h${-shape.w}z`;

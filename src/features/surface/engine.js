@@ -7907,6 +7907,8 @@ function destroy() {
   if (unsubscribeStore) unsubscribeStore();
   cleanups.splice(0).forEach((undo) => undo());
   root.className = classesBefore;
+  // The mode outlives the surface: a switch made here holds on the screen that comes next.
+  root.classList.toggle('is-vivid', vivid);
   document.body.style.height = '';
   document.body.style.opacity = '';
   host.innerHTML = '';
