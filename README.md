@@ -23,6 +23,7 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 - Connectors attach to anything. Elbow lines round their corners, curved and straight lines are one press away, and an end dragged onto empty space comes loose.
 - Boards inside boards, shown live in their cards, to any depth.
 - Box selection, resize handles, alignment, front and back, copy, cut, paste, duplicate, nudge, and undo with redo.
+- A right click, or a long press on a touch screen, picks a page card or anything else without opening it; the selection bar then renames, duplicates or deletes pages, and deleting a page asks first.
 - Zoom with a pinch, Ctrl + scroll or the zoom control. Move around with scroll, Space + drag or the middle mouse button.
 - On a touch screen a tap selects and brings up the selection bar (colour, front and back, duplicate, delete); a finger on something selected moves it and its handles resize it, a second tap writes in it, and a finger anywhere else moves the board. Two fingers pinch, and a drawing tool turns a finger into a pen.
 - Undo and redo buttons on touch screens, which have no keyboard for Ctrl+Z.
@@ -38,6 +39,7 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 - Inline styles: bold, italic, underline, strikethrough, inline code, links and highlights in the board's colours. Select words for the format bar, or use the keys (Ctrl+B, I, U, E, K, Ctrl+Shift+X, Ctrl+Shift+H).
 - The block chooser lists every kind of block in its group (text, lists, blocks, insert), each with a line on what it is. Open it with the + beside any block, with Insert in the page tools, or by typing `/`, which filters as you type; on a phone it rises as a sheet above the keyboard. What you choose goes in after that block, and one undo takes it out. Markdown works as you write: `#`, `##`, `###`, `-`, `1.`, `[]`, `>`, ```` ``` ```` and `---` at the start of a line, and `**bold**`, `*italic*`, `` `code` `` and `~~strike~~` inside one.
 - Tables: Tab and Enter move between cells and grow the table at its end, columns resize by dragging the line between them, and the table menu (right click, or the button above the table) inserts and deletes rows and columns and turns the header row on and off. Two people adding rows at once both keep theirs.
+- Every block has a handle beside its +: it picks the block, and Shift with a handle, a click on words or the arrows picks a run of them. Picked blocks are turned into another kind, duplicated, moved up or down, or deleted, from their menu or the keys (Ctrl+D, Alt+↑ and ↓, Delete), and one undo takes each step back. On a phone, Select a block in the page tools opens the same actions as a sheet.
 - Enter splits a block and Backspace at its start joins or unwraps it; arrow keys move from block to block as if the page were one text. Undo and redo while writing go through the same history as the board, and a run of typing is one step.
 - Pasting keeps headings, lists, tables, links and styles from other apps; plain text is read as markdown, and a pasted address over selected words links them.
 - Several people can type in the same paragraph or cell at once; every word and every style survives.
