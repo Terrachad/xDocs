@@ -4554,6 +4554,7 @@ html.kind-phone .history button {
     width: 44px;
     height: 44px;
   }
+}
 
 /* Inside a MeetSphere call: the call is the frame, so xDocs' own way home, sharing, mode switch and row of who
    is here step aside (the call lists its people), and each pointer's name carries the call's voice bar, filling
