@@ -15,9 +15,10 @@ export function surfaceMarkup(options: { title: string; intro?: string; canShare
     '<button class="comments-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Comments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8.5l-4.5 4v-4h-2z"/></svg><span class="comments-label">Comments</span><span class="count"></span></button>';
   return `<header class="chrome">
   <a class="wordmark" href="/" aria-label="xDocs, all surfaces" title="All surfaces"><img src="/media/xdocs-wordmark.png" alt="" width="954" height="156"></a>
-  <button class="back is-home" type="button" aria-label="All surfaces" title="All surfaces"><svg class="back-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg><span class="back-label">Surfaces</span><span class="key">Esc</span></button>
+  <button class="back is-home" type="button" aria-label="All surfaces" title="All surfaces"><svg class="back-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg><span class="back-label">Surfaces</span></button>
   <p class="place" aria-live="polite"></p>
   <div class="chrome-actions">
+    <button class="close-button" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg><span class="close-label">Close</span></button>
     ${share}${viewing}
     ${comments}
     <button class="page-menu-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Page options" title="Page options" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></button>

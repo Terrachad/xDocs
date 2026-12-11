@@ -53,20 +53,21 @@
 /* The top row: the wordmark (its own component) on the left, the mode and the account on the right. */
 .bar {
   position: absolute;
-  top: 30px;
+  top: 28px;
   right: var(--side);
   z-index: 10;
   display: flex;
   align-items: center;
   gap: 22px;
-  height: 40px;
+  height: 44px;
 }
 
 .mode {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  height: 40px;
+  height: 44px;
+  min-width: 44px;
   padding: 0;
   border: 0;
   background: none;
@@ -103,6 +104,9 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
+  min-height: 44px;
+  padding: 0 5px;
+  margin: 0 -5px;
   color: var(--board-fg);
   font-size: 15px;
   font-weight: 500;
@@ -136,8 +140,9 @@
 }
 
 .signOut {
-  padding: 12px 0;
-  margin: -12px 0;
+  min-height: 44px;
+  padding: 0 4px;
+  margin: 0 -4px;
   border: 0;
   background: none;
   color: var(--board-muted);
@@ -275,7 +280,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 0;
+  min-height: 44px;
   color: var(--board-muted);
   font: 500 15px/1 var(--text);
   text-decoration: none;
@@ -747,7 +752,7 @@
 }
 
 .filter {
-  height: 38px;
+  height: 40px;
   padding: 0 16px;
   border: 0;
   border-radius: 999px;
@@ -1249,7 +1254,7 @@
 
 @media (max-width: 640px) {
   .bar {
-    top: 14px;
+    top: 12px;
     gap: 14px;
   }
 

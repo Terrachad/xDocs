@@ -20,7 +20,8 @@
 
 @media (max-width: 640px) {
   .wordmark {
-    top: 16px;
+    top: 12px;
+    padding: 14px 0;
   }
 
   .wordmark img {

@@ -771,6 +771,16 @@ html.tool-select .board-block .thumb {
   z-index: 5;
   pointer-events: none;
   mix-blend-mode: difference;
+  transition: transform 320ms var(--hover-curve), opacity 240ms var(--hover-curve);
+}
+
+html.is-header-away .chrome {
+  transform: translateY(-100%);
+  opacity: 0;
+}
+
+html.is-header-away .chrome * {
+  pointer-events: none;
 }
 
 .wordmark {
@@ -1682,7 +1692,7 @@ html.kind-phone .history {
 }
 
 html.kind-phone.has-tool-tray .history {
-  bottom: calc(64px + var(--tool-size) + 24px + 58px);
+  bottom: calc(64px + var(--tool-size) + 24px + 62px);
 }
 
 html.is-view-only .history,
@@ -1963,16 +1973,42 @@ html.kind-phone .share-button span {
   display: none;
 }
 
-html.kind-phone .back {
-  left: var(--side);
-  right: auto;
-  top: 56px;
+/* A phone's header is one row, on the board and on a page alike: the way to every surface on the left,
+   where a phone's back sits, the actions on the right. */
+html.kind-phone .wordmark {
+  display: none;
 }
 
+html.kind-phone .back,
 html.kind-phone.is-reading-page .back {
+  left: var(--side);
+  right: auto;
   top: 14px;
-  left: auto;
+}
+
+html.kind-phone.is-reading-page .chrome-actions {
+  top: 14px;
   right: var(--side);
+}
+
+/* Finger sized: on a phone, and on any screen worked by touch. */
+html.kind-phone .chrome-actions > button,
+html.kind-phone .mode-switch {
+  height: 40px;
+  min-width: 40px;
+}
+
+html.kind-phone .mode-switch {
+  top: 14px;
+}
+
+@media (pointer: coarse) {
+  .chrome-actions > button,
+  .mode-switch,
+  .back {
+    height: 40px;
+    min-width: 40px;
+  }
 }
 
 html.kind-phone.is-reading-page .share-button {
@@ -3807,7 +3843,62 @@ html.kind-phone .share-button ~ .page-menu-button {
   pointer-events: none;
 }
 
-/* The header's actions in one row, right to left: Share (or the view-only note), Comments, the page menu. */
+/* Close: from an open page, or a board inside the board, back to the board around it. */
+.close-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 13px 0 9px;
+  border: 2px solid var(--paper);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--paper);
+  font: 500 15px/1 var(--text);
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--hover-ms) var(--hover-curve), color var(--hover-ms) var(--hover-curve);
+}
+
+.close-button[hidden] {
+  display: none;
+}
+
+.close-button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+}
+
+@media (hover: hover) {
+  .close-button:hover {
+    background: var(--paper);
+    color: var(--ink);
+  }
+}
+
+.close-button:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 4px;
+}
+
+html.kind-phone .close-label,
+.chrome-actions.is-compact .close-label {
+  display: none;
+}
+
+html.kind-phone .close-button,
+.chrome-actions.is-compact .close-button {
+  width: 40px;
+  padding: 0;
+}
+
+/* The header's actions in one row, right to left: Close, Share (or the view-only note), Comments, the page menu. */
 .chrome-actions {
   position: absolute;
   right: calc(var(--side) + 132px);
@@ -3819,6 +3910,7 @@ html.kind-phone .share-button ~ .page-menu-button {
 }
 
 .chrome-actions > .share-button,
+.chrome-actions > .close-button,
 .chrome-actions > .page-menu-button,
 .chrome-actions > .comments-button,
 .chrome-actions > .view-only-note {
@@ -3830,11 +3922,7 @@ html.kind-phone .chrome-actions {
   right: 76px;
 }
 
-/* One row on a phone's page: the engine sets how far right the actions sit, just left of the way back. */
-html.kind-phone.is-reading-page .chrome-actions {
-  top: 14px;
-  right: calc(var(--side) + 128px);
-}
+
 
 .comments-button {
   display: inline-flex;
@@ -4409,3 +4497,61 @@ html.kind-phone .surface-offline {
   }
 }
 
+/* Finger sized, on a phone and on any screen worked by touch: the selection bar's controls and colours,
+   undo and redo, and a tool's colours. On a phone the bar wraps onto a second row rather than run off. */
+html.kind-phone .selection-bar {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 10px;
+  max-width: calc(100vw - 24px);
+}
+
+html.kind-phone .selection-bar .bar-group + .bar-group {
+  padding-left: 0;
+  border-left: 0;
+}
+
+html.kind-phone .selection-bar .bar-group.swatches {
+  gap: 6px;
+}
+
+html.kind-phone .selection-bar button:not(.swatch) {
+  width: 42px;
+  height: 42px;
+}
+
+html.kind-phone .selection-bar .swatch {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+}
+
+html.kind-phone .tool-tray .swatch {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+html.kind-phone .history button {
+  width: 44px;
+  height: 44px;
+}
+
+@media (pointer: coarse) {
+  .selection-bar button:not(.swatch) {
+    width: 42px;
+    height: 42px;
+  }
+
+  .selection-bar .swatch,
+  .tool-tray .swatch,
+  .toolbar .swatch {
+    width: 32px;
+    height: 32px;
+  }
+
+  .history button {
+    width: 44px;
+    height: 44px;
+  }
+}
