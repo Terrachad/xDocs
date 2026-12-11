@@ -110,6 +110,7 @@ test('a new page appears on the board and in the other tab, and deleting it take
   await page.mouse.up();
   await expect(page.locator('.card.is-selected')).toHaveCount(1);
   await page.keyboard.press('Delete');
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete page' }).click();
   await expect(page.locator('.card')).toHaveCount(0);
   await expect(other.locator('.card')).toHaveCount(0);
 });

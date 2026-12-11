@@ -161,6 +161,7 @@ const ROOT_TOOLS = [...SPACE_TOOLS, { tool: 'page', key: 'n', label: 'New page',
 const PAGE_TOOLS = [
   { tool: 'select', key: 'v', label: 'Read and select' },
   { tool: 'insert', key: '/', label: 'Insert a block', action: true },
+  { tool: 'blocks', key: 'g', label: 'Select a block', action: true },
   { tool: 'pen', key: 'p', label: 'Pen on the page' },
   { tool: 'marker', key: 'h', label: 'Highlighter on the page' },
   { tool: 'sticky', key: 's', label: 'Sticky note on the page' },
@@ -171,6 +172,7 @@ const ICONS = {
   page: '<path d="M5.5 3.5h8.2a4.8 4.8 0 0 1 4.8 4.8v12.2h-13z"/><path d="M9 10h6M9 14h4"/>',
   select: '<path d="M6.5 3.5v15.2l4.1-3.9 2.9 6.2 2.6-1.2-2.9-6.1h5.6z"/>',
   insert: '<path d="M12 5v14M5 12h14"/>',
+  blocks: '<circle cx="9" cy="6.5" r="1.4"/><circle cx="15" cy="6.5" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="17.5" r="1.4"/><circle cx="15" cy="17.5" r="1.4"/>',
   sticky: '<rect x="4.5" y="4.5" width="15" height="15" rx="3.75"/><path d="M8 10h8M8 14h5"/>',
   'shape-rect': '<rect x="3.5" y="6" width="17" height="12" rx="1.5"/>',
   'shape-ellipse': '<ellipse cx="12" cy="12" rx="8.5" ry="6.5"/>',
@@ -283,6 +285,9 @@ let touch = null;
 // The + beside a page's block (made on first use) and the block the pointer is over.
 let insertButton = null;
 let hoverBlock = null;
+// The handle beside it, and the blocks picked on the open page: { i, ids, anchor }.
+let blockGrip = null;
+let blockPick = null;
 let ignoreNextPop = false;
 let rafId = 0;
 let outlineHeadings = [];
@@ -498,7 +503,10 @@ function fillSheet(i) {
     again.focus({ preventScroll: true });
     selectIn(again, range ? range.start : 0, range ? range.end : 0);
   }
-  if (i === focus) syncInsertButton();
+  if (i === focus) {
+    syncInsertButton();
+    markPicked();
+  }
 }
 
 function buildCards() {
@@ -1518,6 +1526,7 @@ function focusProgress(z) {
 function updateChrome() {
   buildSelectionBar();
   syncInsertButton();
+  if (blockPick && (mode !== 'reading' || blockPick.i !== focus)) clearPick();
   zoomControl.hidden = mode === 'reading';
   const inBoard = activeId !== ROOT;
   const reading = mode === 'reading';
@@ -2348,6 +2357,7 @@ function setTool(next) {
   if (entry.action) {
     if (next === 'board' && mode === 'reading') addBoardBlock();
     if (next === 'insert' && mode === 'reading') openInsertMenu(insertTarget(), toolbar.querySelector('[data-tool="insert"]').getBoundingClientRect(), 'tools');
+    if (next === 'blocks' && mode === 'reading') pickBlocks(insertTarget(), { actions: true, box: toolbar.querySelector('[data-tool="blocks"]').getBoundingClientRect(), from: 'tools' });
     if (next === 'image' && mode === 'board') imagePicker.click();
     if (next === 'page' && mode === 'board' && activeId === ROOT) createPage();
     return;
@@ -2536,6 +2546,19 @@ function editItem(spaceId, item) {
     updateChrome();
   });
 }
+
+// A right click, or a long press on a touch screen, picks a card or an item without opening it: the selection
+// bar then offers what can be done with it.
+listen(viewport, 'contextmenu', (event) => {
+  if (mode !== 'board' || viewOnly) return;
+  const cardEl = activeId === ROOT ? event.target.closest('.card') : null;
+  const node = event.target.closest('[data-item]');
+  const id = cardEl ? `card:${cardEl.dataset.index}` : node && node.dataset.space === activeId ? node.dataset.item : null;
+  if (!id) return;
+  event.preventDefault();
+  if (touch) touch.pressed = true;
+  if (!isSelected(activeId, id)) select(activeId, id);
+});
 
 viewport.addEventListener('dblclick', (event) => {
   if (mode !== 'board' || tool !== 'select' || viewOnly) return;
@@ -3118,6 +3141,12 @@ function buildSelectionBar() {
     selectionBar.append(barGroup(...Object.keys(alignNames).map((dir) => barButton(`align:${dir}`, `align-${dir}`, alignNames[dir]))));
   }
   if (cards.length === 1 && !items.length && !viewOnly) selectionBar.append(barGroup(barButton('rename', 'rename', 'Rename (F2)')));
+  if (cards.length && !items.length && !viewOnly) {
+    selectionBar.append(barGroup(
+      barButton('duplicate', 'duplicate', cards.length === 1 ? 'Duplicate page' : 'Duplicate pages'),
+      barButton('remove', 'remove', cards.length === 1 ? 'Delete page' : 'Delete pages'),
+    ));
+  }
   if (items.length) {
     selectionBar.append(barGroup(
       barButton('front', 'front', 'Bring to front'),
@@ -3237,8 +3266,11 @@ selectionBar.addEventListener('click', (event) => {
   } else if (action === 'align') alignSelection(value);
   else if (action === 'front') reorder(true);
   else if (action === 'back') reorder(false);
-  else if (action === 'duplicate') duplicate();
-  else if (action === 'remove') deleteSelection();
+  else if (action === 'duplicate') {
+    const cards = selectedCards();
+    if (cards.length && !selectedItems().length) [...cards].sort((a, b) => b - a).forEach((k) => duplicatePage(k));
+    else duplicate();
+  } else if (action === 'remove') removeSelection();
   else if (action === 'rename') renameCard(selectedCards()[0]);
 });
 
@@ -3489,6 +3521,23 @@ function paste() {
   } else {
     pasteClip(clipboard, BOARD.pasteOffsetPx / z, BOARD.pasteOffsetPx / z);
   }
+}
+
+/** Delete from the bar or the keys. Pages ask first, as a page holds so much; Undo brings them back too. */
+async function removeSelection() {
+  const cards = mode === 'board' ? selectedCards() : [];
+  if (cards.length && !viewOnly) {
+    const one = cards.length === 1;
+    const name = one ? `“${titleOf(pages[cards[0]]).trim() || UNTITLED}”` : `${cards.length} pages`;
+    const undo = preciseKeys() ? 'Undo (Ctrl+Z)' : 'Undo';
+    const yes = await confirmAction({
+      title: `Delete ${name}?`,
+      body: `${one ? 'It goes' : 'They go'} for everyone on this surface. ${undo} brings ${one ? 'it' : 'them'} back.`,
+      confirm: one ? 'Delete page' : 'Delete pages',
+    });
+    if (!yes) return;
+  }
+  deleteSelection();
 }
 
 function duplicate() {
@@ -4347,7 +4396,7 @@ formatBar.setAttribute('role', 'toolbar');
 formatBar.setAttribute('aria-label', 'Text style');
 formatBar.hidden = true;
 // The format bar or a menu over a page: on a touch screen the page tools step aside (they run after every menu exists).
-const markFormatting = () => root.classList.toggle('is-formatting', !formatBar.hidden || !blockMenu.hidden || !tableMenu.hidden);
+const markFormatting = () => root.classList.toggle('is-formatting', !formatBar.hidden || !blockMenu.hidden || !tableMenu.hidden || !blockActions.hidden);
 new MutationObserver(markFormatting).observe(formatBar, { attributes: true, attributeFilter: ['hidden'] });
 const blockMenu = element('div', 'block-menu block-chooser');
 new MutationObserver(markFormatting).observe(blockMenu, { attributes: true, attributeFilter: ['hidden'] });
@@ -4783,21 +4832,46 @@ function syncInsertButton() {
       openInsertMenu(insertButton.dataset.target, insertButton.getBoundingClientRect());
     });
   }
+  if (!blockGrip) {
+    blockGrip = element('button', 'block-grip');
+    blockGrip.type = 'button';
+    blockGrip.setAttribute('aria-label', 'Select this block');
+    blockGrip.title = 'Select this block (Shift for more)';
+    blockGrip.setAttribute('aria-haspopup', 'menu');
+    blockGrip.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS.blocks}</svg>`;
+    blockGrip.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    blockGrip.addEventListener('click', (event) => {
+      event.stopPropagation();
+      pickBlocks(blockGrip.dataset.target, { extend: event.shiftKey, actions: true, box: blockGrip.getBoundingClientRect() });
+    });
+  }
   const target = insertButtonTarget();
   if (!target) {
     insertButton.hidden = true;
+    blockGrip.hidden = true;
     return;
   }
   const sheet = sheetEls[focus];
   if (insertButton.parentElement !== sheet) sheet.append(insertButton);
+  if (blockGrip.parentElement !== sheet) sheet.append(blockGrip);
   const line = Math.min(target.offsetHeight, parseFloat(getComputedStyle(target).lineHeight) || 28);
   const padLeft = parseFloat(getComputedStyle(sheet).paddingLeft) || 0;
   // Its own attribute: data-block marks a page's blocks, and the + is not one.
   insertButton.dataset.target = target.dataset.block;
   insertButton.style.top = `${Math.round(target.offsetTop + line / 2 - 14)}px`;
-  insertButton.style.left = `${Math.round(padLeft - 42)}px`;
+  insertButton.style.left = `${Math.round(padLeft - 66)}px`;
   insertButton.setAttribute('aria-expanded', String(Boolean(menu && menu.mode === 'insert')));
   insertButton.hidden = false;
+  // The title has no handle: it is not a block to move or delete.
+  const pickable = target.dataset.block !== 'title';
+  blockGrip.dataset.target = target.dataset.block;
+  blockGrip.style.top = insertButton.style.top;
+  blockGrip.style.left = `${Math.round(padLeft - 36)}px`;
+  blockGrip.setAttribute('aria-expanded', String(!blockActions.hidden));
+  blockGrip.hidden = !pickable;
 }
 
 let hoverFrame = 0;
@@ -4820,6 +4894,316 @@ listen(host, 'pointermove', (event) => {
     }
   });
 });
+
+/** The open page's blocks that can be picked, in order: not the title or the line under it. */
+function pickableIds(i) {
+  return contentBlocks(i)
+    .map((el) => el.dataset.block)
+    .filter((id) => id !== 'title' && id !== 'meta');
+}
+
+/** Picks a block (Shift: everything from the first picked to it). Words lose their caret while blocks are picked. */
+function pickBlocks(id, { extend = false, actions = false, box = null, from = 'grip' } = {}) {
+  if (mode !== 'reading' || focus < 0 || viewOnly || !id) return;
+  const ids = pickableIds(focus);
+  if (!ids.includes(id)) {
+    if (id === 'title' && ids.length) id = ids[0];
+    else return;
+  }
+  let picked = [id];
+  const anchor = extend && blockPick && blockPick.i === focus ? blockPick.anchor : id;
+  if (extend && blockPick && blockPick.i === focus) {
+    const a = ids.indexOf(anchor);
+    const b = ids.indexOf(id);
+    if (a >= 0 && b >= 0) picked = ids.slice(Math.min(a, b), Math.max(a, b) + 1);
+  }
+  const active = document.activeElement;
+  if (active && sheetEls[focus].contains(active)) active.blur();
+  const range = document.getSelection();
+  if (range) range.removeAllRanges();
+  closeBlockMenu();
+  blockPick = { i: focus, ids: picked, anchor };
+  markPicked();
+  if (actions) openBlockActions(box || blockEl(focus, picked[picked.length - 1]).getBoundingClientRect(), from);
+  else closeBlockActions();
+}
+
+function blockEl(i, id) {
+  return sheetEls[i].querySelector(`:scope > [data-block="${CSS.escape(id)}"]`);
+}
+
+function markPicked() {
+  if (focus < 0 || !sheetEls[focus]) return;
+  const ids = new Set(blockPick && blockPick.i === focus ? blockPick.ids : []);
+  for (const el of contentBlocks(focus)) el.classList.toggle('is-picked', ids.has(el.dataset.block));
+  root.classList.toggle('has-picked-blocks', ids.size > 0);
+}
+
+function clearPick() {
+  if (!blockPick) return;
+  blockPick = null;
+  markPicked();
+  closeBlockActions();
+}
+
+/** What is anchored to blocks that go (ink, notes, boards after them) stays on the page, with the block before. */
+function reanchorMarks(i, gone, to) {
+  const marks = pageMarks(i);
+  for (const mark of [...marks.ink, ...marks.stickies]) if (gone.has(String(mark.block))) mark.block = to;
+  for (const board of marks.blocks) if (gone.has(String(board.after))) board.after = to;
+}
+
+function deleteBlocks(i, ids) {
+  if (viewOnly || !ids.length) return;
+  const page = pages[i];
+  const gone = new Set(ids);
+  const first = page.blocks.findIndex((b) => gone.has(b.id));
+  if (first < 0) return;
+  let focusId = null;
+  store.group(() => {
+    for (const block of page.blocks) if (gone.has(block.id)) for (const key of blockTextKeys(page, block)) store.dropText(key);
+    const before = page.blocks.slice(0, first).filter((b) => !gone.has(b.id)).pop();
+    for (let k = page.blocks.length - 1; k >= 0; k -= 1) if (gone.has(page.blocks[k].id)) page.blocks.splice(k, 1);
+    // A page never ends up with nothing to write in.
+    if (!page.blocks.some((b) => TEXT_KINDS.has(b.kind))) page.blocks.splice(Math.min(first, page.blocks.length), 0, { id: newId('b'), kind: 'p' });
+    reanchorMarks(i, gone, before ? before.id : page.blocks[0].id);
+    const near = page.blocks[Math.min(first, page.blocks.length - 1)];
+    focusId = near && TEXT_KINDS.has(near.kind) ? near.id : null;
+    commit();
+  });
+  blockPick = null;
+  closeBlockActions();
+  fillSheet(i);
+  say(ids.length === 1 ? 'Block deleted' : `${ids.length} blocks deleted`);
+  // With a keyboard the caret carries on in the block that follows; on a touch screen that would raise the
+  // on-screen keyboard nobody asked for, over the page and its Undo.
+  if (focusId && preciseKeys()) focusText(i, focusId, 0);
+}
+
+/** A block's copy on the same page: new ids for it and its rows and columns, the same words and styles. */
+function cloneBlock(page, block) {
+  const copy = JSON.parse(JSON.stringify(block));
+  copy.id = newId(block.kind === 'table' ? 't' : 'b');
+  if (copy.kind === 'table') {
+    copy.rows = (copy.rows || []).map((row) => ({ ...row, id: newId('r') }));
+    copy.cols = (copy.cols || []).map((col) => ({ ...col, id: newId('c') }));
+    block.rows.forEach((row, r) =>
+      block.cols.forEach((col, c) => {
+        const rich = richOf(textKey(page, cellKey(block.id, row.id, col.id)));
+        if (rich.length) store.insertRich(textKey(page, cellKey(copy.id, copy.rows[r].id, copy.cols[c].id)), 0, rich);
+      }),
+    );
+  } else if (TEXT_KINDS.has(block.kind)) {
+    const rich = richOf(textKey(page, block.id));
+    if (rich.length) store.insertRich(textKey(page, copy.id), 0, rich);
+  }
+  return copy;
+}
+
+function duplicateBlocks(i, ids) {
+  if (viewOnly || !ids.length) return;
+  const page = pages[i];
+  const picked = page.blocks.filter((b) => ids.includes(b.id));
+  if (!picked.length) return;
+  const last = Math.max(...picked.map((b) => blockIndex(page, b.id)));
+  let copies = [];
+  store.group(() => {
+    copies = picked.map((block) => cloneBlock(page, block));
+    page.blocks.splice(last + 1, 0, ...copies);
+    commit();
+  });
+  fillSheet(i);
+  blockPick = { i, ids: copies.map((c) => c.id), anchor: copies[0].id };
+  markPicked();
+  syncBlockActions();
+  say(copies.length === 1 ? 'Block copied below' : `${copies.length} blocks copied below`);
+}
+
+function moveBlocks(i, ids, dir) {
+  if (viewOnly || !ids.length) return;
+  const page = pages[i];
+  const at = page.blocks.map((b, k) => (ids.includes(b.id) ? k : -1)).filter((k) => k >= 0);
+  if (!at.length) return;
+  const first = at[0];
+  const last = at[at.length - 1];
+  if ((dir < 0 && first === 0) || (dir > 0 && last === page.blocks.length - 1)) return;
+  store.group(() => {
+    const moving = page.blocks.filter((b) => ids.includes(b.id));
+    const rest = page.blocks.filter((b) => !ids.includes(b.id));
+    const neighbour = dir < 0 ? page.blocks[first - 1] : page.blocks[last + 1];
+    const index = rest.indexOf(neighbour) + (dir < 0 ? 0 : 1);
+    rest.splice(index, 0, ...moving);
+    page.blocks.splice(0, page.blocks.length, ...rest);
+    commit();
+  });
+  fillSheet(i);
+  markPicked();
+  syncBlockActions();
+  const el = blockEl(i, ids[dir < 0 ? 0 : ids.length - 1]);
+  if (el) el.scrollIntoView({ block: 'nearest', behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+}
+
+// The block actions: for the picked blocks, from their handle, the page tools, or a phone's sheet.
+const blockActions = element('div', 'block-menu block-actions');
+blockActions.setAttribute('role', 'menu');
+blockActions.setAttribute('aria-label', 'Block');
+blockActions.hidden = true;
+new MutationObserver(markFormatting).observe(blockActions, { attributes: true, attributeFilter: ['hidden'] });
+host.append(blockActions);
+let actionsBox = null;
+let actionsFrom = 'grip';
+
+function openBlockActions(box, from = 'grip') {
+  actionsBox = box;
+  actionsFrom = from;
+  syncBlockActions();
+}
+
+function syncBlockActions() {
+  if (!blockPick || !actionsBox || blockPick.i !== focus) {
+    closeBlockActions();
+    return;
+  }
+  const page = pages[blockPick.i];
+  const ids = pickableIds(blockPick.i);
+  const firstAt = ids.indexOf(blockPick.ids[0]);
+  const lastAt = ids.indexOf(blockPick.ids[blockPick.ids.length - 1]);
+  const one = blockPick.ids.length === 1;
+  const only = one ? page.blocks.find((b) => b.id === blockPick.ids[0]) : null;
+  const keys = preciseKeys();
+  const phone = layout.kind === 'phone';
+  const rows = [
+    ['turn', 'Turn into', '', !(only && TEXT_KINDS.has(only.kind))],
+    ['duplicate', 'Duplicate', 'Ctrl+D', false],
+    ['up', 'Move up', 'Alt+↑', firstAt <= 0],
+    ['down', 'Move down', 'Alt+↓', lastAt < 0 || lastAt >= ids.length - 1],
+    ['delete', 'Delete', 'Del', false],
+  ];
+  const parts = [];
+  const count = one ? '1 block' : `${blockPick.ids.length} blocks`;
+  if (phone) {
+    const head = element('div', 'chooser-head');
+    const close = element('button', 'chooser-close');
+    close.type = 'button';
+    close.dataset.action = 'close';
+    close.setAttribute('aria-label', 'Close');
+    close.innerHTML = CLOSE_MARK;
+    head.append(element('span', 'chooser-grip'), element('h2', 'chooser-title', count), close);
+    parts.push(head);
+  } else parts.push(element('p', 'actions-head', count));
+  const list = element('div', 'actions-list');
+  for (const [action, label, hint, off] of rows) {
+    if (action === 'turn' && off) continue;
+    const item = element('button', `choice${action === 'delete' ? ' is-danger' : ''}`);
+    item.type = 'button';
+    item.setAttribute('role', 'menuitem');
+    item.dataset.action = action;
+    if (off) item.disabled = true;
+    item.append(element('span', 'name', label));
+    if (keys && hint) item.append(element('kbd', '', hint));
+    list.append(item);
+  }
+  parts.push(list);
+  blockActions.replaceChildren(...parts);
+  blockActions.classList.toggle('is-sheet', phone);
+  blockActions.hidden = false;
+  chooserBackdrop.hidden = !phone;
+  if (phone) {
+    const view = window.visualViewport;
+    const top = view ? view.offsetTop : 0;
+    const height = view ? view.height : window.innerHeight;
+    blockActions.style.transform = `translate(8px, ${Math.round(top + height - blockActions.offsetHeight - 8)}px)`;
+  } else {
+    const w = blockActions.offsetWidth;
+    // With room beside the page, the menu stands in its margin next to the picked block, leaving the
+    // page free: the other blocks and their handles stay in reach for Shift.
+    const sheetBox = sheetEls[blockPick.i].getBoundingClientRect();
+    const first = blockEl(blockPick.i, blockPick.ids[0]);
+    if (first && actionsFrom !== 'tools' && window.innerWidth - sheetBox.right >= w + 32) {
+      const top = first.getBoundingClientRect().top;
+      placeOver(blockActions, { left: sheetBox.right + 16, right: sheetBox.right + 16 + w, width: w, top: top - 6, bottom: top - 6, height: 0 }, true);
+      if (blockGrip) blockGrip.setAttribute('aria-expanded', 'true');
+      return;
+    }
+    const box = actionsFrom === 'tools' && layout.kind === 'desktop'
+      ? { left: actionsBox.right + 12, right: actionsBox.right + 12 + w, width: w, top: actionsBox.top - 8, bottom: actionsBox.top - 8, height: 0 }
+      : { left: actionsBox.left - 4, right: actionsBox.left - 4 + w, width: w, top: actionsBox.top, bottom: actionsBox.bottom, height: actionsBox.height };
+    placeOver(blockActions, box, true);
+  }
+  if (blockGrip) blockGrip.setAttribute('aria-expanded', 'true');
+}
+
+function closeBlockActions() {
+  if (blockActions.hidden) return;
+  blockActions.hidden = true;
+  if (!menu) chooserBackdrop.hidden = true;
+  if (blockGrip) blockGrip.setAttribute('aria-expanded', 'false');
+}
+
+blockActions.addEventListener('pointerdown', (event) => event.preventDefault());
+blockActions.addEventListener('click', (event) => {
+  const item = event.target.closest('[data-action]');
+  if (!item || item.disabled || !blockPick) return;
+  const { i, ids } = blockPick;
+  const action = item.dataset.action;
+  if (action === 'close') clearPick();
+  else if (action === 'delete') deleteBlocks(i, ids);
+  else if (action === 'duplicate') duplicateBlocks(i, ids);
+  else if (action === 'up') moveBlocks(i, ids, -1);
+  else if (action === 'down') moveBlocks(i, ids, 1);
+  else if (action === 'turn') {
+    const el = textElementOf(i, ids[0]);
+    const at = el && locate(el);
+    clearPick();
+    if (at) openBlockMenu(at, { turn: true });
+  }
+});
+
+// A press anywhere else lets the picked blocks go; the backdrop on a phone does the same.
+listen(
+  document,
+  'pointerdown',
+  (event) => {
+    if (!blockPick) return;
+    if (event.target.closest('.block-grip, .block-actions, .toolbar, dialog')) return;
+    // Shift on another block's words stretches the pick to it.
+    const other = event.shiftKey && mode === 'reading' && focus >= 0 ? event.target.closest('.sheet > [data-block]') : null;
+    if (other && sheetEls[focus].contains(other) && other.dataset.block !== 'title' && other.dataset.block !== 'meta') {
+      event.preventDefault();
+      event.stopPropagation();
+      pickBlocks(other.dataset.block, { extend: true, actions: !blockActions.hidden, box: actionsBox });
+      return;
+    }
+    clearPick();
+  },
+  true,
+);
+chooserBackdrop.addEventListener('pointerdown', () => clearPick());
+
+/** Keys while blocks are picked and no words are being written in. */
+function pickKey(event) {
+  if (!blockPick || mode !== 'reading' || blockPick.i !== focus) return false;
+  const { i, ids } = blockPick;
+  const mod = event.ctrlKey || event.metaKey;
+  const all = pickableIds(i);
+  if (event.key === 'Delete' || event.key === 'Backspace') deleteBlocks(i, ids);
+  else if (mod && event.key.toLowerCase() === 'd') duplicateBlocks(i, ids);
+  else if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) moveBlocks(i, ids, event.key === 'ArrowUp' ? -1 : 1);
+  else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    // Arrows walk the pick from block to block; with Shift they stretch it.
+    const edge = event.key === 'ArrowUp' ? ids[0] : ids[ids.length - 1];
+    const next = all[clamp(all.indexOf(edge) + (event.key === 'ArrowUp' ? -1 : 1), 0, all.length - 1)];
+    pickBlocks(next, { extend: event.shiftKey, actions: !blockActions.hidden, box: actionsBox });
+  } else if (event.key === 'Enter') {
+    const last = ids[ids.length - 1];
+    clearPick();
+    if (textElementOf(i, last)) focusText(i, last, wordsOf(textKey(pages[i], last)).length);
+  } else if (event.key === 'Escape') clearPick();
+  else return false;
+  event.preventDefault();
+  event.stopPropagation();
+  return true;
+}
 
 /** The menu opened from the + beside a block, or from the page tools: what is chosen goes in after that block. */
 function openInsertMenu(afterId, box, from = 'plus') {
@@ -6959,6 +7343,7 @@ listen(window, 'keydown', (event) => {
   // An open dialog (shortcuts, sharing) takes its own keys, Escape included.
   if (keysDialog.open || document.querySelector('dialog[open]')) return;
   if (menu && menu.mode === 'insert' && !isEditing() && menuKey(event)) return;
+  if (blockPick && !isEditing() && pickKey(event)) return;
   if (isEditing()) {
     if (event.key === 'Escape') document.activeElement.blur();
     return;
@@ -7089,7 +7474,7 @@ listen(window, 'keydown', (event) => {
   }
   if ((event.key === 'Delete' || event.key === 'Backspace') && selection) {
     event.preventDefault();
-    deleteSelection();
+    removeSelection();
   }
 });
 
@@ -7176,7 +7561,18 @@ listen(window,
           return node && node.dataset.space === activeId ? findItem(activeId, node.dataset.item) : null;
         })(),
         moved: false,
+        pressed: false,
       };
+      // Held still for a moment: picked, not opened.
+      const held = touch;
+      held.pressTimer = setTimeout(() => {
+        if (touch !== held || held.moved || held.pressed || viewOnly) return;
+        const id = held.card >= 0 ? `card:${held.card}` : held.item ? held.item.id : held.board ? held.board.id : null;
+        if (!id) return;
+        held.pressed = true;
+        select(activeId, id);
+        if (navigator.vibrate) navigator.vibrate(12);
+      }, 480);
     }
   },
   { passive: true },
@@ -7212,7 +7608,9 @@ listen(window,
       const dx = t.clientX - touch.start.x;
       const dy = t.clientY - touch.start.y;
       if (!touch.moved && Math.hypot(dx, dy) < MOTION.dragThresholdPx) return;
+      if (touch.pressed) return;
       touch.moved = true;
+      clearTimeout(touch.pressTimer);
       const rt = runtime(activeId);
       rt.camera = { ...rt.camera, x: touch.origin.x + dx, y: touch.origin.y + dy };
       applyCamera(activeId);
@@ -7232,7 +7630,8 @@ listen(window, 'touchend', (event) => {
     return;
   }
   touch = null;
-  if (t.moved || mode !== 'board') return;
+  clearTimeout(t.pressTimer);
+  if (t.pressed || t.moved || mode !== 'board') return;
   if (t.card >= 0) requestOpenPage(t.card);
   else if (t.board) requestOpenBoard(t.board);
   else if (t.item && !viewOnly) select(activeId, t.item.id);

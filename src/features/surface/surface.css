@@ -3111,8 +3111,136 @@ html:not(.is-reading-page) .block-add {
   outline-offset: 2px;
 }
 
+/* The handle beside the +: picks the block, for its actions. */
+.block-grip {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-on-paper);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--hover-ms) var(--hover-curve), color var(--hover-ms) var(--hover-curve);
+}
+
+.block-grip[hidden],
+.card:not(.is-open) .block-grip,
+html:not(.is-reading-page) .block-grip {
+  display: none;
+}
+
+.block-grip svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  stroke: none;
+}
+
+.block-grip:hover,
+.block-grip[aria-expanded="true"] {
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--ink);
+}
+
+.block-grip:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Picked blocks: a soft wash, edge to edge of the words. */
+.sheet > [data-block].is-picked {
+  border-radius: 6px;
+  background: rgba(79, 140, 255, 0.14);
+  box-shadow: 0 0 0 4px rgba(79, 140, 255, 0.14);
+}
+
+html.has-picked-blocks .sheet ::selection {
+  background: transparent;
+}
+
+/* The block actions: what can be done with the picked blocks. */
+.block-actions {
+  display: flex;
+  flex-direction: column;
+  width: 236px;
+  padding: 0;
+  overflow: hidden;
+  transform-origin: 0 0;
+}
+
+.block-actions:not([hidden]) {
+  animation: chooser-in 150ms var(--hover-curve);
+}
+
+.block-actions .actions-head {
+  margin: 0;
+  padding: 10px 14px 4px;
+  color: rgba(255, 255, 255, 0.52);
+  font: 500 12px/1.2 var(--text);
+}
+
+.block-actions .actions-list {
+  display: grid;
+  padding: 4px 6px 6px;
+}
+
+.block-actions .choice {
+  grid-template-columns: 1fr auto;
+  min-height: 38px;
+  padding: 6px 10px;
+}
+
+.block-actions .choice:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.block-actions .choice.is-danger .name {
+  color: var(--coral);
+}
+
+.block-actions.is-sheet {
+  width: calc(100vw - 16px);
+  border-radius: 22px;
+  box-shadow: 0 -12px 44px rgba(0, 0, 0, 0.3);
+}
+
+.block-actions.is-sheet:not([hidden]) {
+  animation: chooser-sheet-in 260ms var(--hover-curve);
+}
+
+.block-actions.is-sheet .actions-list {
+  padding: 2px 8px 12px;
+}
+
+.block-actions.is-sheet .choice {
+  min-height: 52px;
+  font-size: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .block-actions:not([hidden]),
+  .block-actions.is-sheet:not([hidden]) {
+    animation: none;
+  }
+}
+
+/* A long press picks a card or an item; the phone's own link menu stays away. */
+.card,
+.board-card,
+.world > [data-item] {
+  -webkit-touch-callout: none;
+}
+
 @media print {
-  .block-add {
+  .block-add,
+  .block-grip {
     display: none !important;
   }
 }
