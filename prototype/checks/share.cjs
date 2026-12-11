@@ -53,8 +53,8 @@ const ready = (page) => page.waitForFunction(() => !document.documentElement.cla
   const deepHash = await a.evaluate(() => location.hash);
   await a.reload();
   await ready(a);
-  const afterReload = await a.evaluate(() => ({ hash: location.hash, place: document.querySelector('.place').textContent, back: document.querySelector('.back-label').textContent }));
-  check('a board link reloads straight into that nested board', afterReload.hash === deepHash && afterReload.place === 'Inner' && afterReload.back === 'Outer', { deepHash, afterReload });
+  const afterReload = await a.evaluate(() => ({ hash: location.hash, place: document.querySelector('.place').textContent, back: document.querySelector('.close-button').getAttribute('aria-label') }));
+  check('a board link reloads straight into that nested board', afterReload.hash === deepHash && afterReload.place === 'Inner' && afterReload.back === 'Back to Outer', { deepHash, afterReload });
   await a.goBack();
   await a.waitForTimeout(1300);
   const up1 = await a.evaluate(() => document.querySelector('.place').textContent);

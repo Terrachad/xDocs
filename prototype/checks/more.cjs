@@ -228,10 +228,10 @@ async function sticky(page, x, y, text) {
     await page.touchscreen.tap(c.x, c.y);
     await page.waitForTimeout(1200);
     const opened = await hash(page);
-    await page.tap('.back');
+    await page.tap('.close-button');
     await page.waitForTimeout(1300);
     const info = await page.evaluate(() => ({ hash: location.hash, w: innerWidth, sw: document.documentElement.scrollWidth, toolbar: getComputedStyle(document.querySelector('.toolbar')).display }));
-    check('phone: tap opens a page, Back returns, no overflow, tools in one row', opened === '#/fauna-milanese-7' && info.hash === '' && info.sw === info.w && info.toolbar === 'flex', { opened, ...info });
+    check('phone: tap opens a page, Close returns, no overflow, tools in one row', opened === '#/fauna-milanese-7' && info.hash === '' && info.sw === info.w && info.toolbar === 'flex', { opened, ...info });
     check('no page errors (phone)', page.errors.length === 0, page.errors);
     await ctx.close();
   }

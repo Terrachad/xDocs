@@ -58,7 +58,6 @@ const MOTION = {
   candidateFade: [0.75, 0.97],
   labelFade: [0, 0.2],
   readingChromeIn: [0.86, 1],
-  homeOut: [0, 0.3],
   othersReturnMs: 260,
   firstRevealMs: 420,
   reducedFadeMs: 160,
@@ -136,8 +135,8 @@ const LAYOUTS = {
   },
   phone: {
     pageWidth: 0, side: 16, pageTop: 68, pageBottom: 88, cardRatio: 1.18,
-    pad: [48, 22, 64], type: [32, 21, 17], fit: [104, 16, 24, 16], outlineGap: 0, outlineRoom: Infinity,
-    buttonHeight: 36, toolSize: 44,
+    pad: [48, 22, 64], type: [32, 21, 17], fit: [72, 16, 24, 16], outlineGap: 0, outlineRoom: Infinity,
+    buttonHeight: 40, toolSize: 44,
   },
 };
 
@@ -247,7 +246,6 @@ host.innerHTML = markup;
 const viewport = host.querySelector('.viewport');
 const rootWorld = host.querySelector('.world');
 const backButton = host.querySelector('.back');
-const backLabel = backButton.querySelector('.back-label');
 const placeTitle = host.querySelector('.place');
 const emptyState = host.querySelector('.empty-board');
 const wordmark = host.querySelector('.wordmark');
@@ -258,6 +256,7 @@ toolTray.hidden = true;
 toolbar.after(toolTray);
 const modeSwitch = host.querySelector('.mode-switch');
 const chromeActions = host.querySelector('.chrome-actions');
+const closeButton = host.querySelector('.close-button');
 const selectionBar = host.querySelector('.selection-bar');
 const zoomControl = host.querySelector('.zoom-control');
 const historyControl = host.querySelector('.history');
@@ -1536,11 +1535,14 @@ function updateChrome() {
   zoomControl.hidden = mode === 'reading';
   const inBoard = activeId !== ROOT;
   const reading = mode === 'reading';
-  // The back button always says where it leads: up a level, or from the top board to the list of surfaces.
-  setBack(reading || inBoard ? backTarget() : null);
-  backButton.style.opacity = '1';
-  backButton.style.visibility = '';
-  backButton.style.pointerEvents = '';
+  // Two ways out, each always the same: the back button to every surface, the close button from an open
+  // page or a board inside the board back to the board around it.
+  closeButton.hidden = !(reading || inBoard);
+  if (!closeButton.hidden) {
+    const label = reading ? 'Close the page' : `Back to ${backTarget()}`;
+    closeButton.setAttribute('aria-label', label);
+    closeButton.title = `${label} (Esc)`;
+  }
   placeTitle.textContent = inBoard ? spaceData(activeId).title : '';
   placeTitle.style.visibility = inBoard && !reading ? '' : 'hidden';
   const unnamed = spaceData(ROOT).title === NEW_SURFACE_TITLE;
@@ -1552,6 +1554,7 @@ function updateChrome() {
   outline.style.pointerEvents = reading ? '' : 'none';
   emptyState.hidden = !(!reading && mode === 'board' && spaceData(activeId).items.length === 0 && (inBoard || !doc.cards.length));
   root.classList.toggle('is-reading-page', reading);
+  if (!reading) root.classList.remove('is-header-away');
   pageMenuButton.hidden = !reading;
   if (!reading) closePageMenu();
   nameTab();
@@ -1564,28 +1567,17 @@ function updateChrome() {
   placeHeader();
 }
 
-function setBack(label) {
-  const home = label === null;
-  const text = home ? 'Surfaces' : label;
-  if (backLabel.textContent !== text) backLabel.textContent = text;
-  backButton.classList.toggle('is-home', home);
-  backButton.setAttribute('aria-label', home ? 'All surfaces' : `Back to ${text}`);
-  backButton.title = home ? 'All surfaces' : `Back to ${text} (Esc)`;
-}
-
-// The way back fits the room it has: on a phone's page one row with the wordmark and the page's actions,
-// on a tablet the gap between the wordmark and the actions, on a desktop's page the margin beside the page.
-// Where room is short the Esc hint goes first, then the label is cut short; nothing lies over the page.
+// The way to every surface fits the room it has: on a phone the row it shares with the actions, on a tablet
+// the gap between the wordmark and the actions, on a desktop's page the margin beside the page. Short of
+// room, a tablet's actions give up their words first, then the label is cut short; nothing lies over the page.
 function placeHeader() {
   if (!layout) return;
-  const side = layout.L.side;
   const reading = root.classList.contains('is-reading-page');
-  const phonePage = layout.kind === 'phone' && reading;
   backButton.style.maxWidth = '';
   backButton.classList.remove('is-tight');
   chromeActions.classList.remove('is-compact');
   let room = null;
-  if (phonePage) room = layout.vw - 2 * side - wordmark.offsetWidth - 14 - chromeActions.offsetWidth - 8;
+  if (layout.kind === 'phone') room = chromeActions.getBoundingClientRect().left - backButton.getBoundingClientRect().left - 10;
   else if (layout.kind === 'tablet') {
     const gap = () => chromeActions.getBoundingClientRect().left - backButton.getBoundingClientRect().left - 12;
     // Short of room, the actions keep their icons and give up their words before the way back is cut.
@@ -1597,8 +1589,6 @@ function placeHeader() {
     if (backButton.offsetWidth > room) backButton.classList.add('is-tight');
     backButton.style.maxWidth = `${Math.max(72, Math.floor(room))}px`;
   }
-  const right = phonePage ? `${side + backButton.offsetWidth + 8}px` : '';
-  if (chromeActions.style.right !== right) chromeActions.style.right = right;
 }
 
 if (typeof ResizeObserver !== 'undefined') {
@@ -1623,10 +1613,6 @@ function renderFocus(clip) {
   setOthers(1 - ramp(MOTION.othersFade, q), 1 - ramp(MOTION.labelFade, q));
   sheetEls[focus].style.height = `${clip === undefined ? lerp(layout.clipHeight, heights[focus], Math.pow(q, MOTION.clipUnrollPower)) : clip}px`;
   const chrome = ramp(MOTION.readingChromeIn, q);
-  const shown = chrome > 0 ? chrome : 1 - ramp(MOTION.homeOut, q);
-  setBack(chrome > 0 ? backTarget() : null);
-  backButton.style.opacity = String(shown);
-  backButton.style.visibility = shown > 0 ? '' : 'hidden';
   outline.style.opacity = String(chrome);
   outline.style.visibility = chrome > 0 && layout.outlineFits && outlineHeadings.length > 1 ? '' : 'hidden';
   toolbar.style.opacity = String(1 - ramp([0, 0.3], q) + ramp([0.9, 1], q));
@@ -7600,12 +7586,9 @@ function leaveForHome(event) {
 }
 
 backButton.addEventListener('click', (event) => {
-  if (!backButton.classList.contains('is-home')) {
-    requestBack();
-    return;
-  }
   if (!leaveForHome(event)) wordmark.click();
 });
+closeButton.addEventListener('click', requestBack);
 wordmark.addEventListener('click', leaveForHome);
 
 function touchCenter(touches) {
@@ -7784,6 +7767,25 @@ function updateOutlineSpy() {
 
 listen(window, 'scroll', updateOutlineSpy, { passive: true });
 
+// Reading on a phone, the header steps out of the way while the page goes down and comes back the moment it
+// goes up, so the words never run under its buttons; it stays while one of its menus is open.
+const chromeBar = host.querySelector('.chrome');
+let headerScroll = 0;
+function headerAway(away) {
+  root.classList.toggle('is-header-away', away);
+}
+listen(window, 'scroll', () => {
+  const y = window.scrollY;
+  if (mode !== 'reading' || layout.kind !== 'phone' || chromeBar.querySelector('[aria-expanded="true"]') || chromeBar.contains(document.activeElement)) {
+    headerAway(false);
+    headerScroll = y;
+    return;
+  }
+  if (Math.abs(y - headerScroll) < 8) return;
+  headerAway(y > 72 && y > headerScroll);
+  headerScroll = y;
+}, { passive: true });
+
 function relayout() {
   if (mode !== 'board' && mode !== 'reading') {
     clearTimeout(resizeTimer);
@@ -7908,6 +7910,8 @@ function destroy() {
   if (unsubscribeStore) unsubscribeStore();
   cleanups.splice(0).forEach((undo) => undo());
   root.className = classesBefore;
+  // The mode outlives the surface: a switch made here holds on the screen that comes next.
+  root.classList.toggle('is-vivid', vivid);
   document.body.style.height = '';
   document.body.style.opacity = '';
   host.innerHTML = '';

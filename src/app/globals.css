@@ -21,6 +21,23 @@
   --text: var(--font-onest), system-ui, sans-serif;
   --stroke: 2.25px;
   --side: clamp(20px, 3.2vw, 48px);
+  --page-edge: none;
+}
+
+/* Colour, the default: a warm light board. Without it (Focus) everything stays black and white. */
+html.is-vivid {
+  --board-bg: #f3f2ee;
+  --board-fg: #141414;
+  --board-muted: rgba(20, 20, 20, 0.56);
+  --board-strong: rgba(20, 20, 20, 0.86);
+  --board-hover: rgba(20, 20, 20, 0.08);
+  --frame-line: rgba(20, 20, 20, 0.22);
+  --page-edge: 0 0 0 1px rgba(20, 20, 20, 0.08), 0 18px 48px rgba(20, 20, 20, 0.08);
+  color-scheme: light;
+}
+
+html.is-vivid :focus-visible {
+  outline-color: var(--board-fg);
 }
 
 *,

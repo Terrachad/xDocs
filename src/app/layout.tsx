@@ -25,9 +25,16 @@ export const viewport: Viewport = {
   colorScheme: 'dark',
 };
 
+// Colour or Focus, as last chosen (the surfaces and the home screen share it), set before the first paint
+// so no screen flashes the other one.
+const MODE = `try{if(localStorage.getItem('xdocs-mode')!=='focus')document.documentElement.classList.add('is-vivid')}catch(e){document.documentElement.classList.add('is-vivid')}`;
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${unbounded.variable} ${onest.variable}`}>
+    <html lang="en" className={`${unbounded.variable} ${onest.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: MODE }} />
+      </head>
       <body>
         {children}
       </body>

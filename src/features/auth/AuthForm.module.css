@@ -13,6 +13,7 @@
   border-radius: 18px;
   background: var(--paper);
   color: var(--ink);
+  box-shadow: var(--page-edge);
 }
 
 .title {
