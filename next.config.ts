@@ -8,6 +8,11 @@ const config: NextConfig = {
   experimental: { agentUpgrade: false },
   devIndicators: false,
   serverExternalPackages: ['@electric-sql/pglite'],
+  // Only xDocs itself, and a MeetSphere call it is set up for, may show its pages in a frame.
+  async headers() {
+    const callers = (process.env.CALL_BOARD_ORIGINS ?? '').split(',').map((origin) => origin.trim()).filter(Boolean);
+    return [{ source: '/:path*', headers: [{ key: 'Content-Security-Policy', value: ["frame-ancestors 'self'", ...callers].join(' ') }] }];
+  },
 };
 
 export default config;

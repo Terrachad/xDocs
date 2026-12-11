@@ -123,6 +123,15 @@ export const member = pgTable(
 );
 
 /** A link that lets whoever opens it join a surface with the given role. */
+/** The board a MeetSphere call opened: one per meeting, owned by whoever opened it first. */
+export const meetingBoard = pgTable('meeting_board', {
+  meetingCode: text('meeting_code').primaryKey(),
+  surfaceId: text('surface_id')
+    .notNull()
+    .references(() => surface.id, { onDelete: 'cascade' }),
+  createdAt: createdAt(),
+});
+
 export const shareLink = pgTable(
   'share_link',
   {
