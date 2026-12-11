@@ -25,9 +25,9 @@ export const viewport: Viewport = {
   colorScheme: 'dark',
 };
 
-// Colour or Focus, as last chosen (the surfaces and the home screen share it), set before the first paint
-// so no screen flashes the other one.
-const MODE = `try{if(localStorage.getItem('xdocs-mode')!=='focus')document.documentElement.classList.add('is-vivid')}catch(e){document.documentElement.classList.add('is-vivid')}`;
+// Black and white unless someone has switched colour on (home and the surfaces share the choice), set
+// before the first paint so no screen flashes the other look.
+const MODE = `try{if(localStorage.getItem('xdocs-colour')==='on')document.documentElement.classList.add('is-vivid')}catch(e){}`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

@@ -73,12 +73,14 @@ const ACTIVE = `[...document.querySelectorAll('.viewport > .world')].find((w) =>
   check('a sticker connects to an image', links === 1, { dot: Boolean(dot), links });
   await page.mouse.click(1820, 560);
   await wait(200);
-  await page.screenshot({ path: path.join(OUT, 's01-board-vivid.png') });
+  await page.screenshot({ path: path.join(OUT, 's01-board-black.png') });
+  const grey = await q(`getComputedStyle(w.querySelector(':scope > .image img')).filter`);
+  check('black and white, the default, shows the image in greys', grey.includes('grayscale'), { grey });
   await page.click('.mode-switch');
   await wait(300);
-  const grey = await q(`getComputedStyle(w.querySelector(':scope > .image img')).filter`);
-  check('Focus shows the image in greys', grey.includes('grayscale'), { grey });
-  await page.screenshot({ path: path.join(OUT, 's02-board-focus.png') });
+  const colour = await q(`getComputedStyle(w.querySelector(':scope > .image img')).filter`);
+  check('Colour shows the image as it is', !colour.includes('grayscale'), { colour });
+  await page.screenshot({ path: path.join(OUT, 's02-board-colour.png') });
   await page.click('.mode-switch');
   check('no page errors', errors.length === 0, errors);
   console.log(results.join('\n'));

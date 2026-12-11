@@ -229,7 +229,8 @@ const CONNECTABLE = new Set(['sticky', 'shape', 'text', 'board', 'image', 'stick
 const SHAPE_KINDS = ['rect', 'rounded', 'ellipse', 'diamond', 'triangle', 'slant'];
 const CONNECTOR_STYLES = ['elbow', 'curve', 'straight'];
 const HEAD_KINDS = ['end', 'both', 'none'];
-const MODE_KEY = 'xdocs-mode';
+// Black and white is xDocs' own look; colour is the choice someone makes, kept only once they make it.
+const MODE_KEY = 'xdocs-colour';
 
 // next/font gives each family its own name; read it from the variables the layout sets.
 const familyOf = (variable, fallback) => getComputedStyle(document.documentElement).getPropertyValue(variable).split(',')[0].trim() || fallback;
@@ -296,7 +297,7 @@ let blockPick = null;
 let ignoreNextPop = false;
 let rafId = 0;
 let outlineHeadings = [];
-let vivid = true;
+let vivid = false;
 let spaceHeld = false;
 let clipboard = null;
 let pointerAt = null;
@@ -2394,12 +2395,11 @@ function buildToolbar(set) {
   root.classList.toggle('has-tool-tray', !toolTray.hidden);
 }
 
-// Focus hides colour; choosing one is asking to see it, so Focus steps aside.
+// Black and white hides colour; choosing one is asking to see it, so colour comes on.
 function showColour() {
   if (vivid) return;
-  vivid = true;
-  applyMode();
-  say('Focus is off, so colour shows');
+  chooseColour(true);
+  say('Colour is on, so it shows');
 }
 
 function currentTools() {
@@ -2457,28 +2457,30 @@ toolTray.addEventListener('pointerdown', (event) => event.stopPropagation());
 
 function loadMode() {
   try {
-    return localStorage.getItem(MODE_KEY) !== 'focus';
+    return localStorage.getItem(MODE_KEY) === 'on';
   } catch {
-    return true;
+    return false;
   }
 }
 
 function applyMode() {
   root.classList.toggle('is-vivid', vivid);
-  modeSwitch.setAttribute('aria-checked', String(!vivid));
-  modeSwitch.title = vivid ? 'Focus: black and white' : 'Focus is on: colour is hidden';
-  try {
-    localStorage.setItem(MODE_KEY, vivid ? 'vivid' : 'focus');
-  } catch {
-    // Without storage the mode simply resets on the next visit.
-  }
+  modeSwitch.setAttribute('aria-checked', String(vivid));
+  modeSwitch.title = vivid ? 'Colour is on: the light board' : 'Colour: show the board in colour';
   if (layout) buildToolbar(currentTools());
 }
 
-modeSwitch.addEventListener('click', () => {
-  vivid = !vivid;
+function chooseColour(on) {
+  vivid = on;
+  try {
+    localStorage.setItem(MODE_KEY, on ? 'on' : 'off');
+  } catch {
+    // Without storage the choice lasts until the page is left.
+  }
   applyMode();
-});
+}
+
+modeSwitch.addEventListener('click', () => chooseColour(!vivid));
 
 function renderSelection(sel) {
   if (!sel) return;

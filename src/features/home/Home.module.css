@@ -1,5 +1,5 @@
-/* The home screen: your surfaces, set like the opening of a board. Colour by default; Focus (html without
-   .is-vivid) draws it all in black and white, as the surfaces do. */
+/* The home screen: your surfaces, set like the opening of a board. Black and white by default, as the
+   surfaces are; with Colour on (html.is-vivid) the light board in colour. */
 
 .home {
   --tone-lemon: var(--lemon);
