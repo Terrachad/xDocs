@@ -72,6 +72,10 @@ export class SyncRoom {
     this.now = now;
     this.doc = new Y.Doc();
     this.awareness = new awarenessProtocol.Awareness(this.doc);
+    // The library checks presence on a timer every few seconds. On Cloudflare a pending timer keeps a Durable
+    // Object from hibernating, and every second it cannot is billed: the room stayed awake, and was paid for,
+    // as long as anyone anywhere had it open. Presence gone quiet is left out when it is sent instead.
+    clearInterval(this.awareness._checkInterval);
     // The server shows no presence of its own.
     this.awareness.setLocalState(null);
     this.doc.on('update', (update: Uint8Array, origin: unknown) => {
@@ -108,7 +112,7 @@ export class SyncRoom {
     for (const client of peer.clients) this.owners.set(client, peer);
     if (!greet) return;
     peer.send(message(MESSAGE_SYNC, (encoder) => syncProtocol.writeSyncStep1(encoder, this.doc)));
-    const present = [...this.awareness.getStates().keys()];
+    const present = this.present();
     if (present.length) {
       peer.send(message(MESSAGE_AWARENESS, (encoder) => encoding.writeVarUint8Array(encoder, awarenessProtocol.encodeAwarenessUpdate(this.awareness, present))));
     }
@@ -141,9 +145,21 @@ export class SyncRoom {
       const update = this.ownStates(peer, decoding.readVarUint8Array(decoder));
       if (update) awarenessProtocol.applyAwarenessUpdate(this.awareness, update, peer);
     } else if (type === MESSAGE_QUERY_AWARENESS) {
-      const present = [...this.awareness.getStates().keys()];
+      const present = this.present();
       peer.send(message(MESSAGE_AWARENESS, (encoder) => encoding.writeVarUint8Array(encoder, awarenessProtocol.encodeAwarenessUpdate(this.awareness, present))));
     }
+  }
+
+  /**
+   * Clients whose presence is current. Each client renews its own every 15 seconds; one not heard from within
+   * the library's timeout (30 seconds) has gone quiet, and its own browser has already dropped it for others.
+   */
+  private present(): number[] {
+    const now = Date.now();
+    return [...this.awareness.getStates().keys()].filter((client) => {
+      const meta = this.awareness.meta.get(client);
+      return meta !== undefined && now - meta.lastUpdated < awarenessProtocol.outdatedTimeout;
+    });
   }
 
   /**

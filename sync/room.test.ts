@@ -106,6 +106,50 @@ describe('a live room', () => {
     }
   });
 
+  it('keeps no timer running, so the host can rest between messages', async () => {
+    vi.useFakeTimers();
+    try {
+      const room = new SyncRoom(memoryStorage());
+      await room.load();
+      expect(vi.getTimerCount()).toBe(0);
+      const peer: Peer = { identity: { userId: 'id-Ada', name: 'Ada', role: 'edit', expires: later() }, clients: new Set(), send() {}, close() {} };
+      room.join(peer);
+      room.receive(peer, frame(MESSAGE_AWARENESS, (encoder) => encoding.writeVarUint8Array(encoder, forged(7, { cursor: { x: 1, y: 1 } }))));
+      expect(vi.getTimerCount()).toBe(0);
+      // An edit is written out shortly after, and then nothing is left waiting.
+      const edit = new Y.Doc();
+      edit.getText('t').insert(0, 'Hi');
+      room.receive(peer, frame(MESSAGE_SYNC, (encoder) => syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(edit))));
+      expect(vi.getTimerCount()).toBe(1);
+      await vi.runAllTimersAsync();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('tells a newcomer only about presence renewed within the last 30 seconds', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const room = new SyncRoom(memoryStorage());
+      await room.load();
+      const a = connect(room, 'Ada', 'edit');
+      a.present({ cursor: { x: 1, y: 2 } });
+      vi.setSystemTime(Date.now() + 10_000);
+      const b = connect(room, 'Bea', 'edit');
+      expect(b.awareness.getStates().has(a.doc.clientID)).toBe(true);
+      // Ada's tab went quiet without closing: after 30 seconds a newcomer is not shown her.
+      vi.setSystemTime(Date.now() + 31_000);
+      const c = connect(room, 'Cy', 'edit');
+      expect(c.awareness.getStates().has(a.doc.clientID)).toBe(false);
+      // Once she is heard from again, she is back.
+      a.present({ cursor: { x: 3, y: 4 } });
+      expect(c.awareness.getStates().has(a.doc.clientID)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('puts the vouched-for name on presence, and lets nobody speak for someone else', async () => {
     const room = new SyncRoom(memoryStorage());
     await room.load();
