@@ -9,7 +9,7 @@
 // Locally the same code runs under `wrangler dev`.
 
 import { DurableObject } from 'cloudflare:workers';
-import { isRoomName, readToken } from '../src/lib/sync-token';
+import { CLOSE_OUTDATED, isRoomName, readToken, SYNC_VERSION } from '../src/lib/sync-token';
 import { CLOSE_EXPIRED, SyncRoom, type Peer, type Presence, type Role, type RoomStorage } from './room';
 
 interface Env {
@@ -17,8 +17,11 @@ interface Env {
   SYNC_SECRET: string;
 }
 
-/** What a connection carries through a rest: who it is, what it may do, its client ids and their presence. */
-type Attachment = { u: string; n: string; r: Role; e: number; c: number[]; p?: Presence[] };
+/**
+ * What a connection carries through a rest: who it is, what it may do, its client ids and their presence, and
+ * the version of the browser code it came from (none before versions were sent).
+ */
+type Attachment = { u: string; n: string; r: Role; e: number; c: number[]; p?: Presence[]; v?: string };
 
 /** Close code for a note that is not for this room. */
 const CLOSE_WRONG_ROOM = 4403;
@@ -124,6 +127,9 @@ function refusal(request: Request, room: string, note: string, claims: Claims): 
     return { status: 403, code: 0, reason: `Not allowed: ${reason}` };
   }
   if (request.headers.get('upgrade') !== 'websocket') return { status: 426, code: 0, reason: 'Expected a WebSocket' };
+  // A tab running older code renewed its presence every 15 seconds, which kept its room awake: it is told to
+  // reload, whatever its note.
+  if (new URL(request.url).searchParams.get('v') !== SYNC_VERSION) return { status: 101, code: CLOSE_OUTDATED, reason: 'outdated' };
   if (!claims || claims.r === 'admin') return { status: 101, code: CLOSE_EXPIRED, reason: 'not allowed' };
   if (claims.s !== room) return { status: 101, code: CLOSE_WRONG_ROOM, reason: 'not allowed' };
   return null;
@@ -170,11 +176,20 @@ export class SurfaceRoom extends DurableObject<Env> {
     });
   }
 
+  /** The room's view of a connection; none for a refused one, and none for one from older browser code, which is closed. */
   private peerFor(socket: WebSocket): Peer | null {
     const known = this.peers.get(socket);
     if (known) return known;
     const carried = socket.deserializeAttachment() as Attachment | null;
     if (!carried) return null;
+    if (carried.v !== SYNC_VERSION) {
+      try {
+        socket.close(CLOSE_OUTDATED, 'outdated');
+      } catch {
+        // Already closed.
+      }
+      return null;
+    }
     const peer: Peer = {
       identity: { userId: carried.u, name: carried.n, role: carried.r, expires: carried.e },
       clients: new Set(carried.c),
@@ -193,7 +208,7 @@ export class SurfaceRoom extends DurableObject<Env> {
         }
       },
       remember(presence) {
-        const next: Attachment = { u: carried.u, n: carried.n, r: carried.r, e: carried.e, c: [...peer.clients], p: presence };
+        const next: Attachment = { ...carried, c: [...peer.clients], p: presence };
         if (JSON.stringify(next).length > ATTACHMENT_CHARS) next.p = [];
         try {
           socket.serializeAttachment(next);
@@ -208,8 +223,8 @@ export class SurfaceRoom extends DurableObject<Env> {
 
   /**
    * Closes connections gone quiet, so nobody is shown as here who left without saying so. It runs only when the
-   * room is awake anyway. A client's last ping is known even after a rest; a tab from before pings only shows
-   * through its messages, so it is counted from when the room woke.
+   * room is awake anyway. A client's last ping is known even after a rest; one that has not pinged since it
+   * connected is counted from its last message, or from when the room woke.
    */
   private sweep() {
     const now = Date.now();
@@ -246,7 +261,7 @@ export class SurfaceRoom extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server);
-    const attachment: Attachment = { u: claims!.u, n: claims!.n, r: claims!.r as Role, e: claims!.e, c: [] };
+    const attachment: Attachment = { u: claims!.u, n: claims!.n, r: claims!.r as Role, e: claims!.e, c: [], v: SYNC_VERSION };
     server.serializeAttachment(attachment);
     this.heard.set(server, Date.now());
     this.sweep();

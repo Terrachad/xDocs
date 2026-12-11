@@ -12,6 +12,7 @@ import * as encoding from 'lib0/encoding';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import { WebsocketProvider } from 'y-websocket';
 import * as Y from 'yjs';
+import { CLOSE_OUTDATED, SYNC_VERSION } from '@/lib/sync-token';
 import { yjsStore, type SurfaceStore } from './store';
 
 /** Codes the sync server closes with (sync/room.ts). */
@@ -33,7 +34,7 @@ const PONG_WITHIN_MS = 20_000;
 const RENEW_FIRST_MS = 3_000;
 const RENEW_MOST_MS = 60_000;
 
-export type Lost = 'deleted' | 'no-access';
+export type Lost = 'deleted' | 'no-access' | 'outdated';
 
 async function note(surfaceId: string): Promise<{ url: string; token: string }> {
   const response = await fetch(`/api/surfaces/${encodeURIComponent(surfaceId)}/sync`, { cache: 'no-store' });
@@ -74,9 +75,11 @@ export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = 
   const first = await note(surfaceId);
   const doc = new Y.Doc();
   // Tabs in one browser meet on the server like anyone else, so what is tested is what people get.
-  // The note goes as a WebSocket subprotocol, so it never shows in an address or a request log.
+  // The note goes as a WebSocket subprotocol, so it never shows in an address or a request log. The version
+  // lets the server turn away tabs still running older code.
   const provider = new WebsocketProvider(`${first.url}/rooms`, surfaceId, doc, {
     protocols: [PROTOCOL, first.token],
+    params: { v: SYNC_VERSION },
     disableBc: true,
     WebSocketPolyfill: heardSocket(),
   });
@@ -145,6 +148,13 @@ export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = 
   document.addEventListener('visibilitychange', recheck);
   window.addEventListener('online', recheck);
 
+  // The room is gone for good: the surface is told, and so is the first sync if it is still waiting.
+  let failFirst: ((why: Lost) => void) | null = null;
+  const lose = (why: Lost) => {
+    failFirst?.(why);
+    onLost(why);
+  };
+
   // An ended note: a new one is fetched before connecting again, never the old one retried.
   let renewing = 0;
   let renewWait = RENEW_FIRST_MS;
@@ -159,7 +169,7 @@ export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = 
       (error: { lost?: Lost }) => {
         if (left) return;
         if (error.lost) {
-          onLost(error.lost);
+          lose(error.lost);
           return;
         }
         // The app cannot be reached for now: ask again, less often each time.
@@ -170,7 +180,8 @@ export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = 
   };
   provider.on('closed', (event: { code: number }) => {
     if (left) return;
-    if (event.code === CLOSE_GONE) onLost('deleted');
+    if (event.code === CLOSE_GONE) lose('deleted');
+    else if (event.code === CLOSE_OUTDATED) lose('outdated');
     else if (event.code === CLOSE_EXPIRED) renew();
   });
 
@@ -192,8 +203,13 @@ export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = 
       return;
     }
     const timer = setTimeout(() => reject(new Error('the room did not answer')), FIRST_SYNC_MS);
+    failFirst = (why) => {
+      clearTimeout(timer);
+      reject(Object.assign(new Error(why), { lost: why }));
+    };
     provider.once('sync', () => {
       clearTimeout(timer);
+      failFirst = null;
       resolve();
     });
   }).catch((error) => {

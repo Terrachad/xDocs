@@ -25,6 +25,7 @@ const FAILURES: Record<'offline' | Lost, string> = {
   offline: 'This surface could not connect. Check your connection, then reload the page.',
   deleted: 'This surface was deleted.',
   'no-access': 'You no longer have access to this surface.',
+  outdated: 'xDocs has been updated. Reload the page to keep working.',
 };
 
 /** Puts an image with its surface on the server, and gives the address it is served from. */

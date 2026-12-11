@@ -2,6 +2,15 @@
 // may do there. The app signs it; the sync server checks it. Both sides share one secret and nothing else.
 // Works the same in Node, in browsers and on Cloudflare (Web Crypto only).
 
+/**
+ * The version of the browser's sync code, sent with each connection. The sync server takes no other: a tab
+ * still running older code is told to reload, before any room is reached. Raise it when the browser's side of
+ * the protocol changes, and deploy the sync server before the app.
+ */
+export const SYNC_VERSION = '2';
+/** Close code for a tab running older sync code; the browser asks to be reloaded. */
+export const CLOSE_OUTDATED = 4426;
+
 export type SyncRole = 'owner' | 'edit' | 'comment' | 'view' | 'admin';
 /** s: surface, u: person, n: their name, r: what they may do, e: when it ends (seconds since 1970). */
 export type SyncClaims = { s: string; u: string; n: string; r: SyncRole; e: number };

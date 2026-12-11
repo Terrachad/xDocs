@@ -254,3 +254,25 @@ test('a connection that stops answering is made again, and both people still see
   await other.keyboard.press('Escape');
   await expect(owner.locator('.world > .sticky')).toHaveText(['Back']);
 });
+
+test('a tab still running code from before the sync version is turned away and asked to reload', async ({ browser }) => {
+  // Older code renewed presence every 15 seconds, which kept a room awake: the server refuses it at the door.
+  const { signToken, SYNC_VERSION } = await import('../src/lib/sync-token');
+  const note = await signToken({ s: 'version-check', u: 'u', n: 'U', r: 'edit', e: Math.floor(Date.now() / 1000) + 60 }, 'check-secret-for-local-runs-0123456789abcdef');
+  const closedWith = (query: string) =>
+    new Promise<number>((resolve) => {
+      const socket = new WebSocket(`ws://127.0.0.1:3211/rooms/version-check${query}`, ['xdocs', note]);
+      socket.addEventListener('message', () => socket.close());
+      socket.addEventListener('close', (event) => resolve(event.code));
+    });
+  expect(await closedWith('')).toBe(4426);
+  expect(await closedWith('?v=1')).toBe(4426);
+  // The current version is let in: the room greets it, and the test hangs up.
+  expect(await closedWith(`?v=${SYNC_VERSION}`)).not.toBe(4426);
+
+  // In the page, the surface says to reload instead of waiting for a connection that will not come.
+  const owner = await account(browser, 'Ada');
+  await owner.routeWebSocket(/\/rooms\//, (socket) => socket.close({ code: 4426, reason: 'outdated' }));
+  await owner.getByRole('button', { name: 'New surface' }).click();
+  await expect(owner.locator('.surface-failed')).toContainText('xDocs has been updated. Reload the page to keep working.');
+});
