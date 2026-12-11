@@ -1,21 +1,41 @@
-// The sync server on Cloudflare: one Durable Object per surface, holding its live room. Connections use
-// the WebSocket Hibernation API, so a room that is quiet costs nothing while people keep it open.
+// The sync server on Cloudflare: one Durable Object per surface, holding its live room.
+//
+// A Durable Object is billed for every second it is awake and unable to hibernate, and the free plan has a
+// daily allowance, so a room sleeps whenever nobody is doing anything:
+// - Connections use the WebSocket Hibernation API, and nothing here sets a timer while a room is quiet.
+// - Open tabs check the connection with a "ping" that Cloudflare answers itself, without waking the room.
+// - Presence is never renewed on a clock; it is kept with each connection through a rest.
+// - Notes are checked before a room is reached, so an ended or forged note never wakes one.
 // Locally the same code runs under `wrangler dev`.
 
 import { DurableObject } from 'cloudflare:workers';
 import { isRoomName, readToken } from '../src/lib/sync-token';
-import { CLOSE_EXPIRED, SyncRoom, type Peer, type Role, type RoomStorage } from './room';
+import { CLOSE_EXPIRED, SyncRoom, type Peer, type Presence, type Role, type RoomStorage } from './room';
 
 interface Env {
   ROOMS: DurableObjectNamespace<SurfaceRoom>;
   SYNC_SECRET: string;
 }
 
-/** What a connection carries through a rest: who it is, what it may do, the client ids it showed. */
-type Attachment = { u: string; n: string; r: Role; e: number; c: number[] };
+/** What a connection carries through a rest: who it is, what it may do, its client ids and their presence. */
+type Attachment = { u: string; n: string; r: Role; e: number; c: number[]; p?: Presence[] };
 
 /** Close code for a note that is not for this room. */
 const CLOSE_WRONG_ROOM = 4403;
+/** Close code for a connection that stopped answering; the client reconnects if it is still there. */
+const CLOSE_QUIET = 4000;
+/** What a client sends to check its connection, and what Cloudflare answers for the room (sync-client.ts). */
+const PING = 'ping';
+const PONG = 'pong';
+/**
+ * A connection with no ping and no message for this long is gone (a closed laptop, a dropped network). Clients
+ * ping every 30 seconds, and a background tab's timers may run only once a minute.
+ */
+const QUIET_MS = 3 * 60_000;
+/** A room awake for other reasons looks for connections gone quiet at most this often. */
+const SWEEP_EVERY_MS = 30_000;
+/** Cloudflare keeps at most 2,048 bytes with a connection; presence is left out past this many characters. */
+const ATTACHMENT_CHARS = 1_500;
 /** Stored values stay well under Cloudflare's 8 MB per key and value. */
 const CHUNK_BYTES = 1_000_000;
 /** Keys per storage call, under Cloudflare's 128. */
@@ -86,21 +106,65 @@ function objectStorage(storage: DurableObjectStorage): RoomStorage {
   };
 }
 
+/** The note a request carries: browsers send it as the WebSocket's second subprotocol, the app as a bearer token. */
+function noteOf(request: Request): string {
+  // Browsers cannot set headers on a WebSocket, so the note comes as its second subprotocol ("xdocs", then
+  // the note); the app's own requests carry it as a bearer token.
+  const offered = (request.headers.get('sec-websocket-protocol') ?? '').split(',').map((part) => part.trim());
+  return offered[0] === PROTOCOL ? (offered[1] ?? '') : (request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '');
+}
+
+type Claims = Awaited<ReturnType<typeof readToken>>;
+
+/** Why a request may not reach a room, or null when it may. */
+function refusal(request: Request, room: string, note: string, claims: Claims): { status: number; code: number; reason: string } | null {
+  if (request.method === 'DELETE') {
+    if (claims && claims.r === 'admin' && claims.s === room) return null;
+    const reason = !note ? 'no note' : !claims ? 'note not valid' : claims.r !== 'admin' ? 'not the app' : 'another room';
+    return { status: 403, code: 0, reason: `Not allowed: ${reason}` };
+  }
+  if (request.headers.get('upgrade') !== 'websocket') return { status: 426, code: 0, reason: 'Expected a WebSocket' };
+  if (!claims || claims.r === 'admin') return { status: 101, code: CLOSE_EXPIRED, reason: 'not allowed' };
+  if (claims.s !== room) return { status: 101, code: CLOSE_WRONG_ROOM, reason: 'not allowed' };
+  return null;
+}
+
+/**
+ * A refused WebSocket still gets a socket, closed with a code the client takes as final: it then asks the app
+ * for a new note instead of retrying the old one. `accept` hands the socket over: the plain one in the Worker,
+ * the hibernating one in a room, where the plain kind would keep the room from ever resting.
+ */
+function refused({ status, code, reason }: { status: number; code: number; reason: string }, accept: (socket: WebSocket) => void): Response {
+  if (status !== 101) return new Response(reason, { status });
+  const pair = new WebSocketPair();
+  const [client, server] = [pair[0], pair[1]];
+  accept(server);
+  server.close(code, reason);
+  return new Response(null, { status: 101, webSocket: client, headers: { 'sec-websocket-protocol': PROTOCOL } });
+}
+
 export class SurfaceRoom extends DurableObject<Env> {
   private room: SyncRoom;
   private readonly peers = new WeakMap<WebSocket, Peer>();
+  /** When each connection last sent a message while the room was awake. */
+  private readonly heard = new WeakMap<WebSocket, number>();
+  private readonly wokeAt = Date.now();
+  private sweptAt = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    // Cloudflare answers a client's ping itself: an open tab can check its connection without waking the room.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
     this.room = new SyncRoom(objectStorage(ctx.storage));
     void ctx.blockConcurrencyWhile(async () => {
       await this.room.load();
-      // Connections kept through a rest come back as they were, and are greeted again, so each client
-      // sends anything the room had not written out.
+      // Connections kept through a rest come back as they were, with their presence. Each is sent the
+      // room's state, so a client sends back anything the room had not written out.
       const kept = ctx.getWebSockets();
       for (const socket of kept) {
         const peer = this.peerFor(socket);
-        if (peer) this.room.join(peer);
+        const carried = socket.deserializeAttachment() as Attachment | null;
+        if (peer) this.room.join(peer, { woke: true, presence: carried?.p ?? [] });
       }
       if (kept.length) console.log(JSON.stringify({ event: 'room-woke', connections: kept.length }));
     });
@@ -128,52 +192,71 @@ export class SurfaceRoom extends DurableObject<Env> {
           // Already closed.
         }
       },
-      claimed() {
-        socket.serializeAttachment({ ...carried, c: [...peer.clients] });
+      remember(presence) {
+        const next: Attachment = { u: carried.u, n: carried.n, r: carried.r, e: carried.e, c: [...peer.clients], p: presence };
+        if (JSON.stringify(next).length > ATTACHMENT_CHARS) next.p = [];
+        try {
+          socket.serializeAttachment(next);
+        } catch {
+          // Closed meanwhile.
+        }
       },
     };
     this.peers.set(socket, peer);
     return peer;
   }
 
+  /**
+   * Closes connections gone quiet, so nobody is shown as here who left without saying so. It runs only when the
+   * room is awake anyway. A client's last ping is known even after a rest; a tab from before pings only shows
+   * through its messages, so it is counted from when the room woke.
+   */
+  private sweep() {
+    const now = Date.now();
+    if (now - this.sweptAt < SWEEP_EVERY_MS) return;
+    this.sweptAt = now;
+    for (const socket of this.ctx.getWebSockets()) {
+      const pinged = this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime();
+      const last = Math.max(pinged ?? this.wokeAt, this.heard.get(socket) ?? 0);
+      if (now - last < QUIET_MS) continue;
+      const peer = this.peerFor(socket);
+      if (peer) this.room.leave(peer);
+      try {
+        socket.close(CLOSE_QUIET, 'quiet');
+      } catch {
+        // Already closed.
+      }
+    }
+  }
+
   async fetch(request: Request): Promise<Response> {
-    const url = new URL(request.url);
-    const room = url.pathname.split('/').pop() ?? '';
-    // Browsers cannot set headers on a WebSocket, so the note comes as its second subprotocol
-    // ("xdocs", then the note); the app's own requests carry it as a bearer token.
-    const offered = (request.headers.get('sec-websocket-protocol') ?? '').split(',').map((part) => part.trim());
-    const note = offered[0] === PROTOCOL ? (offered[1] ?? '') : (request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '');
+    const room = new URL(request.url).pathname.split('/').pop() ?? '';
+    const note = noteOf(request);
     const claims = await readToken(note, this.env.SYNC_SECRET);
+    // The Worker already turned these away; this holds even if something reaches the room another way.
+    const no = refusal(request, room, note, claims);
+    if (no) return refused(no, (socket) => this.ctx.acceptWebSocket(socket));
 
     if (request.method === 'DELETE') {
-      if (!claims || claims.r !== 'admin' || claims.s !== room) {
-        const reason = !note ? 'no note' : !claims ? 'note not valid' : claims.r !== 'admin' ? 'not the app' : 'another room';
-        return new Response(`Not allowed: ${reason}`, { status: 403 });
-      }
       await this.room.remove();
       this.room = new SyncRoom(objectStorage(this.ctx.storage));
       await this.room.load();
       return new Response(null, { status: 204 });
     }
-    if (request.headers.get('upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
-
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
-    // A refused note still gets a socket, closed with a code the client takes as final: it then asks the
-    // app for a new note instead of retrying the old one.
-    if (!claims || claims.r === 'admin' || claims.s !== room) {
-      server.accept();
-      server.close(claims && claims.s !== room ? CLOSE_WRONG_ROOM : CLOSE_EXPIRED, 'not allowed');
-      return new Response(null, { status: 101, webSocket: client, headers: { 'sec-websocket-protocol': PROTOCOL } });
-    }
     this.ctx.acceptWebSocket(server);
-    const attachment: Attachment = { u: claims.u, n: claims.n, r: claims.r, e: claims.e, c: [] };
+    const attachment: Attachment = { u: claims!.u, n: claims!.n, r: claims!.r as Role, e: claims!.e, c: [] };
     server.serializeAttachment(attachment);
+    this.heard.set(server, Date.now());
+    this.sweep();
     this.room.join(this.peerFor(server)!);
     return new Response(null, { status: 101, webSocket: client, headers: { 'sec-websocket-protocol': PROTOCOL } });
   }
 
   async webSocketMessage(socket: WebSocket, message: ArrayBuffer | string) {
+    this.heard.set(socket, Date.now());
+    this.sweep();
     const peer = this.peerFor(socket);
     if (typeof message === 'string' || !peer) return;
     this.room.receive(peer, new Uint8Array(message));
@@ -203,6 +286,10 @@ export default {
     if (!match || !isRoomName(match[1]!)) return new Response('Not found', { status: 404 });
     // Never run with a missing or short secret: anyone could sign their own way in.
     if (!env.SYNC_SECRET || env.SYNC_SECRET.length < MIN_SECRET) return new Response('The sync server has no secret set', { status: 500 });
+    // A request a room would refuse is answered here, so an ended or forged note never wakes one.
+    const note = noteOf(request);
+    const no = refusal(request, match[1]!, note, await readToken(note, env.SYNC_SECRET));
+    if (no) return refused(no, (socket) => socket.accept());
     const room = env.ROOMS.get(env.ROOMS.idFromName(match[1]!));
     return room.fetch(request);
   },

@@ -136,6 +136,9 @@ test('an access note that ends while someone works is replaced without them noti
   await other.keyboard.press('Escape');
   await expect(owner.locator('.world > .sticky')).toHaveText(['Before', 'After']);
   expect(notes).toBeGreaterThan(1);
+  // Across the new connection both still see each other, Ada without having moved.
+  await expect(other.locator('.here-tag')).toHaveText(['Ada']);
+  await expect(owner.locator('.here-tag')).toHaveText(['Bea']);
 });
 
 test('deleting rows and pages, and undoing it, shows the same for the other person', async ({ browser }) => {
@@ -172,4 +175,47 @@ test('deleting rows and pages, and undoing it, shows the same for the other pers
   await other.locator('.card').click();
   await reading(other);
   await expect(milestones(other).locator('td').first()).toHaveText('Design agreed');
+});
+
+test('an open surface nobody touches sends only pings, keeps its connection, and still shows its person to a newcomer', async ({ browser }) => {
+  // A room on the sync server is billed for every second it is awake: a quiet tab must send nothing that
+  // wakes it. Its pings are answered by Cloudflare (here, workerd) without the room.
+  test.setTimeout(150_000);
+  const owner = await account(browser, 'Ada');
+  const errors: string[] = [];
+  owner.on('pageerror', (error) => errors.push(error.message));
+  const sockets: string[][] = [];
+  owner.on('websocket', (socket) => {
+    if (!socket.url().includes('/rooms/')) return;
+    const sent: string[] = [];
+    sockets.push(sent);
+    socket.on('framesent', ({ payload }) => sent.push(typeof payload === 'string' ? payload : 'yjs'));
+  });
+  await owner.getByRole('button', { name: 'New surface' }).click();
+  await ready(owner);
+  const link = await shareLink(owner, 'Can edit');
+  await owner.mouse.move(1, 1);
+  await owner.waitForTimeout(1500);
+  const opened = sockets.length;
+  const from = sockets[opened - 1]!.length;
+
+  await owner.waitForTimeout(70_000);
+  // The same connection all along, and nothing on it but pings: no presence renewals, no reconnecting.
+  expect(sockets).toHaveLength(opened);
+  const quiet = sockets[opened - 1]!.slice(from);
+  expect(quiet.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(quiet)).toEqual(new Set(['ping']));
+
+  // Someone arriving after the quiet minute is still shown that Ada is here, and Ada sees her though she
+  // never moves.
+  const other = await account(browser, 'Bea');
+  other.on('pageerror', (error) => errors.push(error.message));
+  await other.goto(link);
+  await ready(other);
+  await expect(other.locator('.here-tag')).toHaveText(['Ada']);
+  await expect(owner.locator('.here-tag')).toHaveText(['Bea']);
+  // And when she closes her tab, she goes.
+  await owner.close();
+  await expect(other.locator('.here-tag')).toHaveCount(0);
+  expect(errors).toEqual([]);
 });

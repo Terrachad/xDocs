@@ -21,14 +21,20 @@ export type Role = 'owner' | 'edit' | 'comment' | 'view';
 /** Who is on the other end of a connection, as the app's signed note says. */
 export type Identity = { userId: string; name: string; role: Role; expires: number };
 
+/** One client's presence as a host keeps it through a rest: client id, clock, and the state as JSON. */
+export type Presence = [client: number, clock: number, state: string];
+
 /** A connection as the room sees it. `clients` are the Yjs client ids it has shown presence for. */
 export interface Peer {
   readonly identity: Identity;
   readonly clients: Set<number>;
   send(data: Uint8Array): void;
   close(code: number, reason: string): void;
-  /** Called when the peer claims a new client id, so a host can remember it across restarts. */
-  claimed?(): void;
+  /**
+   * Called whenever the peer's client ids or presence change, so a host that rests can keep both with the
+   * connection and hand them back on waking (see `join`).
+   */
+  remember?(presence: Presence[]): void;
 }
 
 /** Where a room keeps its document between sessions: a snapshot plus the updates since. */
@@ -45,11 +51,27 @@ const FLUSH_MS = 750;
 /** After this many entries, the room writes one snapshot in their place. */
 const COMPACT_AFTER = 120;
 const LOADING = Symbol('loading');
+/** Presence handed back after a rest: taken in, but sent to nobody, since everyone still has it. */
+const RESTORING = Symbol('restoring');
+/** Longer presence is not kept through a rest; the client's next move brings it back. */
+const KEPT_STATE_CHARS = 600;
 
 function message(type: number, write: (encoder: encoding.Encoder) => void) {
   const encoder = encoding.createEncoder();
   encoding.writeVarUint(encoder, type);
   write(encoder);
+  return encoding.toUint8Array(encoder);
+}
+
+/** An awareness update from client ids, clocks and states as JSON. */
+function encodePresence(states: Presence[]) {
+  const encoder = encoding.createEncoder();
+  encoding.writeVarUint(encoder, states.length);
+  for (const [client, clock, state] of states) {
+    encoding.writeVarUint(encoder, client);
+    encoding.writeVarUint(encoder, clock);
+    encoding.writeVarString(encoder, state);
+  }
   return encoding.toUint8Array(encoder);
 }
 
@@ -74,7 +96,8 @@ export class SyncRoom {
     this.awareness = new awarenessProtocol.Awareness(this.doc);
     // The library checks presence on a timer every few seconds. On Cloudflare a pending timer keeps a Durable
     // Object from hibernating, and every second it cannot is billed: the room stayed awake, and was paid for,
-    // as long as anyone anywhere had it open. Presence gone quiet is left out when it is sent instead.
+    // as long as anyone anywhere had it open. Clients no longer renew presence on a clock either (see
+    // sync-client.ts): presence lasts as long as its connection, and goes when the connection does.
     clearInterval(this.awareness._checkInterval);
     // The server shows no presence of its own.
     this.awareness.setLocalState(null);
@@ -84,11 +107,12 @@ export class SyncRoom {
       const data = message(MESSAGE_SYNC, (encoder) => syncProtocol.writeUpdate(encoder, update));
       for (const peer of this.peers) if (peer !== origin && this.current(peer)) peer.send(data);
     });
-    this.awareness.on('update', ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }) => {
+    this.awareness.on('update', ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
       const changed = [...added, ...updated, ...removed];
-      if (!changed.length) return;
+      if (!changed.length || origin === RESTORING) return;
       const data = message(MESSAGE_AWARENESS, (encoder) => encoding.writeVarUint8Array(encoder, awarenessProtocol.encodeAwarenessUpdate(this.awareness, changed)));
-      // Everyone hears it, the sender too: the client counts that as the connection being alive.
+      // Everyone hears it, the sender too: a tab opened before clients pinged counts that as the connection
+      // being alive.
       for (const peer of this.peers) if (this.current(peer)) peer.send(data);
     });
   }
@@ -104,14 +128,20 @@ export class SyncRoom {
   }
 
   /**
-   * A new connection. `greet` sends the server's state first; a host that wakes from rest greets the
-   * connections it already had too, so each client sends back anything the server missed.
+   * A connection. A new one is greeted with the server's state and everyone's presence. A host waking from
+   * a rest joins the connections it kept with `woke` and the presence it kept for each: those are greeted
+   * with the state alone, so each client sends back anything the server missed, and are sent no presence,
+   * which they all still have.
    */
-  join(peer: Peer, { greet = true } = {}) {
+  join(peer: Peer, { woke = false, presence = [] as Presence[] } = {}) {
     this.peers.add(peer);
     for (const client of peer.clients) this.owners.set(client, peer);
-    if (!greet) return;
+    const kept = presence
+      .filter(([client]) => this.owners.get(client) === peer)
+      .map(([client, clock, state]): Presence => [client, clock, JSON.stringify(this.stamped(peer, JSON.parse(state)))]);
+    if (kept.length) awarenessProtocol.applyAwarenessUpdate(this.awareness, encodePresence(kept), RESTORING);
     peer.send(message(MESSAGE_SYNC, (encoder) => syncProtocol.writeSyncStep1(encoder, this.doc)));
+    if (woke) return;
     const present = this.present();
     if (present.length) {
       peer.send(message(MESSAGE_AWARENESS, (encoder) => encoding.writeVarUint8Array(encoder, awarenessProtocol.encodeAwarenessUpdate(this.awareness, present))));
@@ -143,58 +173,72 @@ export class SyncRoom {
       if (encoding.length(encoder) > 1) peer.send(encoding.toUint8Array(encoder));
     } else if (type === MESSAGE_AWARENESS) {
       const update = this.ownStates(peer, decoding.readVarUint8Array(decoder));
-      if (update) awarenessProtocol.applyAwarenessUpdate(this.awareness, update, peer);
+      if (update) {
+        awarenessProtocol.applyAwarenessUpdate(this.awareness, update, peer);
+        this.remember(peer);
+      }
     } else if (type === MESSAGE_QUERY_AWARENESS) {
       const present = this.present();
       peer.send(message(MESSAGE_AWARENESS, (encoder) => encoding.writeVarUint8Array(encoder, awarenessProtocol.encodeAwarenessUpdate(this.awareness, present))));
     }
   }
 
-  /**
-   * Clients whose presence is current. Each client renews its own every 15 seconds; one not heard from within
-   * the library's timeout (30 seconds) has gone quiet, and its own browser has already dropped it for others.
-   */
+  /** Clients with presence whose connection is still here, however long they have been quiet. */
   private present(): number[] {
-    const now = Date.now();
-    return [...this.awareness.getStates().keys()].filter((client) => {
+    const states = this.awareness.getStates();
+    return [...this.owners.keys()].filter((client) => states.has(client));
+  }
+
+  /** Hands the host a peer's presence to keep through a rest. Names are left out: they come from the note. */
+  private remember(peer: Peer) {
+    if (!peer.remember) return;
+    const states = this.awareness.getStates();
+    const kept: Presence[] = [];
+    for (const client of peer.clients) {
       const meta = this.awareness.meta.get(client);
-      return meta !== undefined && now - meta.lastUpdated < awarenessProtocol.outdatedTimeout;
-    });
+      const state = states.get(client);
+      if (!meta || !state) continue;
+      const own = Object.fromEntries(Object.entries(state).filter(([key]) => key !== 'user'));
+      const json = JSON.stringify(own);
+      kept.push([client, meta.clock, json.length <= KEPT_STATE_CHARS ? json : '{}']);
+    }
+    peer.remember(kept);
+  }
+
+  private stamped(peer: Peer, state: Record<string, unknown> | null) {
+    return state === null ? null : { ...state, user: { id: peer.identity.userId, name: peer.identity.name } };
   }
 
   /**
-   * Presence a connection may set: only for its own client ids (the first connection to show an id owns
-   * it), and always under the name and id the app vouched for.
+   * Presence a connection may set: only for its own client id, and always under the name and id the app
+   * vouched for. A connection is one browser document, so it owns one id: the first it shows presence for.
+   * Clients built on the stock library also pass on everyone else's presence as they hear it; that is
+   * ignored, and passing on someone's departure never claims their id. An id still held by another
+   * connection of the same person moves over: it is that tab, reconnected before its old connection closed.
    */
   private ownStates(peer: Peer, update: Uint8Array): Uint8Array | null {
     const decoder = decoding.createDecoder(update);
     const count = decoding.readVarUint(decoder);
-    const kept: [number, number, string][] = [];
-    let claimed = false;
+    const kept: Presence[] = [];
     for (let k = 0; k < count; k += 1) {
       const client = decoding.readVarUint(decoder);
       const clock = decoding.readVarUint(decoder);
       const state = JSON.parse(decoding.readVarString(decoder)) as Record<string, unknown> | null;
       const owner = this.owners.get(client);
-      if (owner && owner !== peer) continue;
-      if (!owner) {
+      if (owner !== peer) {
+        const free = !owner || owner.identity.userId === peer.identity.userId;
+        if (!free || state === null || peer.clients.size) continue;
+        if (owner) {
+          owner.clients.delete(client);
+          this.remember(owner);
+        }
         this.owners.set(client, peer);
         peer.clients.add(client);
-        claimed = true;
       }
-      const stamped = state === null ? null : { ...state, user: { id: peer.identity.userId, name: peer.identity.name } };
-      kept.push([client, clock, JSON.stringify(stamped)]);
+      kept.push([client, clock, JSON.stringify(this.stamped(peer, state))]);
     }
-    if (claimed && peer.claimed) peer.claimed();
-    if (!kept.length) return null;
-    const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, kept.length);
-    for (const [client, clock, state] of kept) {
-      encoding.writeVarUint(encoder, client);
-      encoding.writeVarUint(encoder, clock);
-      encoding.writeVarString(encoder, state);
-    }
-    return encoding.toUint8Array(encoder);
+    // A newly claimed id is remembered along with its presence (see `receive`).
+    return kept.length ? encodePresence(kept) : null;
   }
 
   /** A connection ended: its presence goes, and once nobody is left the document is written out whole. */
