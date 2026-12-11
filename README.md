@@ -9,7 +9,7 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 **Accounts and surfaces**
 - Sign up with email and password, or with GitHub and Google once their keys are set.
 - Your account page changes your name and password, signs you out everywhere else, and deletes the account with the surfaces you own.
-- Home lists every surface you own or were let into, each with a miniature of its board. Find one by name, sort by last change, name or creation, show yours or those shared with you, and pin the ones you use to the top.
+- Home opens on a board in small, alive: two pages, notes stuck around them, a line drawing itself and two people at work, leaning after the pointer, under the word Surfaces set across the screen. Below it, the templates, each pictured by what it holds, then every surface you own or were let into, each with a miniature of its board. Find one by name, sort by last change, name or creation, show yours or those shared with you, and pin the ones you use to the top.
 - Start a surface empty or from a template: meeting notes, a project plan, a retrospective board, or the sample of five case pages.
 - Each surface on home has its options: rename, pin, duplicate (pages, words, tables and boards copied under a new name) and delete, or leave one someone shared with you.
 - The owner also renames a surface by typing over its title on the board; until then it reads as a prompt to name it.
@@ -27,6 +27,8 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 - Zoom with a pinch, Ctrl + scroll or the zoom control. Move around with scroll, Space + drag or the middle mouse button.
 - On a touch screen a tap selects and brings up the selection bar (colour, front and back, duplicate, delete); a finger on something selected moves it and its handles resize it, a second tap writes in it, and a finger anywhere else moves the board. Two fingers pinch, and a drawing tool turns a finger into a pen.
 - Undo and redo buttons on touch screens, which have no keyboard for Ctrl+Z.
+- A pinch the browser cancels, or a window that loses focus mid-zoom, settles like a finished gesture, so the board is never left caught between a page and itself.
+- Where the tools scroll or would run off the screen, the chosen tool's colours and stickers stand in a tray above them, every one in view.
 - On a phone the tools sit in one row along the bottom, fading at the edge where more of them wait.
 - Search the board you are on, pages included.
 
@@ -62,7 +64,9 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 - A surface shows the wordmark's D while its room answers, instead of a blank screen.
 - Installable on a phone's home screen, opening on its own like an app.
 - Every page and board has its own address; reload or Back climbs out one level at a time.
-- A vivid mode in colour, and a Focus switch for black and white.
+- Colour by default, and a Focus switch for black and white, on home and on every surface alike. The choice is remembered and set before the first paint, so no screen flashes the other; picking a colour in Focus turns colour back on.
+- Two ways out, each always the same: Surfaces, top left, leads to every surface from anywhere in one, and Close (or Esc, or a phone's Back) takes an open page or a board inside the board back to the board around it. The header fits every width without covering the page, and on a phone it steps out of the way while a page is read downwards and comes back on the way up.
+- On a phone every control is finger sized: the header's buttons, the tools, undo and redo at 40 to 44 pixels, and the selection bar's colours on a row of their own.
 - The full keyboard set is behind the `?` button.
 
 ## Status
