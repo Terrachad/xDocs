@@ -9,7 +9,8 @@ import { applyRichEdit, asRich, formatRich, insertRich, richText, sameRich, type
 /** A pointer on a board, in the store's canonical units. */
 export type Cursor = { space: string; x: number; y: number };
 /** Someone else here now. Their colour is one of the board palette's names. */
-export type Peer = { key: string; name: string; colour: string; cursor: Cursor | null };
+/** call: their id in a MeetSphere call, when the surface is open inside one; it ties their voice to their pointer. */
+export type Peer = { key: string; name: string; colour: string; cursor: Cursor | null; call: string | null };
 
 const PEER_COLOURS = ['coral', 'sky', 'mint', 'lilac', 'tangerine', 'lemon'];
 
@@ -75,6 +76,8 @@ export interface SurfaceStore {
   onText(listener: TextListener): () => void;
   /** Where this person's pointer is, for the others to see. */
   setCursor(cursor: Cursor | null): void;
+  /** This person's id in the call the surface is open in, for the others to match their voice to their pointer. */
+  setCallIdentity(identity: string): void;
   /** Everyone else here, now and whenever that changes. */
   onPeers(listener: (peers: Peer[]) => void): () => void;
   /** Tells everyone else here that the comments changed, so they fetch them again. */
@@ -289,6 +292,7 @@ export function localStore(surfaceId: string): SurfaceStore {
     },
     // Nobody else can be here without live sync.
     setCursor() {},
+    setCallIdentity() {},
     onPeers: () => () => {},
     // Other tabs of this browser hear about new comments through storage.
     signalComments() {
@@ -506,14 +510,23 @@ export function yjsStore(doc: Y.Doc, awareness: Awareness): SurfaceStore {
         if (JSON.stringify(awareness.getLocalState()?.cursor ?? null) !== JSON.stringify(nextCursor)) awareness.setLocalStateField('cursor', nextCursor);
       }, CURSOR_EVERY_MS);
     },
+    setCallIdentity(identity) {
+      awareness.setLocalStateField('call', identity);
+    },
     onPeers(listener) {
       const send = () =>
         listener(
           [...awareness.getStates()]
             .filter(([client, state]) => client !== doc.clientID && state && (state as { user?: unknown }).user)
             .map(([client, state]) => {
-              const { user, cursor } = state as { user: { id: string; name: string }; cursor?: Cursor | null };
-              return { key: String(client), name: user.name || 'Someone', colour: colourFor(user.id), cursor: cursor ?? null };
+              const { user, cursor, call } = state as { user: { id: string; name: string }; cursor?: Cursor | null; call?: unknown };
+              return {
+                key: String(client),
+                name: user.name || 'Someone',
+                colour: colourFor(user.id),
+                cursor: cursor ?? null,
+                call: typeof call === 'string' ? call : null,
+              };
             }),
         );
       send();

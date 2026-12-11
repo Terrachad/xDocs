@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Surface } from '@/features/surface/Surface';
+import { callBoardEnabled, callOrigins } from '@/server/call-board';
 import { syncEnabled } from '@/server/sync';
 import { accessTo } from '@/server/surfaces';
 import { getViewer, requireViewer } from '@/server/session';
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; call?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function SurfacePage({ params, searchParams }: Props) {
   const { id } = await params;
-  const { from } = await searchParams;
+  const { from, call } = await searchParams;
   const viewer = await requireViewer(`/s/${id}`);
   const surface = await accessTo(id, viewer.id);
   if (!surface) notFound();
@@ -33,6 +34,7 @@ export default async function SurfacePage({ params, searchParams }: Props) {
       canShare={surface.access === 'owner'}
       canComment={surface.access !== 'view'}
       copyFrom={copyFrom}
+      callOrigins={call === '1' && callBoardEnabled() ? callOrigins().join(',') : null}
     />
   );
 }

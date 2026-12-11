@@ -154,7 +154,12 @@ describe('yjsStore', () => {
       signals += 1;
     });
     a!.store.setCursor({ space: 'root', x: 1, y: 2 });
-    expect(peers.at(-1)).toEqual([{ key: String(a!.doc.clientID), name: 'Ada', colour: expect.any(String), cursor: { space: 'root', x: 1, y: 2 } }]);
+    expect(peers.at(-1)).toEqual([
+      { key: String(a!.doc.clientID), name: 'Ada', colour: expect.any(String), cursor: { space: 'root', x: 1, y: 2 }, call: null },
+    ]);
+    // Inside a call, the call's id for each person rides along, to match their voice to their pointer.
+    a!.store.setCallIdentity('call-ada');
+    expect(peers.at(-1)).toEqual([expect.objectContaining({ name: 'Ada', call: 'call-ada' })]);
     a!.store.signalComments();
     a!.store.signalComments();
     expect(signals).toBe(2);

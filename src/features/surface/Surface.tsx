@@ -13,10 +13,12 @@ import { TEMPLATES } from './templates';
 import type { Template } from '@/lib/templates';
 import { localStore, type SurfaceStore } from './store';
 import { openRoom, type Lost } from './sync-client';
+import { CALL_IDENTITY_KEY } from '@/features/call-board/CallBoardDoor';
 import './surface.css';
 
 // Shown on the html element from the first frame, so the page never flashes the home screen's colours.
 const SURFACE_CLASSES = ['is-surface', 'is-board', 'is-loading'];
+const IN_CALL = 'in-call';
 // The home screen's miniature is written at most this often while someone works.
 const PREVIEW_EVERY_MS = 4000;
 const FAILURES: Record<'offline' | Lost, string> = {
@@ -44,13 +46,16 @@ type SurfaceProps = {
   canComment: boolean;
   /** A surface this one is a fresh copy of: its content is copied in before the board opens. */
   copyFrom?: string | null;
+  /** Open inside a MeetSphere call at one of these addresses, comma-separated: the call is the frame, so xDocs'
+   * own way home hides. */
+  callOrigins?: string | null;
 };
 
 /**
  * Opens the surface's store (its room on the sync server when live sync is set up, this browser otherwise),
  * then mounts the engine on it. Leaving takes both down again.
  */
-export function Surface({ id, title, template, live, readOnly, canShare, canComment, copyFrom = null }: SurfaceProps) {
+export function Surface({ id, title, template, live, readOnly, canShare, canComment, copyFrom = null, callOrigins = null }: SurfaceProps) {
   const host = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const [failed, setFailed] = useState<false | 'offline' | Lost>(false);
@@ -60,6 +65,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
   useEffect(() => {
     const html = document.documentElement;
     html.classList.add(...SURFACE_CLASSES);
+    if (callOrigins) html.classList.add(IN_CALL);
     let cancelled = false;
     let engine: { destroy: () => void } | null = null;
     let store: SurfaceStore | null = null;
@@ -92,6 +98,8 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
       }
       store = opened.store;
       leave = opened.leave;
+      const identity = callOrigins ? window.sessionStorage.getItem(CALL_IDENTITY_KEY) : null;
+      if (identity) store.setCallIdentity(identity);
       // A short drop (a note being renewed, a network hiccup) passes unseen; a longer one is said.
       stopListening = opened.onConnection((connected) => {
         window.clearTimeout(cutOffTimer);
@@ -126,7 +134,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
         readOnly,
         canRename: canShare,
         onRename: (name: string) => rename(id, name),
-        goHome: () => router.push('/'),
+        goHome: () => (callOrigins ? undefined : router.push('/')),
         onChange: (doc: unknown) => {
           if (readOnly) return;
           latest = doc;
@@ -147,9 +155,28 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
       engine?.destroy();
       store?.destroy();
       leave();
-      html.classList.remove(...SURFACE_CLASSES);
+      html.classList.remove(...SURFACE_CLASSES, IN_CALL);
     };
-  }, [id, title, template, live, readOnly, canShare, canComment, copyFrom, router]);
+  }, [id, title, template, live, readOnly, canShare, canComment, copyFrom, callOrigins, router]);
+
+  // In a call, the call sends everyone's voice level many times a second; each pointer's bar follows its owner's.
+  useEffect(() => {
+    if (!callOrigins) return;
+    const origins = callOrigins.split(',');
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window.parent || !origins.includes(event.origin)) return;
+      const data = event.data as { type?: unknown; levels?: unknown };
+      if (data?.type !== 'meetsphere:voices' || !data.levels || typeof data.levels !== 'object') return;
+      const levels = data.levels as Record<string, unknown>;
+      for (const pointer of host.current?.querySelectorAll<HTMLElement>('.peer[data-call]') ?? []) {
+        const level = levels[pointer.dataset.call ?? ''];
+        pointer.style.setProperty('--voice', `${typeof level === 'number' ? Math.round(Math.min(1, Math.max(0, level)) * 100) : 0}%`);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    for (const origin of origins) window.parent.postMessage({ type: 'xdocs:board-open' }, origin);
+    return () => window.removeEventListener('message', onMessage);
+  }, [callOrigins]);
 
   // Edits made while cut off live only in this tab until the connection is back: leaving would lose them.
   useEffect(() => {

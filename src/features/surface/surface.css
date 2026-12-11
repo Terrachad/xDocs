@@ -4409,3 +4409,28 @@ html.kind-phone .surface-offline {
   }
 }
 
+
+/* Inside a MeetSphere call: the call is the frame, so xDocs' own way home, sharing, mode switch and row of who
+   is here step aside (the call lists its people), and each pointer's name carries the call's voice bar, filling
+   while that person speaks. */
+.in-call .chrome .wordmark,
+.in-call .chrome .back,
+.in-call .share-button,
+.in-call .mode-switch,
+.in-call .here {
+  display: none;
+}
+
+.in-call .peer-name {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.in-call .peer-name::before {
+  content: '';
+  flex: none;
+  width: 4px;
+  border-radius: 1.5px;
+  background: linear-gradient(to top, var(--ink) var(--voice, 0%), color-mix(in oklab, var(--ink) 28%, transparent) var(--voice, 0%));
+}

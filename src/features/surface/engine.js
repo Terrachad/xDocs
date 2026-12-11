@@ -3994,6 +3994,7 @@ function renderPeers() {
       peerEls.set(peer.key, el);
     }
     el.lastChild.textContent = peer.name;
+    el.dataset.call = peer.call ?? '';
     el.style.setProperty('--peer', `var(--${peer.colour})`);
     el.style.transform = `translate(${peer.cursor.x * scale + x}px, ${peer.cursor.y * scale + y}px)`;
     shown.add(peer.key);
