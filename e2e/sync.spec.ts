@@ -219,3 +219,38 @@ test('an open surface nobody touches sends only pings, keeps its connection, and
   await expect(other.locator('.here-tag')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('a connection that stops answering is made again, and both people still see each other', async ({ browser }) => {
+  // A connection can die without closing (a laptop shut, a network changed). The tab notices when its pings go
+  // unanswered, here because the answers are held back, and connects again.
+  test.setTimeout(150_000);
+  const owner = await account(browser, 'Ada');
+  await owner.getByRole('button', { name: 'New surface' }).click();
+  await ready(owner);
+  const link = await shareLink(owner, 'Can edit');
+  await owner.mouse.move(1, 1);
+  const other = await account(browser, 'Bea');
+  let dead = true;
+  let sockets = 0;
+  await other.routeWebSocket(/\/rooms\//, (socket) => {
+    sockets += 1;
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      if (dead && message === 'pong') return;
+      socket.send(message);
+    });
+  });
+  await other.goto(link);
+  await ready(other);
+  await expect(other.locator('.here-tag')).toHaveText(['Ada']);
+  const before = sockets;
+  await expect.poll(() => sockets, { timeout: 90_000, intervals: [1000] }).toBeGreaterThan(before);
+  dead = false;
+  await expect(other.locator('.here-tag')).toHaveText(['Ada']);
+  await expect(owner.locator('.here-tag')).toHaveText(['Bea']);
+  await other.keyboard.press('s');
+  await other.mouse.click(700, 420);
+  await other.keyboard.type('Back');
+  await other.keyboard.press('Escape');
+  await expect(owner.locator('.world > .sticky')).toHaveText(['Back']);
+});
