@@ -123,12 +123,17 @@ export const member = pgTable(
 );
 
 /** A link that lets whoever opens it join a surface with the given role. */
-/** The board a MeetSphere call opened: one per meeting, owned by whoever opened it first. */
+/**
+ * What a MeetSphere call has open: the surface on screen there and what everyone in the call may do on it.
+ * ownSurfaceId is the meeting's own board, made once by whoever first opened a new one, and reused after.
+ */
 export const meetingBoard = pgTable('meeting_board', {
   meetingCode: text('meeting_code').primaryKey(),
   surfaceId: text('surface_id')
     .notNull()
     .references(() => surface.id, { onDelete: 'cascade' }),
+  role: text('role').$type<Role>().notNull().default('edit'),
+  ownSurfaceId: text('own_surface_id').references(() => surface.id, { onDelete: 'set null' }),
   createdAt: createdAt(),
 });
 

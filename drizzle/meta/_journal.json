@@ -50,6 +50,13 @@
       "when": 1796950662289,
       "tag": "0006_meeting_board",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796962649636,
+      "tag": "0007_meeting_board_link",
+      "breakpoints": true
     }
   ]
 }

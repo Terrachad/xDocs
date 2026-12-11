@@ -10,20 +10,22 @@ const ASK_AGAIN_MS = 2500;
 /** The call's own id for this person, kept for this tab so the board can show their voice on their pointer. */
 export const CALL_IDENTITY_KEY = 'xdocs:call-identity';
 
-type Shown = 'opening' | 'member' | 'opener' | 'failed';
+type Shown = 'opening' | 'member' | 'opener' | 'owner' | 'link' | 'failed';
 
 const SAID: Record<Shown, string> = {
   opening: 'Opening the board…',
   member: 'Sign in to xDocs to open a board in this call. It will be yours, and everyone here can edit it.',
   opener: 'Waiting for the board to open.',
+  owner: 'Only its owner can open this for everyone here. If that is you, sign in; otherwise ask them for a share link and paste that.',
+  link: 'That link doesn’t open anything in xDocs. Check it, or paste a share link.',
   failed: 'This board could not be opened from the call. Close it and open it again.',
 };
 
-async function ask(pass: string): Promise<CallBoardAnswer> {
+async function ask(pass: string, link: string | null): Promise<CallBoardAnswer> {
   const response = await fetch('/api/call-board', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ pass }),
+    body: JSON.stringify({ pass, link }),
   });
   return response.json();
 }
@@ -38,8 +40,8 @@ export function CallBoardDoor({ origins }: { origins: string[] }) {
   useEffect(() => {
     let stopped = false;
     let timer = 0;
-    const handle = async (pass: string, identity: string) => {
-      const answer = await ask(pass).catch(() => ({ needs: 'pass' }) as CallBoardAnswer);
+    const handle = async (pass: string, identity: string, link: string | null) => {
+      const answer = await ask(pass, link).catch(() => ({ needs: 'pass' }) as CallBoardAnswer);
       if (stopped) return;
       if ('open' in answer) {
         window.sessionStorage.setItem(CALL_IDENTITY_KEY, identity);
@@ -48,18 +50,18 @@ export function CallBoardDoor({ origins }: { origins: string[] }) {
         const signedIn = await authClient.signIn.anonymous();
         const named = signedIn.error ? signedIn : await authClient.updateUser({ name: answer.name });
         if (named.error) setShown('failed');
-        else void handle(pass, identity);
+        else void handle(pass, identity, link);
       } else if (answer.needs === 'opener') {
         setShown('opener');
-        timer = window.setTimeout(() => void handle(pass, identity), ASK_AGAIN_MS);
-      } else setShown(answer.needs === 'member' ? 'member' : 'failed');
+        timer = window.setTimeout(() => void handle(pass, identity, link), ASK_AGAIN_MS);
+      } else setShown(answer.needs === 'pass' ? 'failed' : answer.needs);
     };
     const onMessage = (event: MessageEvent) => {
       if (event.source !== window.parent || !origins.includes(event.origin)) return;
-      const data = event.data as { type?: unknown; pass?: unknown; identity?: unknown };
+      const data = event.data as { type?: unknown; pass?: unknown; identity?: unknown; link?: unknown };
       if (data?.type !== 'meetsphere:pass' || typeof data.pass !== 'string' || typeof data.identity !== 'string') return;
       window.clearTimeout(timer);
-      void handle(data.pass, data.identity);
+      void handle(data.pass, data.identity, typeof data.link === 'string' ? data.link : null);
     };
     window.addEventListener('message', onMessage);
     // The call answers only for its own address; a message aimed at any other is dropped by the browser.
@@ -74,7 +76,7 @@ export function CallBoardDoor({ origins }: { origins: string[] }) {
   return (
     <main className={styles.door}>
       <p role="status">{SAID[shown]}</p>
-      {shown === 'member' && (
+      {(shown === 'member' || shown === 'owner') && (
         <a className={styles.signIn} href={`/sign-in?${new URLSearchParams({ next: '/call-board' })}`}>
           Sign in
         </a>
