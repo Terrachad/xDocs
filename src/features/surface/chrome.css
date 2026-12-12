@@ -535,16 +535,27 @@ html.kind-phone:has(.selection-bar:not([hidden])) .tool-tray {
   }
 }
 
-/* Inside a MeetSphere call: the call is the frame, so xDocs' own way home, the wordmark, sharing, the
-   Colour switch and the row of who is here step aside (the call has its people). The surface's name stands
-   at the left of the header instead of across the board. */
+/* Inside a MeetSphere call: the call is the frame, so xDocs' own way home, the wordmark, sharing and the
+   row of who is here step aside (the call has its people). The surface's name stands at the left of the
+   header instead of across the board, and the Colour switch changes the board for everyone in the call. */
 .in-call .chrome .wordmark,
 .in-call .chrome .back,
 .in-call .share-button,
-.in-call .mode-switch,
 .in-call .here,
 .in-call .board-title {
   display: none;
+}
+
+/* A short frame (a phone held sideways in a call): the board's name gives its height to the board. */
+@media (max-height: 320px) {
+  html.in-call .place {
+    display: none;
+  }
+}
+
+/* In black and white the board takes the call's own tile colour, so it reads as one of the call's frames. */
+html.in-call:not(.is-vivid) {
+  --board-bg: #0b0b0b;
 }
 
 .in-call .chrome-start {

@@ -106,6 +106,8 @@ const BOARD = {
   thumbMaxScale: 0.5,
   boardFitMax: 0.9,
   phoneFitMax: 0.8,
+  fitGapPx: 16,
+  dockFullPx: 340,
   writeCloseUp: 0.62,
   writeTopPx: 96,
   inkSimplifyPx: 1.2,
@@ -1129,8 +1131,17 @@ function spaceBounds(id) {
 function fitCamera(bounds, maxZoom = 0.6) {
   const [fitTop, right, fitBottom, left] = layout.L.fit;
   const short = Math.min(1, layout.vh / 800);
-  const top = layout.kind === 'phone' ? fitTop : Math.max(64, fitTop * short);
-  const bottom = layout.kind === 'phone' ? fitBottom : Math.max(88, fitBottom * short);
+  let top = layout.kind === 'phone' ? fitTop : Math.max(64, fitTop * short);
+  let bottom = layout.kind === 'phone' ? fitBottom : Math.max(88, fitBottom * short);
+  // A phone, or a call's small frame, keeps the board between its header and its dock as they measure.
+  if (layout.kind === 'phone' && toolbar.childElementCount) {
+    const header = host.querySelector('.chrome').getBoundingClientRect().bottom;
+    const dock = toolbar.getBoundingClientRect().top;
+    if (header > 0 && dock > header) {
+      top = header + BOARD.fitGapPx;
+      bottom = layout.vh - dock + BOARD.fitGapPx;
+    }
+  }
   const z = clamp(Math.min((layout.vw - left - right) / bounds.w, (layout.vh - top - bottom) / bounds.h), BOARD.minZoom, maxZoom);
   return {
     z,
@@ -2375,6 +2386,8 @@ function buildToolbar(set) {
   const docked = Boolean(layout && layout.kind === 'phone' && first);
   root.classList.toggle('has-dock', docked);
   const rest = docked ? set.filter((entry) => !first.has(entry.tool)) : [];
+  // Narrower than the dock with undo and redo (a call's frame on a small phone): they wait behind More.
+  const historyInSheet = docked && layout.vw < BOARD.dockFullPx;
   const iconOf = (entry) => (entry.tool === 'shape' ? `shape-${shapeKind}` : entry.tool === 'connector' ? `connector-${connectorStyle}` : entry.tool);
   for (const entry of docked ? set.filter((item) => first.has(item.tool)) : set) {
     const button = element('button');
@@ -2388,7 +2401,7 @@ function buildToolbar(set) {
     toolbar.append(button);
   }
   toolSheet.replaceChildren();
-  if (rest.length) {
+  if (rest.length || historyInSheet) {
     // More shows the tool in use when it is one of those behind it.
     const current = rest.find((entry) => entry.tool === tool && !entry.action);
     const more = element('button', 'more-tools');
@@ -2410,8 +2423,18 @@ function buildToolbar(set) {
       if (!entry.action) button.setAttribute('aria-pressed', String(entry.tool === tool));
       toolSheet.append(button);
     }
+    if (historyInSheet) {
+      for (const [step, name] of [['undo', 'Undo'], ['redo', 'Redo']]) {
+        const button = element('button');
+        button.type = 'button';
+        button.dataset.history = step;
+        button.setAttribute('aria-label', name);
+        button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[step]}</svg><span>${name}</span>`;
+        toolSheet.append(button);
+      }
+    }
   } else closeToolSheet();
-  if (docked) {
+  if (docked && !historyInSheet) {
     toolbar.append(element('span', 'dock-rule'));
     for (const [step, label] of [['undo', 'Undo (Ctrl+Z)'], ['redo', 'Redo (Ctrl+Shift+Z)']]) {
       const button = element('button', 'dock-history');
@@ -2570,16 +2593,41 @@ function loadMode() {
 function applyMode() {
   root.classList.toggle('is-vivid', vivid);
   modeSwitch.setAttribute('aria-checked', String(vivid));
-  modeSwitch.title = vivid ? 'Colour is on: the light board' : 'Colour: show the board in colour';
+  modeSwitch.title = inCall
+    ? `Colour ${vivid ? 'is on' : 'is off'} for everyone in the call`
+    : vivid ? 'Colour is on: the light board' : 'Colour: show the board in colour';
   if (layout) buildToolbar(currentTools());
+}
+
+// In a MeetSphere call everyone sees the board in one look. The board keeps it (its root space's `look`):
+// whoever opens the board in the call first sets it from their own choice, and from then on the Colour switch
+// changes it for everyone in the call. Outside a call the look is each browser's own.
+const inCall = root.classList.contains('in-call');
+
+function sharedLook() {
+  const look = doc && doc.spaces[ROOT] ? doc.spaces[ROOT].look : undefined;
+  return look === 'colour' ? true : look === 'black-and-white' ? false : null;
+}
+
+function followSharedLook() {
+  if (!inCall) return;
+  const shared = sharedLook();
+  if (shared === null || shared === vivid) return;
+  vivid = shared;
+  applyMode();
 }
 
 function chooseColour(on) {
   vivid = on;
-  try {
-    localStorage.setItem(MODE_KEY, on ? 'on' : 'off');
-  } catch {
-    // Without storage the choice lasts until the page is left.
+  if (inCall && !viewOnly) {
+    spaceData(ROOT).look = on ? 'colour' : 'black-and-white';
+    commit();
+  } else {
+    try {
+      localStorage.setItem(MODE_KEY, on ? 'on' : 'off');
+    } catch {
+      // Without storage the choice lasts until the page is left.
+    }
   }
   applyMode();
 }
@@ -3920,6 +3968,7 @@ function restore(next) {
   if (previous && previous.page !== undefined) renderPageMarks(previous.page);
   for (const id of spaces.keys()) renderHandle(id);
   cardEls.forEach((card) => card.classList.remove('is-selected'));
+  followSharedLook();
   updateChrome();
 }
 
@@ -8147,6 +8196,9 @@ async function start() {
   } else if (location.hash) {
     history.replaceState({ level: 0 }, '', location.pathname + location.search);
   }
+  // The first to open the board in a call gives it their look; everyone else, and anyone later, follows it.
+  if (inCall && sharedLook() === null && !viewOnly) chooseColour(vivid);
+  else followSharedLook();
   reveal();
   loadThreads();
 }
