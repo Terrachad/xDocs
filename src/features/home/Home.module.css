@@ -1,5 +1,5 @@
-/* The home screen: your surfaces, set like the opening of a board. Black and white by default, as the
-   surfaces are; with Colour on (html.is-vivid) the light board in colour. */
+/* The home screen: every surface as a card cut like an xDocs page, ready to step into. Black and white by
+   default, as the surfaces are; with Colour on (html.is-vivid) the light board in colour. */
 
 .home {
   --tone-lemon: var(--lemon);
@@ -14,16 +14,12 @@
   --sheet-line: rgba(20, 20, 20, 0.15);
   --sheet-tick: var(--mint);
   --picture: color-mix(in srgb, var(--sky) 70%, #fff);
-  --marker: var(--coral);
   --sticky-line: rgba(20, 20, 20, 0.3);
-  --mark: color-mix(in srgb, var(--lemon) 80%, transparent);
-  --dot: rgba(20, 20, 20, 0.14);
-  --card: #fff;
-  --card-edge: 0 0 0 1px rgba(20, 20, 20, 0.07), 0 22px 44px -30px rgba(20, 20, 20, 0.5);
-  --card-edge-up: 0 0 0 1px rgba(20, 20, 20, 0.08), 0 30px 60px -30px rgba(20, 20, 20, 0.55);
-  --mini: #f3f2ee;
-  --shadow: drop-shadow(0 14px 22px rgba(20, 20, 20, 0.12));
+  --mini: var(--board-bg);
+  --shadow: drop-shadow(0 10px 16px rgba(20, 20, 20, 0.12));
+  --cut: 16px 44px 16px 16px;
   --ease-out: cubic-bezier(0.16, 0.84, 0.24, 1);
+  --open-ms: 460ms;
   position: relative;
   min-height: 100dvh;
   padding: 0 var(--side);
@@ -40,13 +36,7 @@
   --tone-ink: var(--paper);
   --sheet-tick: #141414;
   --picture: rgba(20, 20, 20, 0.13);
-  --marker: #141414;
-  --mark: rgba(255, 255, 255, 0.24);
-  --dot: rgba(255, 255, 255, 0.16);
-  --card: transparent;
-  --card-edge: inset 0 0 0 var(--stroke) var(--board-fg);
-  --card-edge-up: inset 0 0 0 var(--stroke) var(--board-fg);
-  --mini: transparent;
+  --mini: #0a0a0a;
   --shadow: none;
 }
 
@@ -78,25 +68,33 @@
 
 .modeTrack {
   position: relative;
+  box-sizing: border-box;
   width: 44px;
   height: 24px;
-  border: 2px solid currentColor;
+  border: 1px solid var(--panel-line);
   border-radius: 6px;
+  background: var(--panel-bg);
+  transition: background-color var(--hover-ms) var(--hover-curve);
 }
 
 .modeKnob {
   position: absolute;
   left: 3px;
   top: 3px;
-  width: 14px;
-  height: 14px;
-  border-radius: 3.5px;
-  background: currentColor;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--board-fg);
   transition: transform var(--hover-ms) var(--hover-curve);
 }
 
+.mode[aria-checked='true'] .modeTrack {
+  background: var(--board-fg);
+}
+
 .mode[aria-checked='true'] .modeKnob {
-  transform: translateX(20px);
+  background: var(--board-bg);
+  transform: translateX(19px);
 }
 
 .account {
@@ -155,257 +153,242 @@
   color: var(--board-fg);
 }
 
-/* The opening: a few words and the way to start on the left, a board alive on the right, and the
-   name of the place set across both, so large it runs over the picture. */
-.hero {
-  position: relative;
-  isolation: isolate;
+/* The opening: the place's name, set like the wordmark, and the one way to start. */
+.head {
   display: grid;
-  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
-  grid-template-rows: 1fr auto;
-  column-gap: clamp(24px, 4vw, 72px);
-  min-height: min(820px, 100svh);
-  padding-top: 132px;
-  background: var(--board-bg);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 24px 48px;
+  padding-top: 136px;
 }
 
-/* The board's dots, fading out from behind the picture. */
-.hero::before {
-  content: '';
-  position: absolute;
-  inset: 0 calc(var(--side) * -1);
-  z-index: -1;
-  background-image: radial-gradient(circle at 1px 1px, var(--dot) 1.15px, transparent 1.7px);
-  background-size: 28px 28px;
-  mask-image: radial-gradient(90% 80% at 72% 44%, #000 25%, transparent 75%);
-  pointer-events: none;
+.title {
+  margin: 0 0 -0.08em;
+  font: 500 clamp(64px, 10.4vw, 188px)/0.92 var(--display);
+  letter-spacing: -0.035em;
+  animation: rise 900ms var(--ease-out) backwards;
 }
 
-.heroText {
-  grid-column: 1;
-  grid-row: 1;
-  align-self: center;
-  padding-bottom: 40px;
-}
-
-.hello {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0 0 28px;
-  color: var(--board-muted);
-  font: 500 15px/1 var(--text);
-  animation: rise 700ms var(--ease-out) 80ms backwards;
-}
-
-/* Live: the same small pulse a surface shows when someone else is in it. */
-.hello::before {
-  content: '';
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--tone-mint);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--tone-mint) 60%, transparent);
-  animation: pulse 2.6s var(--hover-curve) infinite;
+.headSide {
+  display: grid;
+  justify-items: start;
+  gap: 22px;
+  width: min(340px, 100%);
+  padding-bottom: 6px;
 }
 
 .lede {
-  max-width: 31ch;
   margin: 0;
-  color: var(--board-fg);
-  font: 400 clamp(18px, 1.45vw, 23px)/1.5 var(--text);
-  letter-spacing: -0.005em;
-  text-wrap: pretty;
-  animation: rise 800ms var(--ease-out) 160ms backwards;
-}
-
-.marked {
-  padding: 0 0.08em;
-  margin: 0 -0.08em;
-  background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 88% / 0% 0.44em;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-  animation: mark 900ms var(--ease-out) 900ms forwards;
-}
-
-.start {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px 28px;
-  margin-top: 40px;
-  animation: rise 800ms var(--ease-out) 240ms backwards;
+  color: var(--board-muted);
+  font: 400 16px/1.5 var(--text);
 }
 
 .new {
   display: inline-flex;
   align-items: center;
-  gap: 14px;
-  height: 60px;
-  padding: 0 30px 0 24px;
+  gap: 12px;
+  height: 56px;
+  padding: 0 28px 0 22px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 14px;
   background: var(--board-fg);
   color: var(--board-bg);
-  font: 600 16px/1 var(--text);
+  font: 500 16px/1 var(--text);
   cursor: pointer;
   transition:
     transform 400ms var(--ease-out),
-    box-shadow 400ms var(--ease-out);
+    background-color var(--hover-ms) var(--hover-curve);
 }
 
 .plus {
   position: relative;
-  width: 18px;
-  height: 18px;
-  transition: transform 500ms var(--ease-out);
+  width: 14px;
+  height: 14px;
 }
 
 .plus::before,
 .plus::after {
   content: '';
   position: absolute;
-  inset: 50% 0 auto;
-  height: 2.5px;
-  margin-top: -1.25px;
-  border-radius: 2px;
+  inset: 6px 0;
   background: currentColor;
 }
 
 .plus::after {
-  transform: rotate(90deg);
-}
-
-.toTemplates {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  color: var(--board-muted);
-  font: 500 15px/1 var(--text);
-  text-decoration: none;
-  transition: color var(--hover-ms) var(--hover-curve);
-}
-
-.toTemplates svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: transform 400ms var(--ease-out);
+  inset: 0 6px;
 }
 
 @media (hover: hover) {
   .new:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 18px 34px -16px color-mix(in srgb, var(--board-fg) 70%, transparent);
-  }
-
-  .new:hover .plus {
-    transform: rotate(90deg);
-  }
-
-  .toTemplates:hover {
-    color: var(--board-fg);
-  }
-
-  .toTemplates:hover svg {
-    transform: translateY(3px);
+    background: color-mix(in srgb, var(--board-fg) 86%, var(--board-bg));
+    transform: translateY(-2px);
   }
 }
 
-.new:active {
-  transform: translateY(0) scale(0.98);
+.new:focus-visible {
+  outline: 3px solid var(--board-fg);
+  outline-offset: 4px;
 }
 
-/* The name, as wide as the screen. White over everything with difference blending: dark on the light
-   board, light on the dark one, and the other way round wherever it crosses a page or a note. */
-.title {
-  position: relative;
-  z-index: 2;
-  grid-column: 1 / -1;
-  grid-row: 2;
+.part {
+  padding-top: clamp(56px, 6vw, 88px);
+}
+
+.partTitle {
   display: flex;
-  align-items: flex-start;
-  margin: 0 0 0 -0.045em;
-  color: #fff;
-  font-family: var(--display);
-  font-weight: 500;
-  font-size: min(17.6vw, 300px);
-  line-height: 0.86;
-  letter-spacing: -0.055em;
-  white-space: nowrap;
-  mix-blend-mode: difference;
-  pointer-events: none;
-  animation: title-in 1100ms var(--ease-out) 60ms backwards;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 18px;
+  color: var(--board-muted);
+  font: 500 15px/1.2 var(--text);
 }
 
 .count {
-  flex: none;
-  padding: 0.42em 0.7em;
-  border: 2px solid currentColor;
+  min-width: 26px;
+  padding: 4px 8px;
   border-radius: 999px;
-  font: 500 14px/1 var(--text);
-  letter-spacing: 0.04em;
+  background: var(--panel-bg);
+  box-shadow: inset 0 0 0 1px var(--panel-line);
+  color: var(--board-fg);
+  font-size: 13px;
+  text-align: center;
 }
 
-/* The picture: layers lean after the pointer by depth, come in one after another, then float. */
-.heroArt {
-  --px: 0;
-  --py: 0;
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  align-self: center;
-  margin-right: calc(var(--side) * -0.5);
+.rise {
+  animation: rise 800ms var(--ease-out) backwards;
+  animation-delay: calc(min(var(--i, 0), 12) * 60ms + 120ms);
 }
 
-.heroSvg {
+/* Templates: four doors, each with a picture of what is behind it. */
+.templates {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.templates form {
+  height: 100%;
+}
+
+.template {
+  --tint: var(--lemon);
+  display: grid;
+  grid-template-rows: 1fr auto;
+  width: 100%;
+  height: 100%;
+  min-height: 248px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--panel-line);
+  border-radius: var(--cut);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
+  color: var(--board-fg);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 500ms var(--ease-out),
+    border-radius 500ms var(--ease-out);
+}
+
+.template[data-template='plan'] {
+  --tint: var(--sky);
+}
+
+.template[data-template='retro'] {
+  --tint: var(--mint);
+}
+
+.template[data-template='sample'] {
+  --tint: var(--coral);
+}
+
+.templateArt {
+  display: flex;
+  align-items: flex-end;
+  min-height: 0;
+  padding: 22px 22px 0;
+  overflow: hidden;
+  background: var(--mini);
+}
+
+:global(html.is-vivid) .templateArt {
+  background: color-mix(in srgb, var(--tint) 26%, var(--board-bg));
+}
+
+.templateSvg {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 600px;
   overflow: visible;
 }
 
-.depth1,
-.depth2,
-.depth3 {
-  transition: transform 900ms var(--ease-out);
+.templateText {
+  display: grid;
+  gap: 4px;
+  padding: 14px 18px 16px;
+  border-top: 1px solid var(--panel-line);
 }
 
-.depth1 {
-  transform: translate(calc(var(--px) * -6px), calc(var(--py) * -4px));
+.templateName {
+  font: 500 16px/1.2 var(--display);
+  letter-spacing: -0.015em;
 }
 
-.depth2 {
-  transform: translate(calc(var(--px) * -13px), calc(var(--py) * -9px));
+.templateHint {
+  color: var(--board-muted);
+  font: 400 13px/1.35 var(--text);
 }
 
-.depth3 {
-  transform: translate(calc(var(--px) * -22px), calc(var(--py) * -15px));
+.artBack,
+.artFront,
+.artFan,
+.fanCard {
+  transition: transform 600ms var(--ease-out);
 }
 
-.pop {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: pop 1000ms var(--ease-out) var(--d, 0ms) backwards;
+.artLabel {
+  fill: var(--board-fg);
+  opacity: 0.85;
 }
 
-.float1 {
-  animation: float 7s ease-in-out infinite alternate;
+.artLink {
+  fill: none;
+  stroke: var(--board-fg);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.float2 {
-  animation: float 8.5s ease-in-out -2s infinite alternate-reverse;
+@media (hover: hover) {
+  .template:hover {
+    transform: translateY(-4px);
+    border-radius: 16px 64px 16px 16px;
+  }
+
+  .template:hover .artFront {
+    transform: translate(2px, -8px);
+  }
+
+  .template:hover .artBack {
+    transform: translate(-3px, -2px);
+  }
+
+  .template:hover .fanCard {
+    transform: translateY(-10px);
+    transition-delay: calc(var(--k) * 40ms);
+  }
 }
 
-.float3 {
-  animation: float 6.2s ease-in-out -4s infinite alternate;
+.template:focus-visible {
+  outline: 3px solid var(--board-fg);
+  outline-offset: 4px;
 }
 
+/* The pictures inside the doors. */
 .sheet {
   fill: var(--sheet);
   filter: var(--shadow);
@@ -460,275 +443,27 @@
   fill: var(--tone-mint);
 }
 
-.lilac {
-  fill: var(--tone-lilac);
-}
-
-/* In Focus the pictures on pages stay grey: white on a white page would vanish. */
-:global(html:not(.is-vivid)) .sheetPicture {
-  fill: var(--picture);
-}
-
 .stickyLine {
   fill: var(--sticky-line);
 }
 
-.link,
-.linkHead {
-  fill: none;
-  stroke: var(--board-fg);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.link {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: draw 1100ms cubic-bezier(0.65, 0, 0.25, 1) 1000ms forwards;
-}
-
-.linkHead {
-  opacity: 0;
-  animation: appear 300ms ease-out 2000ms forwards;
-}
-
-.ink {
-  fill: none;
-  stroke: var(--marker);
-  stroke-width: 5;
-  stroke-linecap: round;
-  opacity: 0.85;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: draw 900ms cubic-bezier(0.65, 0, 0.25, 1) 1600ms forwards;
-}
-
-.pointer {
-  stroke: var(--board-bg);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-}
-
-.lilacFill {
-  fill: var(--tone-lilac);
-}
-
-.mintFill {
-  fill: var(--tone-mint);
-}
-
-.cursorName {
-  fill: #141414;
-  font: 600 12px/1 var(--text);
-  text-anchor: middle;
-}
-
-.cursorA {
-  animation: wander-a 12s ease-in-out infinite;
-}
-
-.cursorB {
-  animation: wander-b 15s ease-in-out -5s infinite;
-}
-
-/* Sections below the opening. */
-.part {
-  padding-top: clamp(64px, 9vw, 136px);
-}
-
-.partTitle {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  margin: 0 0 32px;
-  font: 500 clamp(22px, 2.3vw, 34px)/1.1 var(--display);
-  letter-spacing: -0.025em;
-}
-
-.partTitle::after {
-  content: '';
-  flex: 1;
-  height: var(--stroke);
-  border-radius: 2px;
-  background: var(--frame-line);
-}
-
-.rise {
-  animation: rise 800ms var(--ease-out) backwards;
-  animation-delay: calc(min(var(--i, 0), 12) * 60ms + 120ms);
-}
-
-/* Templates: four doors, each with a picture of what is behind it. */
-.templates {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.templates form {
-  height: 100%;
-}
-
-.template {
-  --tint: var(--lemon);
-  position: relative;
-  display: grid;
-  grid-template-rows: auto auto 1fr;
-  width: 100%;
-  height: 100%;
-  min-height: 320px;
-  padding: 26px 24px 0;
-  overflow: hidden;
-  border: 0;
-  border-radius: 22px 64px 22px 22px;
-  background: color-mix(in srgb, var(--tint) 30%, var(--board-bg));
-  color: var(--board-fg);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    transform 500ms var(--ease-out),
-    border-radius 500ms var(--ease-out),
-    box-shadow 500ms var(--ease-out);
-}
-
-.template[data-template='plan'] {
-  --tint: var(--sky);
-}
-
-.template[data-template='retro'] {
-  --tint: var(--mint);
-}
-
-.template[data-template='sample'] {
-  --tint: var(--coral);
-}
-
-:global(html:not(.is-vivid)) .template {
-  background: transparent;
-  box-shadow: inset 0 0 0 var(--stroke) var(--frame-line);
-}
-
-.templateName {
-  font: 500 clamp(19px, 1.5vw, 23px)/1.15 var(--display);
-  letter-spacing: -0.02em;
-}
-
-.templateHint {
-  margin-top: 8px;
-  color: var(--board-muted);
-  font: 400 14px/1.4 var(--text);
-}
-
-.templateArt {
-  align-self: end;
-  display: block;
-  margin: 22px -24px 0;
-}
-
-.templateSvg {
-  display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-}
-
-.templateGo {
-  position: absolute;
-  top: 26px;
-  right: 26px;
-  width: 22px;
-  height: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.25;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0;
-  transform: translateX(-8px);
-  transition:
-    opacity 300ms var(--hover-curve),
-    transform 500ms var(--ease-out);
-}
-
-.artBack,
-.artFront,
-.artFan,
-.fanCard {
-  transition: transform 600ms var(--ease-out);
-}
-
-.artLabel {
-  fill: var(--board-fg);
-  opacity: 0.85;
-}
-
-.artLink {
-  fill: none;
-  stroke: var(--board-fg);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-@media (hover: hover) {
-  .template:hover {
-    transform: translateY(-6px);
-    border-radius: 22px 88px 22px 22px;
-  }
-
-  :global(html.is-vivid) .template:hover {
-    box-shadow: 0 28px 50px -30px color-mix(in srgb, var(--tint) 90%, #000);
-  }
-
-  :global(html:not(.is-vivid)) .template:hover {
-    box-shadow: inset 0 0 0 var(--stroke) var(--board-fg);
-  }
-
-  .template:hover .templateGo {
-    opacity: 1;
-    transform: none;
-  }
-
-  .template:hover .artFront {
-    transform: translate(2px, -8px);
-  }
-
-  .template:hover .artBack {
-    transform: translate(-3px, -2px);
-  }
-
-  .template:hover .fanCard {
-    transform: translateY(-10px);
-    transition-delay: calc(var(--k) * 40ms);
-  }
-}
-
-.template:focus-visible {
-  outline: 3px solid var(--board-fg);
-  outline-offset: 4px;
-}
-
-/* The surfaces: cards cut like the pages on a board, the board inside each in small. */
+/* Finding, filtering and sorting the surfaces. */
 .tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 20px;
-  margin: 0 0 24px;
+  gap: 12px 16px;
+  margin: 0 0 20px;
 }
 
 .find {
   flex: 1 1 260px;
-  max-width: 420px;
-  height: 46px;
-  padding: 0 18px;
-  border: var(--stroke) solid var(--frame-line);
-  border-radius: 999px;
-  background: transparent;
+  max-width: 380px;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--panel-line);
+  border-radius: 12px;
+  background: var(--panel-bg);
   color: var(--board-fg);
   font: 400 15px/1 var(--text);
   outline: none;
@@ -745,17 +480,18 @@
 
 .filters {
   display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 999px;
-  background: var(--board-hover);
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--panel-line);
+  border-radius: 12px;
+  background: var(--panel-bg);
 }
 
 .filter {
-  height: 40px;
-  padding: 0 16px;
+  height: 36px;
+  padding: 0 14px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 9px;
   background: transparent;
   color: var(--board-muted);
   font: 500 14px/1 var(--text);
@@ -777,20 +513,21 @@
 }
 
 .sort select {
-  height: 42px;
-  padding: 0 14px;
-  border: var(--stroke) solid var(--frame-line);
-  border-radius: 999px;
-  background: var(--board-bg);
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--panel-line);
+  border-radius: 12px;
+  background: var(--panel-bg);
   color: var(--board-fg);
   font: 500 14px/1 var(--text);
   cursor: pointer;
 }
 
+/* The surfaces: cards cut like the pages on a board, the board inside each in small. */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 22px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 18px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -805,17 +542,17 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  aspect-ratio: 5 / 4.3;
+  aspect-ratio: 5 / 4.2;
   overflow: hidden;
-  border-radius: 18px 56px 18px 18px;
-  background: var(--card);
-  box-shadow: var(--card-edge);
+  border: 1px solid var(--panel-line);
+  border-radius: var(--cut);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
   color: inherit;
   text-decoration: none;
   transition:
     transform 500ms var(--ease-out),
-    border-radius 500ms var(--ease-out),
-    box-shadow 500ms var(--ease-out);
+    border-radius 500ms var(--ease-out);
 }
 
 .miniature,
@@ -823,7 +560,7 @@
   flex: 1;
   min-height: 0;
   width: 100%;
-  padding: 16px 18px 4px;
+  padding: 14px 16px 6px;
   background: var(--mini);
 }
 
@@ -840,6 +577,10 @@
 
 .miniPage {
   fill: var(--paper);
+}
+
+.miniText {
+  fill: rgba(20, 20, 20, 0.16);
 }
 
 :global(html.is-vivid) .miniPage {
@@ -864,13 +605,14 @@
 
 .cardText {
   display: grid;
-  gap: 6px;
-  padding: 14px 60px 18px 20px;
+  gap: 5px;
+  padding: 12px 56px 14px 16px;
+  border-top: 1px solid var(--panel-line);
 }
 
 .cardTitle {
   overflow: hidden;
-  font: 500 19px/1.2 var(--display);
+  font: 500 16px/1.2 var(--display);
   letter-spacing: -0.015em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -888,24 +630,23 @@
 .item[data-pinned] .card::after {
   content: '';
   position: absolute;
-  top: 16px;
-  left: 18px;
-  width: 10px;
-  height: 10px;
+  top: 14px;
+  left: 16px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   background: var(--tone-lemon);
-  box-shadow: 0 0 0 3px var(--card), 0 0 0 4.5px var(--board-fg);
+  box-shadow: 0 0 0 3px var(--mini), 0 0 0 4.5px var(--board-fg);
 }
 
 @media (hover: hover) {
   .card:hover {
-    transform: translateY(-5px);
-    border-radius: 18px 80px 18px 18px;
-    box-shadow: var(--card-edge-up);
+    transform: translateY(-4px);
+    border-radius: 16px 64px 16px 16px;
   }
 
   .card:hover .miniature {
-    transform: scale(1.035);
+    transform: scale(1.04);
   }
 }
 
@@ -914,18 +655,34 @@
   outline-offset: 4px;
 }
 
+/* Stepping into a surface: its card grows to fill the screen, the board inside it coming up to meet you. */
+.veil {
+  position: fixed;
+  z-index: 50;
+  overflow: hidden;
+  background: var(--mini, var(--board-bg));
+  pointer-events: none;
+}
+
+.veil svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 14px 16px 6px;
+}
+
 /* A card's options: rename, pin, duplicate, delete or leave. */
 .more {
   position: absolute;
-  right: 12px;
-  bottom: 16px;
+  right: 10px;
+  bottom: 12px;
   display: grid;
   place-items: center;
   width: 38px;
   height: 38px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: 10px;
   background: transparent;
   color: var(--board-fg);
   opacity: 0;
@@ -936,7 +693,7 @@
 }
 
 .more:hover {
-  background: var(--board-hover);
+  background: var(--panel-raise);
 }
 
 .more svg {
@@ -963,22 +720,23 @@
 .menu {
   position: absolute;
   right: 10px;
-  bottom: 60px;
+  bottom: 56px;
   z-index: 3;
   display: grid;
   min-width: 200px;
   padding: 6px;
-  border-radius: 16px;
-  background: var(--board-fg);
-  color: var(--board-bg);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.24);
+  border: 1px solid var(--panel-line);
+  border-radius: 14px;
+  background: var(--panel-bg);
+  color: var(--board-fg);
+  box-shadow: var(--panel-shadow);
   animation: rise 260ms var(--ease-out);
 }
 
 .menu button {
   padding: 11px 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 9px;
   background: transparent;
   color: inherit;
   font: 500 14px/1.2 var(--text);
@@ -988,7 +746,7 @@
 
 .menu button:hover,
 .menu button:focus-visible {
-  background: color-mix(in srgb, var(--board-bg) 16%, transparent);
+  background: var(--panel-raise);
   outline: none;
 }
 
@@ -997,21 +755,21 @@
 }
 
 :global(html.is-vivid) .menu .danger {
-  color: #ff7a8c;
+  color: #d92f4a;
 }
 
 .renameField {
   position: absolute;
-  left: 12px;
-  right: 56px;
-  bottom: 34px;
-  height: 42px;
-  padding: 0 12px;
-  border: var(--stroke) solid var(--board-fg);
-  border-radius: 12px;
-  background: var(--board-bg);
+  left: 10px;
+  right: 54px;
+  bottom: 26px;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--board-fg);
+  border-radius: 10px;
+  background: var(--panel-bg);
   color: var(--board-fg);
-  font: 500 17px/1 var(--display);
+  font: 500 16px/1 var(--display);
   outline: none;
 }
 
@@ -1020,75 +778,44 @@
   color: var(--board-muted);
 }
 
-/* Nothing yet: an empty board, waiting. */
 .empty {
   display: grid;
-  place-content: center;
-  justify-items: center;
-  min-height: 280px;
-  padding: 48px 24px;
-  border: var(--stroke) dashed var(--frame-line);
-  border-radius: 22px 64px 22px 22px;
-  background-image: radial-gradient(circle at 1px 1px, var(--dot) 1.15px, transparent 1.7px);
-  background-size: 24px 24px;
-  text-align: center;
+  gap: 8px;
+  padding: 40px 32px;
+  border: 1px solid var(--panel-line);
+  border-radius: var(--cut);
+  background: var(--panel-bg);
 }
 
 .emptyTitle {
   margin: 0;
-  font: 500 clamp(22px, 2.4vw, 34px)/1.15 var(--display);
-  letter-spacing: -0.02em;
+  font: 500 20px/1.2 var(--display);
+  letter-spacing: -0.015em;
 }
 
 .emptyText {
   max-width: 46ch;
-  margin: 12px 0 0;
-  color: var(--board-muted);
-  font-size: 16px;
-  line-height: 1.55;
-}
-
-/* The foot: the three things a surface is for, large, and a quiet line. */
-.foot {
-  margin-top: clamp(96px, 13vw, 200px);
-  padding: 36px 0 44px;
-  border-top: var(--stroke) solid var(--frame-line);
-}
-
-.footLine {
-  display: grid;
   margin: 0;
-  color: transparent;
-  font: 500 clamp(52px, 10.5vw, 188px)/0.9 var(--display);
-  letter-spacing: -0.055em;
-  -webkit-text-stroke: 1.5px var(--board-fg);
+  color: var(--board-muted);
+  font-size: 15px;
+  line-height: 1.5;
 }
 
-/* The middle line solid, the two around it drawn in outline. */
-.footLine span:nth-child(2) {
-  color: var(--board-fg);
-  -webkit-text-stroke: 0;
-  margin-left: 0.6em;
-}
-
-.footLine span:nth-child(3) {
-  margin-left: 1.2em;
-}
-
-.footNote {
+.foot {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px 24px;
-  margin: 36px 0 0;
+  margin-top: 96px;
+  padding: 22px 0 30px;
+  border-top: 1px solid var(--panel-line);
   color: var(--board-muted);
-  font-size: 14px;
+  font-size: 13px;
 }
 
-.footNote span:first-child {
+.foot span:first-child {
   color: var(--board-fg);
-  font-family: var(--display);
-  font-weight: 500;
+  font: 500 13px/1.4 var(--display);
 }
 
 @keyframes rise {
@@ -1098,125 +825,11 @@
   }
 }
 
-@keyframes title-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.2em);
-    letter-spacing: -0.02em;
-  }
-}
-
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: translateY(28px) scale(0.94);
-  }
-}
-
-@keyframes float {
-  from {
-    transform: translateY(-5px);
-  }
-
-  to {
-    transform: translateY(6px);
-  }
-}
-
-@keyframes draw {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes appear {
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes mark {
-  to {
-    background-size: 100% 0.44em;
-  }
-}
-
-@keyframes pulse {
-  70% {
-    box-shadow: 0 0 0 8px transparent;
-  }
-
-  100% {
-    box-shadow: 0 0 0 0 transparent;
-  }
-}
-
-@keyframes wander-a {
-  0%,
-  100% {
-    transform: translate(196px, 132px);
-  }
-
-  30% {
-    transform: translate(250px, 238px);
-  }
-
-  55% {
-    transform: translate(150px, 290px);
-  }
-
-  80% {
-    transform: translate(214px, 176px);
-  }
-}
-
-@keyframes wander-b {
-  0%,
-  100% {
-    transform: translate(478px, 318px);
-  }
-
-  35% {
-    transform: translate(520px, 236px);
-  }
-
-  65% {
-    transform: translate(436px, 372px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .float1,
-  .float2,
-  .float3,
-  .cursorA,
-  .cursorB,
-  .hello::before {
+  .title,
+  .rise,
+  .menu {
     animation: none;
-  }
-
-  .cursorA {
-    transform: translate(196px, 132px);
-  }
-
-  .cursorB {
-    transform: translate(478px, 318px);
-  }
-
-  .link,
-  .ink {
-    animation: none;
-    stroke-dashoffset: 0;
-  }
-
-  .linkHead {
-    animation: none;
-    opacity: 1;
-  }
-
-  .marked {
-    animation: none;
-    background-size: 100% 0.44em;
   }
 }
 
@@ -1227,28 +840,9 @@
 }
 
 @media (max-width: 860px) {
-  .hero {
+  .head {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto;
-    min-height: 0;
     padding-top: 112px;
-  }
-
-  .heroText {
-    grid-row: 1;
-    padding-bottom: 8px;
-  }
-
-  .heroArt {
-    grid-column: 1;
-    grid-row: 2;
-    width: min(100%, 560px);
-    margin: 0 auto;
-  }
-
-  .title {
-    grid-row: 3;
-    margin-top: -0.5em;
   }
 }
 
@@ -1258,7 +852,11 @@
     gap: 14px;
   }
 
-  .modeLabel,
+  .mode {
+    gap: 8px;
+    font-size: 13px;
+  }
+
   .accountName {
     display: none;
   }
@@ -1272,38 +870,43 @@
     font-size: 14px;
   }
 
-  .hero {
+  .head {
+    gap: 18px;
     padding-top: 92px;
   }
 
-  .hello {
-    margin-bottom: 20px;
+  .title {
+    font-size: 16vw;
+    letter-spacing: -0.04em;
   }
 
-  .start {
-    margin-top: 28px;
-    gap: 6px 20px;
+  .headSide,
+  .headSide form {
+    width: 100%;
+  }
+
+  .lede {
+    font-size: 15px;
   }
 
   .new {
+    justify-content: center;
+    width: 100%;
     height: 54px;
   }
 
-  .title {
-    font-size: 16.6vw;
-  }
-
-  .card {
-    aspect-ratio: 16 / 11;
+  .part {
+    padding-top: 44px;
   }
 
   /* On a phone the templates pass sideways, one and a bit at a time. */
   .templates {
     grid-template-columns: none;
     grid-auto-flow: column;
-    grid-auto-columns: 76%;
+    grid-auto-columns: 64%;
+    gap: 12px;
     margin: 0 calc(var(--side) * -1);
-    padding: 0 var(--side) 6px;
+    padding: 0 var(--side) 8px;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     scroll-padding: 0 var(--side);
@@ -1319,7 +922,11 @@
   }
 
   .template {
-    min-height: 290px;
+    min-height: 212px;
+  }
+
+  .templateArt {
+    padding: 16px 16px 0;
   }
 
   .sort {
@@ -1328,5 +935,14 @@
 
   .grid {
     grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .card {
+    aspect-ratio: 16 / 11;
+  }
+
+  .foot {
+    margin-top: 64px;
   }
 }

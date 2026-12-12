@@ -2,6 +2,16 @@ import type { Preview } from '@/lib/preview';
 import styles from './Home.module.css';
 
 const PAGE_CORNER = 0.18;
+/** A page's lines in small: the title, then text, as [top, width, height] in parts of the page. */
+const PAGE_LINES: [number, number, number][] = [
+  [0.12, 0.62, 0.045],
+  [0.26, 0.9, 0.022],
+  [0.31, 0.78, 0.022],
+  [0.36, 0.85, 0.022],
+  [0.46, 0.5, 0.03],
+  [0.54, 0.88, 0.022],
+  [0.59, 0.7, 0.022],
+];
 
 /** The surface's own board in small: pages as white sheets cut like the cards, the rest in their colours. */
 export function Miniature({ preview }: { preview: Preview }) {
@@ -18,7 +28,15 @@ export function Miniature({ preview }: { preview: Preview }) {
         if (shape.k === 'page') {
           const r = shape.w * PAGE_CORNER;
           const d = `M${shape.x} ${shape.y}h${shape.w - r}a${r} ${r} 0 0 1 ${r} ${r}v${shape.h - r}h${-shape.w}z`;
-          return <path key={i} d={d} className={styles.miniPage} />;
+          const pad = shape.w * 0.12;
+          return (
+            <g key={i}>
+              <path d={d} className={styles.miniPage} />
+              {PAGE_LINES.map(([y, w, h], k) => (
+                <rect key={k} x={shape.x + pad} y={shape.y + shape.h * y} width={(shape.w - pad * 2) * w} height={shape.h * h} rx={shape.h * h * 0.4} className={styles.miniText} />
+              ))}
+            </g>
+          );
         }
         if (shape.k === 'section') {
           return <rect key={i} x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={14} className={styles.miniSection} style={{ stroke: fill }} />;

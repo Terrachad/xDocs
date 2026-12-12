@@ -23,6 +23,61 @@ const noChange = () => () => {};
 const useInBrowser = () => useSyncExternalStore(noChange, () => true, () => false);
 const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
+/** Stepping into a surface: how long its card takes to fill the screen, on what curve, and the hand-over. */
+const STEP_IN_MS = 460;
+const STEP_IN_CURVE = 'cubic-bezier(0.16, 0.84, 0.24, 1)';
+const HAND_OVER_MS = 220;
+const LONGEST_WAIT_MS = 6000;
+const TONES = ['--tone-lemon', '--tone-coral', '--tone-sky', '--tone-mint', '--tone-lilac', '--tone-tangerine', '--tone-ink', '--mini'];
+
+/**
+ * Opening a surface: its card grows to fill the screen with the board inside it in small, and the surface
+ * takes over once it has drawn itself. The veil hangs off the root element, so the surface's loading
+ * veil over the page body does not hide it.
+ */
+function stepInto(card: HTMLElement, go: () => void) {
+  const from = card.getBoundingClientRect();
+  const corners = getComputedStyle(card).borderRadius;
+  const veil = document.createElement('div');
+  veil.className = styles.veil ?? '';
+  veil.setAttribute('aria-hidden', 'true');
+  // The veil hangs outside the home screen, so it takes the home's colours with it.
+  const tones = getComputedStyle(card);
+  for (const name of TONES) veil.style.setProperty(name, tones.getPropertyValue(name));
+  const picture = card.querySelector('svg');
+  const copy = picture ? (picture.cloneNode(true) as SVGElement) : null;
+  if (copy) veil.append(copy);
+  document.documentElement.append(veil);
+  const box = (r: { left: number; top: number; width: number; height: number }) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  const grow = veil.animate(
+    [
+      { ...box(from), borderRadius: corners },
+      { ...box({ left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }), borderRadius: '0px' },
+    ],
+    { duration: STEP_IN_MS, easing: STEP_IN_CURVE, fill: 'forwards' },
+  );
+  copy?.animate([{ opacity: 1 }, { opacity: 1, offset: 0.55 }, { opacity: 0.35 }], { duration: STEP_IN_MS, easing: STEP_IN_CURVE, fill: 'forwards' });
+  const html = document.documentElement;
+  const drawn = new Promise<void>((resolve) => {
+    const ready = () => html.classList.contains('is-surface') && !html.classList.contains('is-loading');
+    const watch = new MutationObserver(() => {
+      if (!ready()) return;
+      watch.disconnect();
+      resolve();
+    });
+    watch.observe(html, { attributes: true, attributeFilter: ['class'] });
+    window.setTimeout(() => {
+      watch.disconnect();
+      resolve();
+    }, LONGEST_WAIT_MS);
+  });
+  go();
+  void Promise.all([grow.finished, drawn]).then(async () => {
+    await veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: HAND_OVER_MS, easing: STEP_IN_CURVE, fill: 'forwards' }).finished;
+    veil.remove();
+  });
+}
+
 /** The home screen's surfaces: found by name, sorted, filtered by whose they are, pinned ones first. */
 export function SurfaceList({ surfaces, children }: { surfaces: SurfaceSummary[]; children?: React.ReactNode }) {
   const [query, setQuery] = useState('');
@@ -102,6 +157,12 @@ function SurfaceCard({ item, index }: { item: SurfaceSummary; index: number }) {
     if (event.key === 'Enter') finishRename(true);
     if (event.key === 'Escape') finishRename(false);
   };
+  const stepIn = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (renaming || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    event.preventDefault();
+    stepInto(event.currentTarget, () => router.push(`/s/${item.id}`));
+  };
   const act = (action: () => Promise<unknown>) => {
     setMenu(false);
     start(async () => void (await action()));
@@ -109,7 +170,7 @@ function SurfaceCard({ item, index }: { item: SurfaceSummary; index: number }) {
 
   return (
     <li className={`${styles.item} ${styles.rise}`} style={{ '--i': index } as React.CSSProperties} data-pinned={item.pinned || undefined}>
-      <Link href={`/s/${item.id}`} className={styles.card} aria-label={item.title} tabIndex={renaming ? -1 : undefined}>
+      <Link href={`/s/${item.id}`} className={styles.card} aria-label={item.title} tabIndex={renaming ? -1 : undefined} onClick={stepIn}>
         {item.preview ? <Miniature preview={item.preview} /> : <span className={styles.blank}>Nothing here yet</span>}
         <span className={styles.cardText}>
           <span className={styles.cardTitle}>{renaming ? ' ' : item.title}</span>
