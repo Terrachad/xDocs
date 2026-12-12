@@ -21,6 +21,10 @@ const SURFACE_CLASSES = ['is-surface', 'is-board', 'is-loading'];
 const IN_CALL = 'in-call';
 // The home screen's miniature is written at most this often while someone works.
 const PREVIEW_EVERY_MS = 4000;
+/** The first miniature goes soon after opening, so a surface fresh from a template shows on the home screen. */
+const FIRST_PREVIEW_MS = 600;
+/** Going home waits this long at most for the miniature to be saved. */
+const PREVIEW_WAIT_MS = 1200;
 const FAILURES: Record<'offline' | Lost, string> = {
   offline: 'This surface could not connect. Check your connection, then reload the page.',
   deleted: 'This surface was deleted.',
@@ -74,15 +78,23 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
     let stopListening = () => {};
     let cutOffTimer = 0;
     let previewTimer = 0;
+    let previewSent = false;
     let latest: unknown = null;
+    let saving: Promise<unknown> = Promise.resolve();
     // keepalive lets the request finish even when the page is unloading.
     const sendPreview = () => {
       window.clearTimeout(previewTimer);
       previewTimer = 0;
-      if (!latest) return;
+      if (!latest) return saving;
       const body = JSON.stringify(buildPreview(latest as Parameters<typeof buildPreview>[0]));
       latest = null;
-      void fetch(`/api/surfaces/${id}/preview`, { method: 'POST', body, keepalive: true, headers: { 'content-type': 'application/json' } }).catch(() => {});
+      previewSent = true;
+      saving = fetch(`/api/surfaces/${id}/preview`, { method: 'POST', body, keepalive: true, headers: { 'content-type': 'application/json' } }).catch(() => {});
+      return saving;
+    };
+    const goHome = async () => {
+      await Promise.race([sendPreview(), new Promise((resolve) => window.setTimeout(resolve, PREVIEW_WAIT_MS))]);
+      router.push('/');
     };
     window.addEventListener('pagehide', sendPreview);
 
@@ -135,11 +147,11 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
         readOnly,
         canRename: canShare,
         onRename: (name: string) => rename(id, name),
-        goHome: () => (callOrigins ? undefined : router.push('/')),
+        goHome: () => (callOrigins ? undefined : void goHome()),
         onChange: (doc: unknown) => {
           if (readOnly) return;
           latest = doc;
-          previewTimer ||= window.setTimeout(sendPreview, PREVIEW_EVERY_MS);
+          previewTimer ||= window.setTimeout(sendPreview, previewSent ? PREVIEW_EVERY_MS : FIRST_PREVIEW_MS);
         },
       });
       host.current.querySelector('.share-button')?.addEventListener('click', () => setSharing(true));
