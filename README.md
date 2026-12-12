@@ -75,7 +75,8 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 - Black and white, xDocs' own look, by default; a Colour switch on home and on every surface turns on the light board in colour. The choice is kept only once someone makes it, and set before the first paint so no screen flashes the other look; picking a colour while in black and white turns colour on.
 - Two ways out, each always the same: Surfaces, top left, leads to every surface from anywhere in one, and Close (or Esc, or a phone's Back) takes an open page or a board inside the board back to the board around it. The header fits every width without covering the page, and on a phone it steps out of the way while a page is read downwards and comes back on the way up.
 - On a phone every control is finger sized: the header's buttons, the tools, undo and redo at 40 to 44 pixels, and the selection bar's colours on a row of their own. The Colour switch keeps its name there too.
-- Bars, buttons and menus are filled panels with a fine edge in both looks, dark on black and white on the light board; Share is the one solid button.
+- Bars, buttons and menus are filled panels with a fine edge in both looks, dark on black and white with a soft shadow on the light board; Share is the one solid button.
+- On a phone a page reads edge to edge, its words on the same line as the header's.
 - The full keyboard set is behind the `?` button.
 
 ## Status
@@ -227,6 +228,20 @@ The app goes on Vercel, the sync server on Cloudflare, and the database stays on
 The motion and geometry live in named constants at the top of the engine (`MOTION`, `BOARD`, `LAYOUTS`), so every duration and curve has one place. Shapes come from the wordmark: page cards and the home screen's cards are cut with the bowl of its D, buttons and tools are rounded like its o, and arrowheads and the slanted shape lean at the angle of its x.
 
 The board carries no pattern of its own. Guides appear only where they help, under the hand while something is placed, and the panels around the board share one set of colours (`--panel-*` in `globals.css`) in both looks.
+
+### Layout
+
+Every screen is laid out from the same few values in `globals.css`, so nothing is placed by hand:
+
+- `--edge`: the distance from the window's sides to everything on it, 20 px on a phone growing to 48 px on a wide screen.
+- `--band-top`: the top row's inset, mirrored at the bottom, from 12 px to 28 px.
+- `--control-h`: one height, 40 px, for every button, tool, field and switch.
+- `--radius-control` and `--radius-panel`: a control's corner, and a panel's corner as the control's plus the panel's padding, so nested curves run parallel. Cards keep the cut of the wordmark's D (`--cut`).
+- `--gap-*`: spacing in steps of 4.
+
+Home, the landing page, sign-in, the account page and a surface all share one top row (`.topbar`, or the surface's `.chrome`): the wordmark on the left, the screen's own controls on the right, all centred on one line. A surface's header is a container that drops its words, then the wordmark, as its own width shrinks, with no script measuring it. At the bottom a single stack holds the tools, with whatever they or a pick open above them; on a phone every part of it takes the full width between the edges, and a pick's colours and actions share a grid of seven columns. The surface's chrome lives in `src/features/surface/chrome.css`.
+
+Inside a MeetSphere call the same rules apply to the frame the call gives the board: the edges tighten to 12 px, the surface's name moves into the header, and the tools fit the frame's width.
 
 ## Licence
 
