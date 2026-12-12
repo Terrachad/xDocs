@@ -197,14 +197,16 @@ test('an open surface nobody touches sends only pings, keeps its connection, and
   await owner.mouse.move(1, 1);
   await owner.waitForTimeout(1500);
   const opened = sockets.length;
-  const from = sockets[opened - 1]!.length;
+  const marks = sockets.map((sent) => sent.length);
 
   await owner.waitForTimeout(70_000);
   // The same connection all along, and nothing on it but pings: no presence renewals, no reconnecting.
+  // In development React mounts twice and drops one of its two connections, whichever opened first.
   expect(sockets).toHaveLength(opened);
-  const quiet = sockets[opened - 1]!.slice(from);
-  expect(quiet.length).toBeGreaterThanOrEqual(2);
-  expect(new Set(quiet)).toEqual(new Set(['ping']));
+  const live = sockets.map((sent, i) => sent.slice(marks[i])).filter((sent) => sent.length > 0);
+  expect(live).toHaveLength(1);
+  expect(live[0]!.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(live[0])).toEqual(new Set(['ping']));
 
   // Someone arriving after the quiet minute is still shown that Ada is here, and Ada sees her though she
   // never moves.
