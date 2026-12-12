@@ -9,6 +9,7 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 **Accounts and surfaces**
 - Sign up with email and password, or with GitHub and Google once their keys are set.
 - Your account page changes your name and password, signs you out everywhere else, and deletes the account with the surfaces you own.
+- Someone not signed in gets a landing page of their own: a board in small under the word Surfaces, what a surface holds (write it, draw it, link it), the templates, and the way in. Signed in, the same address is your surfaces.
 - Home leads with the word Surfaces and New surface beside it. Below are the templates, each pictured by what it holds, then every surface you own or were let into, as a card cut like an xDocs page with a miniature of its board: pages with their lines, notes in their colours. Opening a card grows it to fill the screen, its board coming up to meet you, until the surface takes over. Find one by name, sort by last change, name or creation, show yours or those shared with you, and pin the ones you use to the top.
 - A new surface's miniature is saved as soon as it opens, and going back home by Surfaces waits for it, so a fresh surface never shows up empty.
 - Start a surface empty or from a template: meeting notes, a project plan, a retrospective board, or the sample of five case pages.
@@ -26,6 +27,7 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 - Box selection, resize handles, alignment, front and back, copy, cut, paste, duplicate, nudge, and undo with redo.
 - No grid sits on the board. While something is moved, sized or drawn, small guide marks show in a field around the pointer, at steps that keep a steady size on screen however far you zoom, and a move settles onto them; Alt moves freely. They fade when you let go.
 - Picked things get a fine outline in the look's own ink; shapes are solid, and stickies lift off the light board.
+- Pick stickies and Write up turns them into a page under them: a bullet for each, read in rows from the top, named after the section they share and joined to it by a line. The page opens to be finished, and one undo takes it all back.
 - A right click, or a long press on a touch screen, picks a page card or anything else without opening it; the selection bar then renames, duplicates or deletes pages, and deleting a page asks first.
 - Zoom with a pinch, Ctrl + scroll or the zoom control. Move around with scroll, Space + drag or the middle mouse button.
 - On a touch screen a tap selects and brings up the selection bar (colour, front and back, duplicate, delete); a finger on something selected moves it and its handles resize it, a second tap writes in it, and a finger anywhere else moves the board. Two fingers pinch, and a drawing tool turns a finger into a pen.
