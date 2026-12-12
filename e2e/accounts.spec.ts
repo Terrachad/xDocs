@@ -3,9 +3,14 @@ import { expect, test } from '@playwright/test';
 const password = () => `pw-${Math.random().toString(36).slice(2, 12)}`;
 const email = (tag: string) => `${tag}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.test`;
 
-test('signed out, every screen leads to sign in', async ({ page }) => {
+test('signed out, the front door is the landing page and every other screen leads to sign in', async ({ page }) => {
   await page.goto('/');
-  await expect(page).toHaveURL(/\/sign-in\?next=%2F/);
+  await expect(page.getByRole('heading', { name: 'Pages and boards on one live surface.', level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Make an account' }).first()).toHaveAttribute('href', '/sign-in?mode=create');
+  await page.getByRole('navigation', { name: 'Account' }).getByRole('link', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.goto('/settings');
+  await expect(page).toHaveURL(/\/sign-in\?next=%2Fsettings/);
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   // No keys in the test server, so no third-party buttons.
   await expect(page.getByText(/Continue with/)).toHaveCount(0);

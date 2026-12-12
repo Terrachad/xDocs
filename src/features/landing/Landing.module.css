@@ -1,0 +1,743 @@
+/* The landing page: a board in small and the place's name set across it, then what a surface holds and the
+   way in. Black and white by default, as the surfaces are; with Colour on (html.is-vivid) the light board. */
+
+.lander {
+  --tone-lemon: var(--lemon);
+  --tone-coral: var(--coral);
+  --tone-sky: var(--sky);
+  --tone-mint: var(--mint);
+  --tone-lilac: var(--lilac);
+  --tone-tangerine: var(--tangerine);
+  --tone-ink: #141414;
+  --sheet: var(--paper);
+  --sheet-ink: #141414;
+  --sheet-line: rgba(20, 20, 20, 0.15);
+  --sheet-tick: var(--mint);
+  --picture: color-mix(in srgb, var(--sky) 70%, #fff);
+  --marker: var(--coral);
+  --sticky-line: rgba(20, 20, 20, 0.3);
+  --mark: color-mix(in srgb, var(--lemon) 80%, transparent);
+  --mini: var(--board-bg);
+  --shadow: drop-shadow(0 14px 22px rgba(20, 20, 20, 0.12));
+  --cut: 16px 44px 16px 16px;
+  --ease-out: cubic-bezier(0.16, 0.84, 0.24, 1);
+  --drift: cubic-bezier(0.45, 0.05, 0.4, 0.95);
+  --draw-curve: cubic-bezier(0.65, 0, 0.25, 1);
+  position: relative;
+  min-height: 100dvh;
+  padding: 0 var(--side);
+  overflow-x: clip;
+}
+
+:global(html:not(.is-vivid)) .lander {
+  --tone-lemon: var(--paper);
+  --tone-coral: var(--paper);
+  --tone-sky: var(--paper);
+  --tone-mint: var(--paper);
+  --tone-lilac: var(--paper);
+  --tone-tangerine: var(--paper);
+  --tone-ink: var(--paper);
+  --sheet-tick: #141414;
+  --picture: rgba(20, 20, 20, 0.13);
+  --marker: #141414;
+  --mark: rgba(255, 255, 255, 0.24);
+  --mini: #0a0a0a;
+  --shadow: none;
+}
+
+.bar {
+  position: absolute;
+  top: 28px;
+  right: var(--side);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  height: 44px;
+}
+
+.signIn {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--panel-line);
+  border-radius: 10px;
+  background: var(--panel-bg);
+  color: var(--board-fg);
+  font: 500 15px/1 var(--text);
+  text-decoration: none;
+  transition: background-color var(--hover-ms) var(--hover-curve);
+}
+
+.signIn:hover {
+  background: var(--panel-raise);
+}
+
+/* The opening: a few words and the way in on the left, a board alive on the right, and the name of the
+   place set across both, so large it runs over the picture. */
+.hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  grid-template-rows: 1fr auto;
+  column-gap: clamp(24px, 4vw, 72px);
+  min-height: min(860px, 100svh);
+  padding-top: 132px;
+  /* The word's difference blend needs the board behind it inside this group. */
+  background: var(--board-bg);
+}
+
+.heroText {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  padding-bottom: 40px;
+}
+
+.lede {
+  max-width: 17ch;
+  margin: 0;
+  font: 500 clamp(28px, 2.9vw, 48px)/1.12 var(--display);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+  animation: rise 800ms var(--ease-out) 120ms backwards;
+}
+
+.marked {
+  padding: 0 0.06em;
+  margin: 0 -0.06em;
+  background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 88% / 0% 0.4em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  animation: mark 900ms var(--ease-out) 900ms forwards;
+}
+
+.sub {
+  max-width: 36ch;
+  margin: 22px 0 0;
+  color: var(--board-muted);
+  font: 400 clamp(16px, 1.2vw, 19px)/1.55 var(--text);
+  text-wrap: pretty;
+  animation: rise 800ms var(--ease-out) 200ms backwards;
+}
+
+.start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 28px;
+  margin-top: 36px;
+  animation: rise 800ms var(--ease-out) 280ms backwards;
+}
+
+.new {
+  display: inline-flex;
+  align-items: center;
+  height: 58px;
+  padding: 0 30px;
+  border-radius: 14px;
+  background: var(--board-fg);
+  color: var(--board-bg);
+  font: 600 16px/1 var(--text);
+  text-decoration: none;
+  transition:
+    transform 400ms var(--ease-out),
+    background-color var(--hover-ms) var(--hover-curve);
+}
+
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--board-muted);
+  font: 500 15px/1 var(--text);
+  text-decoration: none;
+  transition: color var(--hover-ms) var(--hover-curve);
+}
+
+@media (hover: hover) {
+  .new:hover {
+    background: color-mix(in srgb, var(--board-fg) 86%, var(--board-bg));
+    transform: translateY(-3px);
+  }
+
+  .quiet:hover {
+    color: var(--board-fg);
+  }
+}
+
+.new:focus-visible,
+.quiet:focus-visible,
+.template:focus-visible {
+  outline: 3px solid var(--board-fg);
+  outline-offset: 4px;
+}
+
+/* The name, as wide as the screen. White over everything with difference blending: dark on the light
+   board, light on the dark one, and the other way round wherever it crosses a page or a note. */
+.word {
+  position: relative;
+  z-index: 2;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0 0 0 -0.045em;
+  color: #fff;
+  font: 500 min(17.6vw, 300px)/0.86 var(--display);
+  letter-spacing: -0.055em;
+  white-space: nowrap;
+  mix-blend-mode: difference;
+  pointer-events: none;
+  animation: word-in 1100ms var(--ease-out) 60ms backwards;
+}
+
+/* The picture: layers lean after the pointer by depth, come in one after another, then float. */
+.heroArt {
+  --px: 0;
+  --py: 0;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  margin-right: calc(var(--side) * -0.5);
+}
+
+.heroSvg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 600px;
+  overflow: visible;
+}
+
+.depth1,
+.depth2,
+.depth3 {
+  transition: transform 900ms var(--ease-out);
+}
+
+.depth1 {
+  transform: translate(calc(var(--px) * -6px), calc(var(--py) * -4px));
+}
+
+.depth2 {
+  transform: translate(calc(var(--px) * -13px), calc(var(--py) * -9px));
+}
+
+.depth3 {
+  transform: translate(calc(var(--px) * -22px), calc(var(--py) * -15px));
+}
+
+.pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pop 1000ms var(--ease-out) var(--d, 0ms) backwards;
+}
+
+.float1 {
+  animation: float 7s var(--drift) infinite alternate;
+}
+
+.float2 {
+  animation: float 8.5s var(--drift) -2s infinite alternate-reverse;
+}
+
+.float3 {
+  animation: float 6.2s var(--drift) -4s infinite alternate;
+}
+
+.sheet {
+  fill: var(--sheet);
+  filter: var(--shadow);
+}
+
+.sheetInk {
+  fill: var(--sheet-ink);
+}
+
+.sheetLine {
+  fill: var(--sheet-line);
+}
+
+.sheetTick {
+  fill: var(--sheet-tick);
+}
+
+.sheetBox,
+.sheetTable {
+  fill: none;
+  stroke: var(--sheet-line);
+  stroke-width: 1.5;
+}
+
+.sheetRule {
+  fill: none;
+  stroke: var(--sheet-line);
+  stroke-width: 1.2;
+}
+
+.sheetPicture {
+  fill: var(--picture);
+}
+
+.sticky {
+  filter: var(--shadow);
+}
+
+.lemon {
+  fill: var(--tone-lemon);
+}
+
+.coral {
+  fill: var(--tone-coral);
+}
+
+.sky {
+  fill: var(--tone-sky);
+}
+
+.stickyLine {
+  fill: var(--sticky-line);
+}
+
+.link,
+.linkHead {
+  fill: none;
+  stroke: var(--board-fg);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.link {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 1100ms var(--draw-curve) 1000ms forwards;
+}
+
+.linkHead {
+  opacity: 0;
+  animation: appear 300ms var(--ease-out) 2000ms forwards;
+}
+
+.ink {
+  fill: none;
+  stroke: var(--marker);
+  stroke-width: 5;
+  stroke-linecap: round;
+  opacity: 0.85;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 900ms var(--draw-curve) 1600ms forwards;
+}
+
+.pointer {
+  stroke: var(--board-bg);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.lilacFill {
+  fill: var(--tone-lilac);
+}
+
+.mintFill {
+  fill: var(--tone-mint);
+}
+
+.cursorA {
+  animation: wander-a 12s var(--drift) infinite;
+}
+
+.cursorB {
+  animation: wander-b 15s var(--drift) -5s infinite;
+}
+
+/* What a surface holds: three words, the middle one solid and the two around it drawn in outline. */
+.beats {
+  display: grid;
+  gap: clamp(28px, 4vw, 56px);
+  padding-top: clamp(96px, 12vw, 180px);
+}
+
+.beat {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 16px 48px;
+}
+
+.beatWord {
+  margin: 0;
+  color: transparent;
+  font: 500 clamp(56px, 10vw, 180px)/0.9 var(--display);
+  letter-spacing: -0.055em;
+  -webkit-text-stroke: 1.5px var(--board-fg);
+}
+
+.beat[data-beat='1'] .beatWord {
+  padding-left: 0.6em;
+  color: var(--board-fg);
+  -webkit-text-stroke: 0;
+}
+
+.beat[data-beat='2'] .beatWord {
+  padding-left: 1.2em;
+}
+
+.beatText {
+  max-width: 34ch;
+  margin: 0 0 0.6em;
+  color: var(--board-muted);
+  font: 400 clamp(16px, 1.2vw, 19px)/1.55 var(--text);
+  text-wrap: pretty;
+}
+
+.part {
+  padding-top: clamp(96px, 12vw, 180px);
+}
+
+.partTitle {
+  max-width: 28ch;
+  margin: 0 0 28px;
+  font: 500 clamp(22px, 2.2vw, 34px)/1.2 var(--display);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.templates {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.template {
+  --tint: var(--lemon);
+  display: grid;
+  grid-template-rows: 1fr auto;
+  height: 100%;
+  min-height: 260px;
+  overflow: hidden;
+  border: 1px solid var(--panel-line);
+  border-radius: var(--cut);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
+  color: var(--board-fg);
+  text-decoration: none;
+  transition:
+    transform 500ms var(--ease-out),
+    border-radius 500ms var(--ease-out);
+}
+
+.template[data-template='plan'] {
+  --tint: var(--sky);
+}
+
+.template[data-template='retro'] {
+  --tint: var(--mint);
+}
+
+.template[data-template='sample'] {
+  --tint: var(--coral);
+}
+
+.templateArt {
+  display: flex;
+  align-items: flex-end;
+  min-height: 0;
+  padding: 22px 22px 0;
+  overflow: hidden;
+  background: var(--mini);
+}
+
+:global(html.is-vivid) .templateArt {
+  background: color-mix(in srgb, var(--tint) 26%, var(--board-bg));
+}
+
+.templateText {
+  display: grid;
+  gap: 4px;
+  padding: 14px 18px 16px;
+  border-top: 1px solid var(--panel-line);
+}
+
+.templateName {
+  font: 500 16px/1.2 var(--display);
+  letter-spacing: -0.015em;
+}
+
+.templateHint {
+  color: var(--board-muted);
+  font: 400 13px/1.35 var(--text);
+}
+
+@media (hover: hover) {
+  .template:hover {
+    transform: translateY(-4px);
+    border-radius: 16px 64px 16px 16px;
+  }
+}
+
+.closing {
+  display: grid;
+  justify-items: start;
+  gap: 28px;
+  padding-top: clamp(96px, 12vw, 180px);
+}
+
+.closingLine {
+  margin: 0;
+  font: 500 clamp(40px, 6vw, 104px)/0.95 var(--display);
+  letter-spacing: -0.045em;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 28px;
+  margin-top: clamp(80px, 10vw, 140px);
+  padding: 22px 0 30px;
+  border-top: 1px solid var(--panel-line);
+  color: var(--board-muted);
+  font-size: 13px;
+}
+
+.foot span:first-child {
+  color: var(--board-fg);
+  font: 500 13px/1.4 var(--display);
+}
+
+.foot a {
+  margin-left: auto;
+  color: var(--board-fg);
+  text-decoration: none;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+@keyframes word-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.2em);
+    letter-spacing: -0.02em;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.94);
+  }
+}
+
+@keyframes float {
+  from {
+    transform: translateY(-5px);
+  }
+
+  to {
+    transform: translateY(6px);
+  }
+}
+
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes appear {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mark {
+  to {
+    background-size: 100% 0.4em;
+  }
+}
+
+@keyframes wander-a {
+  0%,
+  100% {
+    transform: translate(196px, 132px);
+  }
+
+  30% {
+    transform: translate(250px, 238px);
+  }
+
+  55% {
+    transform: translate(150px, 290px);
+  }
+
+  80% {
+    transform: translate(214px, 176px);
+  }
+}
+
+@keyframes wander-b {
+  0%,
+  100% {
+    transform: translate(478px, 318px);
+  }
+
+  35% {
+    transform: translate(520px, 236px);
+  }
+
+  65% {
+    transform: translate(436px, 372px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lede,
+  .sub,
+  .start,
+  .word,
+  .pop,
+  .float1,
+  .float2,
+  .float3,
+  .cursorA,
+  .cursorB {
+    animation: none;
+  }
+
+  .cursorA {
+    transform: translate(196px, 132px);
+  }
+
+  .cursorB {
+    transform: translate(478px, 318px);
+  }
+
+  .link,
+  .ink {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+
+  .linkHead {
+    animation: none;
+    opacity: 1;
+  }
+
+  .marked {
+    animation: none;
+    background-size: 100% 0.4em;
+  }
+}
+
+@media (max-width: 1100px) {
+  .templates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    min-height: 0;
+    padding-top: 112px;
+  }
+
+  .heroText {
+    grid-row: 1;
+    padding-bottom: 8px;
+  }
+
+  .heroArt {
+    grid-column: 1;
+    grid-row: 2;
+    width: min(100%, 560px);
+    margin: 0 auto;
+  }
+
+  .word {
+    grid-row: 3;
+    margin-top: -0.5em;
+  }
+
+  .beat {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .beat[data-beat='1'] .beatWord,
+  .beat[data-beat='2'] .beatWord {
+    padding-left: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .bar {
+    top: 12px;
+    gap: 14px;
+  }
+
+  .signIn {
+    height: 38px;
+    padding: 0 14px;
+    font-size: 14px;
+  }
+
+  .hero {
+    padding-top: 92px;
+  }
+
+  .start {
+    margin-top: 28px;
+    gap: 6px 20px;
+  }
+
+  .new {
+    justify-content: center;
+    width: 100%;
+    height: 54px;
+  }
+
+  .word {
+    font-size: 16.6vw;
+  }
+
+  .templates {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 64%;
+    gap: 12px;
+    margin: 0 calc(var(--side) * -1);
+    padding: 0 var(--side) 8px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 0 var(--side);
+    scrollbar-width: none;
+  }
+
+  .templates::-webkit-scrollbar {
+    display: none;
+  }
+
+  .templates > li {
+    scroll-snap-align: start;
+  }
+
+  .template {
+    min-height: 212px;
+  }
+
+  .closing {
+    justify-items: stretch;
+  }
+}

@@ -67,9 +67,11 @@ test('signing out everywhere else ends the other session, and signing in there a
   await b.getByRole('button', { name: 'Sign out everywhere else' }).click();
   await expect(b.getByText('Done. Only this browser is signed in.')).toBeVisible();
 
-  // The first browser still holds a cookie for the session that ended.
+  // The first browser still holds a cookie for the session that ended: it is signed out, so the front door
+  // is the landing page.
   await a.reload();
-  await expect(a).toHaveURL(/\/sign-in/);
+  await expect(a.getByRole('heading', { name: 'Pages and boards on one live surface.', level: 1 })).toBeVisible();
+  await a.goto('/sign-in');
   await a.getByLabel('Email').fill(email);
   await a.getByLabel(/^Password/).fill(password);
   await a.keyboard.press('Enter');
