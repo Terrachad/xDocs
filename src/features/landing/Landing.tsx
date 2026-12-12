@@ -28,13 +28,15 @@ const BEATS = [
 export function Landing() {
   return (
     <main className={styles.lander}>
-      <Wordmark />
-      <nav className={styles.bar} aria-label="Account">
-        <ModeSwitch />
-        <Link href="/sign-in" className={styles.signIn}>
-          Sign in
-        </Link>
-      </nav>
+      <header className="topbar">
+        <Wordmark />
+        <nav className="topbar-end" aria-label="Account">
+          <ModeSwitch />
+          <Link href="/sign-in" className={styles.signIn}>
+            Sign in
+          </Link>
+        </nav>
+      </header>
 
       <section className={styles.hero}>
         <div className={styles.heroText}>

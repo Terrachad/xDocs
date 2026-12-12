@@ -4,13 +4,14 @@
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: 120px var(--side) 64px;
+  padding: calc(var(--band-top) + var(--control-h) + var(--gap-12)) var(--edge) var(--gap-12);
 }
 
 .page {
+  box-sizing: border-box;
   width: min(560px, 100%);
   padding: clamp(28px, 4vw, 48px);
-  border-radius: 18px;
+  border-radius: var(--radius-card);
   background: var(--paper);
   color: var(--ink);
   box-shadow: var(--page-edge);
@@ -153,5 +154,20 @@
   .provider:hover {
     background: var(--ink);
     color: var(--paper);
+  }
+}
+
+/* On a phone the sheet runs edge to edge from under the top row, its words on the same line as the wordmark. */
+@media (max-width: 640px) {
+  .board {
+    place-items: start stretch;
+    padding: calc(var(--band-top) + var(--control-h) + var(--gap-6)) 0 0;
+  }
+
+  .page {
+    width: 100%;
+    min-height: calc(100dvh - var(--band-top) - var(--control-h) - var(--gap-6));
+    padding: var(--gap-8) var(--edge) var(--gap-12);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
   }
 }

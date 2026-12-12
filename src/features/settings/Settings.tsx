@@ -49,7 +49,9 @@ export function Settings({ name, email, hasPassword }: { name: string; email: st
 
   return (
     <main className={sheet.board}>
-      <Wordmark />
+      <header className="topbar">
+        <Wordmark />
+      </header>
       <div className={`${sheet.page} ${styles.page}`}>
         <Link href="/" className={styles.back}>
           Surfaces

@@ -18,7 +18,9 @@ export default async function JoinPage({ params }: Props) {
   if (surfaceId) redirect(`/s/${surfaceId}`);
   return (
     <main className={styles.page}>
-      <Wordmark />
+      <header className="topbar">
+        <Wordmark />
+      </header>
       <h1 className={styles.title}>This link no longer opens anything</h1>
       <p className={styles.text}>Its owner may have turned it off. Ask them for a new one.</p>
       <Link href="/" className={styles.home}>

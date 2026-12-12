@@ -3,7 +3,7 @@
   display: grid;
   align-content: center;
   gap: 18px;
-  padding: 120px var(--side) 64px;
+  padding: calc(var(--band-top) + var(--control-h) + var(--gap-12)) var(--edge) var(--gap-12);
 }
 
 .title {

@@ -17,12 +17,11 @@
   --sticky-line: rgba(20, 20, 20, 0.3);
   --mini: var(--board-bg);
   --shadow: drop-shadow(0 10px 16px rgba(20, 20, 20, 0.12));
-  --cut: 16px 44px 16px 16px;
   --ease-out: cubic-bezier(0.16, 0.84, 0.24, 1);
   --open-ms: 460ms;
   position: relative;
   min-height: 100dvh;
-  padding: 0 var(--side);
+  padding: 0 var(--edge);
   overflow-x: clip;
 }
 
@@ -40,29 +39,17 @@
   --shadow: none;
 }
 
-/* The top row: the wordmark (its own component) on the left, the mode and the account on the right. */
-.bar {
-  position: absolute;
-  top: 28px;
-  right: var(--side);
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: 22px;
-  height: 44px;
-}
-
 .mode {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  height: 44px;
-  min-width: 44px;
+  height: var(--control-h);
+  min-width: var(--control-h);
   padding: 0;
   border: 0;
   background: none;
   color: var(--board-fg);
-  font: 500 15px/1 var(--text);
+  font: 500 var(--chrome-text)/1 var(--text);
   cursor: pointer;
 }
 
@@ -102,11 +89,11 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--control-h);
   padding: 0 5px;
   margin: 0 -5px;
   color: var(--board-fg);
-  font-size: 15px;
+  font-size: var(--chrome-text);
   font-weight: 500;
   text-decoration: none;
 }
@@ -138,13 +125,13 @@
 }
 
 .signOut {
-  min-height: 44px;
+  min-height: var(--control-h);
   padding: 0 4px;
   margin: 0 -4px;
   border: 0;
   background: none;
   color: var(--board-muted);
-  font: 500 15px/1 var(--text);
+  font: 500 var(--chrome-text)/1 var(--text);
   cursor: pointer;
   transition: color var(--hover-ms) var(--hover-curve);
 }
@@ -158,8 +145,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
-  gap: 24px 48px;
-  padding-top: 136px;
+  gap: var(--gap-6) var(--gap-12);
+  padding-top: calc(var(--band-top) + var(--control-h) + clamp(48px, 6vw, 96px));
 }
 
 .title {
@@ -190,7 +177,7 @@
   height: 56px;
   padding: 0 28px 0 22px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--radius-panel);
   background: var(--board-fg);
   color: var(--board-bg);
   font: 500 16px/1 var(--text);
@@ -459,10 +446,10 @@
 .find {
   flex: 1 1 260px;
   max-width: 380px;
-  height: 44px;
-  padding: 0 16px;
+  height: var(--control-h);
+  padding: 0 var(--gap-4);
   border: 1px solid var(--panel-line);
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   background: var(--panel-bg);
   color: var(--board-fg);
   font: 400 15px/1 var(--text);
@@ -513,10 +500,10 @@
 }
 
 .sort select {
-  height: 44px;
-  padding: 0 12px;
+  height: var(--control-h);
+  padding: 0 var(--gap-3);
   border: 1px solid var(--panel-line);
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   background: var(--panel-bg);
   color: var(--board-fg);
   font: 500 14px/1 var(--text);
@@ -842,16 +829,10 @@
 @media (max-width: 860px) {
   .head {
     grid-template-columns: minmax(0, 1fr);
-    padding-top: 112px;
   }
 }
 
 @media (max-width: 640px) {
-  .bar {
-    top: 12px;
-    gap: 14px;
-  }
-
   .mode {
     gap: 8px;
     font-size: 13px;
@@ -871,8 +852,7 @@
   }
 
   .head {
-    gap: 18px;
-    padding-top: 92px;
+    gap: var(--gap-4);
   }
 
   .title {
@@ -905,11 +885,11 @@
     grid-auto-flow: column;
     grid-auto-columns: 64%;
     gap: 12px;
-    margin: 0 calc(var(--side) * -1);
-    padding: 0 var(--side) 8px;
+    margin: 0 calc(var(--edge) * -1);
+    padding: 0 var(--edge) 8px;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
-    scroll-padding: 0 var(--side);
+    scroll-padding: 0 var(--edge);
     scrollbar-width: none;
   }
 

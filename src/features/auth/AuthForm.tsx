@@ -76,7 +76,9 @@ export function AuthForm({ mode, returnTo, providers, guestAllowed = false }: Au
 
   return (
     <main className={styles.board}>
-      <Wordmark />
+      <header className="topbar">
+        <Wordmark />
+      </header>
       <form className={styles.page} onSubmit={submit}>
         <h1 className={styles.title}>{text.title}</h1>
         <p className={styles.lede}>{text.lede}</p>

@@ -20,13 +20,34 @@
   --display: var(--font-unbounded), system-ui, sans-serif;
   --text: var(--font-onest), system-ui, sans-serif;
   --stroke: 2.25px;
-  --side: clamp(20px, 3.2vw, 48px);
   --page-edge: none;
+  /* One layout for every screen, from a phone to a wide desktop. The edge is the distance from the window's
+     sides to everything on it; the band is the top row's inset, mirrored at the bottom; every control is one
+     height. Gaps step by 4. A panel's corner is its controls' corner plus the panel's padding, so the two
+     curves run parallel. */
+  --edge: clamp(20px, 2.6vw, 48px);
+  --band-top: clamp(12px, 1.5vw, 28px);
+  --control-h: 40px;
+  --mark-h: clamp(15px, 1.05vw, 20px);
+  --chrome-text: 14px;
+  --gap-1: 4px;
+  --gap-2: 8px;
+  --gap-3: 12px;
+  --gap-4: 16px;
+  --gap-6: 24px;
+  --gap-8: 32px;
+  --gap-12: 48px;
+  --radius-control: 10px;
+  --panel-pad: 4px;
+  --radius-panel: calc(var(--radius-control) + var(--panel-pad));
+  --radius-card: 16px;
+  --cut: var(--radius-card) 44px var(--radius-card) var(--radius-card);
   /* Panels: the bars, buttons, cards and menus that sit on a board. */
   --panel-bg: #161616;
   --panel-raise: #242424;
   --panel-line: rgba(255, 255, 255, 0.12);
-  --panel-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  /* On black a shadow shows only where a panel crosses a white page, as a smudge: black and white has none. */
+  --panel-shadow: none;
 }
 
 /* Colour, when switched on: a warm light board. Without it, xDocs' own black and white. */
@@ -201,3 +222,30 @@ kbd {
   }
 }
 
+/* The top row every screen shares: the wordmark on the left, the screen's own links and controls on the right,
+   all centred on one line at the band's inset from the top and the edge from the sides. */
+.topbar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-4);
+  box-sizing: content-box;
+  height: var(--control-h);
+  padding: var(--band-top) var(--edge) 0;
+}
+
+.topbar-end {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-6);
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .topbar-end {
+    gap: var(--gap-3);
+  }
+}

@@ -15,19 +15,21 @@ export function Home({ name, surfaces }: { name: string; surfaces: SurfaceSummar
   const count = surfaces.length;
   return (
     <main className={styles.home}>
-      <Wordmark />
-      <nav className={styles.bar} aria-label="Account">
-        <ModeSwitch />
-        <a href="/settings" className={styles.account} aria-label={name} title="Your account">
-          <span className={styles.avatar} aria-hidden="true">
-            {first.slice(0, 1).toUpperCase()}
-          </span>
-          <span className={styles.accountName} aria-hidden="true">
-            {name}
-          </span>
-        </a>
-        <SignOut />
-      </nav>
+      <header className="topbar">
+        <Wordmark />
+        <nav className="topbar-end" aria-label="Account">
+          <ModeSwitch />
+          <a href="/settings" className={styles.account} aria-label={name} title="Your account">
+            <span className={styles.avatar} aria-hidden="true">
+              {first.slice(0, 1).toUpperCase()}
+            </span>
+            <span className={styles.accountName} aria-hidden="true">
+              {name}
+            </span>
+          </a>
+          <SignOut />
+        </nav>
+      </header>
 
       <header className={styles.head}>
         <h1 className={styles.title}>Surfaces</h1>
@@ -76,7 +78,9 @@ export function Home({ name, surfaces }: { name: string; surfaces: SurfaceSummar
         ) : (
           <div className={styles.empty}>
             <p className={styles.emptyTitle}>Nothing here yet.</p>
-            <p className={styles.emptyText}>Start a blank surface or one of the templates above. Each holds its pages, its boards and everyone working on them.</p>
+            <p className={styles.emptyText}>
+              Start a blank surface or one of the templates above. Each holds its pages, its boards and everyone working on them.
+            </p>
           </div>
         )}
       </section>
