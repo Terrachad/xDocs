@@ -65,6 +65,11 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 - People who may only comment can do exactly that: they read everything, leave and answer comments, and change nothing else. Viewers read comments.
 - New comments reach everyone on the surface as they are posted.
 
+**In a MeetSphere call**
+- A call opens a board for everyone in it: the meeting's own board, or a page or board pasted from xDocs. Whoever opens the meeting's board needs an xDocs account; everyone else in the call edits it, guests included, under their call names, and each pointer carries its person's voice bar.
+- Everyone in the call sees the same board in one look. Whoever opens it first gives it their look, and the Colour switch in the call changes it for everyone; in black and white the board takes the call's tile colour.
+- The board fits whatever frame the call gives it, down to a small phone: the board sits between its own header and dock, undo and redo move behind More when the frame is narrow, and the board's name leaves a frame held sideways.
+
 **Throughout**
 - Laid out for every screen: phones upright and on their side, tablets both ways, laptops and wide desktops, checked screen by screen in each.
 - Deleting a surface, a page, a comment or the account asks first, in the app's own dialog; the safe answer is the default.
