@@ -141,7 +141,7 @@ const LAYOUTS = {
   },
   phone: {
     pageWidth: 0, side: 16, pageTop: 68, pageBottom: 88, cardRatio: 1.18,
-    pad: [48, 22, 64], type: [32, 21, 17], fit: [76, 16, 92, 16], outlineGap: 0, outlineRoom: Infinity,
+    pad: [48, 20, 64], type: [32, 21, 17], fit: [76, 20, 92, 20], outlineGap: 0, outlineRoom: Infinity,
     buttonHeight: 40, toolSize: 40,
   },
 };
@@ -160,9 +160,10 @@ const SPACE_TOOLS = [
   { tool: 'board', key: 'b', label: 'Board inside this board' },
   { tool: 'comment', key: 'c', label: 'Comment, then click where it belongs' },
 ];
-// On a phone the dock keeps these in reach; the other tools wait behind More, with their names.
-const PHONE_FIRST = new Set(['select', 'sticky', 'shape', 'pen', 'text']);
-const SHEET_NAMES = { connector: 'Connector', section: 'Section', marker: 'Highlighter', sticker: 'Sticker', image: 'Image', board: 'Board', comment: 'Comment', page: 'New page' };
+// On a phone the dock keeps these in reach, on a board and on a page; the other tools wait behind More,
+// with their names.
+const PHONE_FIRST = { board: new Set(['select', 'sticky', 'shape', 'pen', 'text']), page: new Set(['select', 'insert', 'blocks']) };
+const SHEET_NAMES = { connector: 'Connector', section: 'Section', pen: 'Pen', marker: 'Highlighter', sticky: 'Sticky', sticker: 'Sticker', image: 'Image', board: 'Board', comment: 'Comment', page: 'New page' };
 
 // What someone who may only comment can pick on a board.
 const COMMENT_TOOLS = [SPACE_TOOLS[0], SPACE_TOOLS[SPACE_TOOLS.length - 1]];
@@ -278,7 +279,6 @@ toolSheet.setAttribute('role', 'group');
 toolSheet.setAttribute('aria-label', 'More tools');
 toolTray.after(toolSheet);
 const modeSwitch = host.querySelector('.mode-switch');
-const chromeActions = host.querySelector('.chrome-actions');
 const closeButton = host.querySelector('.close-button');
 const selectionBar = host.querySelector('.selection-bar');
 const zoomControl = host.querySelector('.zoom-control');
@@ -594,12 +594,21 @@ function setHover(i, on) {
   labelEls[i].classList.toggle('is-hover', active);
 }
 
+// The page's own measures go on the root element for the stylesheet; they leave with the surface, so the next
+// screen never inherits them.
+const rootVars = new Set();
+function setRootVar(name, value) {
+  root.style.setProperty(name, value);
+  rootVars.add(name);
+}
+
 function measureLayout() {
   const vw = root.clientWidth;
   const vh = window.innerHeight;
   const kind = vw < 720 ? 'phone' : vw < 1200 ? 'tablet' : 'desktop';
   const L = LAYOUTS[kind];
-  const W = kind === 'phone' ? vw - 16 : Math.min(L.pageWidth, vw - 2 * L.side);
+  // A phone reads a page edge to edge, its words on the same edge as the header's.
+  const W = kind === 'phone' ? vw : Math.min(L.pageWidth, vw - 2 * L.side);
   root.classList.remove('kind-desktop', 'kind-tablet', 'kind-phone');
   root.classList.add(`kind-${kind}`);
   const vars = {
@@ -611,18 +620,12 @@ function measureLayout() {
     '--t-title': `${L.type[0]}px`,
     '--t-head': `${L.type[1]}px`,
     '--t-body': `${L.type[2]}px`,
-    '--side': `${L.side}px`,
     '--page-top': `${L.pageTop}px`,
-    '--button-h': `${L.buttonHeight}px`,
-    '--button-radius': `${Math.round(L.buttonHeight * MARK.oRadiusOverHeight)}px`,
-    '--tool-size': `${L.toolSize}px`,
-    '--tool-radius': `${Math.round(L.toolSize * MARK.oRadiusOverHeight)}px`,
-    '--toolbar-radius': `${Math.round((L.toolSize + 12) * MARK.oRadiusOverHeight)}px`,
     '--lift-px': `${MOTION.hoverLiftPx}px`,
     '--block-h': `${Math.round(W * PAGE_MARKS.blockHeight)}px`,
     '--page-sticky': `${Math.round(W * PAGE_MARKS.stickySize)}px`,
   };
-  for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
+  for (const [name, value] of Object.entries(vars)) setRootVar(name, value);
 
   sheetEls.forEach((sheet, i) => {
     if (cardEls[i].style.display === 'none') return;
@@ -632,7 +635,7 @@ function measureLayout() {
 
   const pageLeft = Math.round((vw - W) / 2);
   const outlineFits = kind === 'desktop' && vw - (pageLeft + W) >= L.outlineRoom;
-  root.style.setProperty('--outline-left', `${pageLeft + W + L.outlineGap}px`);
+  setRootVar('--outline-left', `${pageLeft + W + L.outlineGap}px`);
 
   const previousWidth = layout ? layout.W : W;
   layout = { kind, L, vw, vh, W, clipHeight: Math.round(W * L.cardRatio), pageLeft, pageTop: L.pageTop, outlineFits };
@@ -1107,11 +1110,13 @@ function spaceBounds(id) {
   const W = layout.W;
   const rects = spaceData(id).items.filter((item) => item.type !== 'link').map((item) => itemRect(id, item));
   if (id === ROOT) {
+    // In a call the surface's name stands in the header, not across the board, so it takes no room here.
+    const inCall = root.classList.contains('in-call');
     const titleWidth = layout.kind === 'phone' ? W * 1.3 : W * 2.4;
-    rects.push({ x: 0, y: 0, w: titleWidth, h: W * BOARD.titleHeight });
+    if (!inCall) rects.push({ x: 0, y: 0, w: titleWidth, h: W * BOARD.titleHeight });
     doc.cards.forEach((c) => rects.push({ x: c.x, y: c.y, w: W, h: layout.clipHeight + W * (BOARD.labelGap + BOARD.labelHeight) }));
     // A surface with nothing on it yet keeps room under its title, so the title stays a title.
-    if (rects.length === 1) rects.push({ x: 0, y: 0, w: layout.kind === 'phone' ? titleWidth : W * BOARD.emptyBounds[0] * 2, h: W * (BOARD.titleHeight + BOARD.emptyBounds[1]) });
+    if (!inCall && rects.length === 1) rects.push({ x: 0, y: 0, w: layout.kind === 'phone' ? titleWidth : W * BOARD.emptyBounds[0] * 2, h: W * (BOARD.titleHeight + BOARD.emptyBounds[1]) });
   }
   if (!rects.length) return { x: 0, y: 0, w: W * BOARD.emptyBounds[0], h: W * BOARD.emptyBounds[1], empty: true };
   const minX = Math.min(...rects.map((r) => r.x));
@@ -1600,8 +1605,10 @@ function updateChrome() {
     closeButton.setAttribute('aria-label', label);
     closeButton.title = `${label} (Esc)`;
   }
-  placeTitle.textContent = inBoard ? spaceData(activeId).title : '';
-  placeTitle.style.visibility = inBoard && !reading ? '' : 'hidden';
+  // In a call the header names the surface too, since the board doesn't show its title there.
+  const inCall = root.classList.contains('in-call');
+  placeTitle.textContent = inBoard ? spaceData(activeId).title : inCall ? spaceData(ROOT).title : '';
+  placeTitle.style.visibility = (inBoard || inCall) && !reading ? '' : 'hidden';
   const unnamed = spaceData(ROOT).title === NEW_SURFACE_TITLE;
   boardTitle.classList.toggle('is-untitled', unnamed && document.activeElement !== boardTitle);
   emptyState.textContent = unnamed && canRename && !viewOnly && !inBoard ? 'An empty board. Name it at the top, then pick a tool below.' : 'An empty board. Pick a tool below and start.';
@@ -1621,38 +1628,6 @@ function updateChrome() {
   toolTray.style.opacity = '';
   if (mode !== 'board') sendCursor(null);
   renderPeers();
-  placeHeader();
-}
-
-// The way to every surface fits the room it has: on a phone the row it shares with the actions, on a tablet
-// the gap between the wordmark and the actions, on a desktop's page the margin beside the page. Short of
-// room, a tablet's actions give up their words first, then the label is cut short; nothing lies over the page.
-function placeHeader() {
-  if (!layout) return;
-  const reading = root.classList.contains('is-reading-page');
-  backButton.style.maxWidth = '';
-  backButton.classList.remove('is-tight');
-  chromeActions.classList.remove('is-compact');
-  let room = null;
-  if (layout.kind === 'phone') room = chromeActions.getBoundingClientRect().left - backButton.getBoundingClientRect().left - 10;
-  else if (layout.kind === 'tablet') {
-    const gap = () => chromeActions.getBoundingClientRect().left - backButton.getBoundingClientRect().left - 12;
-    // Short of room, the actions keep their icons and give up their words before the way back is cut.
-    if (gap() < backButton.offsetWidth) chromeActions.classList.add('is-compact');
-    room = gap();
-  }
-  else if (layout.kind === 'desktop' && reading) room = layout.pageLeft - backButton.getBoundingClientRect().left - 14;
-  if (room !== null) {
-    if (backButton.offsetWidth > room) backButton.classList.add('is-tight');
-    backButton.style.maxWidth = `${Math.max(72, Math.floor(room))}px`;
-  }
-}
-
-if (typeof ResizeObserver !== 'undefined') {
-  const headerWatch = new ResizeObserver(() => placeHeader());
-  headerWatch.observe(chromeActions);
-  headerWatch.observe(backButton);
-  cleanups.push(() => headerWatch.disconnect());
 }
 
 function backTarget() {
@@ -2396,11 +2371,12 @@ function buildToolbar(set) {
   toolbar.replaceChildren();
   toolTray.replaceChildren();
   toolbar.setAttribute('aria-label', set === PAGE_TOOLS ? 'Page tools' : 'Board tools');
-  const docked = Boolean(layout && layout.kind === 'phone' && (set === SPACE_TOOLS || set === ROOT_TOOLS));
+  const first = set === PAGE_TOOLS ? PHONE_FIRST.page : set === SPACE_TOOLS || set === ROOT_TOOLS ? PHONE_FIRST.board : null;
+  const docked = Boolean(layout && layout.kind === 'phone' && first);
   root.classList.toggle('has-dock', docked);
-  const rest = docked ? set.filter((entry) => !PHONE_FIRST.has(entry.tool)) : [];
+  const rest = docked ? set.filter((entry) => !first.has(entry.tool)) : [];
   const iconOf = (entry) => (entry.tool === 'shape' ? `shape-${shapeKind}` : entry.tool === 'connector' ? `connector-${connectorStyle}` : entry.tool);
-  for (const entry of docked ? set.filter((item) => PHONE_FIRST.has(item.tool)) : set) {
+  for (const entry of docked ? set.filter((item) => first.has(item.tool)) : set) {
     const button = element('button');
     button.type = 'button';
     button.dataset.tool = entry.tool;
@@ -3423,14 +3399,14 @@ function buildSelectionBar() {
       barButton('remove', 'remove', cards.length === 1 ? 'Delete page' : 'Delete pages'),
     ));
   }
-  if (items.length && activeId === ROOT && items.some((it) => it.type === 'sticky')) {
-    const writing = barButton('write-up', 'write-up', 'Write up as a page');
-    writing.classList.add('has-words');
-    writing.insertAdjacentHTML('beforeend', '<span>Write up</span>');
-    selectionBar.append(barGroup(writing));
-  }
   if (items.length) {
+    const writing = activeId === ROOT && items.some((it) => it.type === 'sticky') ? barButton('write-up', 'write-up', 'Write up as a page') : null;
+    if (writing) {
+      writing.classList.add('has-words');
+      writing.insertAdjacentHTML('beforeend', '<span>Write up</span>');
+    }
     selectionBar.append(barGroup(
+      ...(writing ? [writing] : []),
       barButton('front', 'front', 'Bring to front'),
       barButton('back', 'back', 'Send to back'),
       barButton('duplicate', 'duplicate', 'Duplicate (Ctrl+D)'),
@@ -8088,7 +8064,6 @@ function relayout() {
   mountChildren(activeId === ROOT || mode === 'reading' ? ROOT : activeId);
   syncInsertButton();
   buildToolbar(currentTools());
-  placeHeader();
 }
 
 let resizeTimer = 0;
@@ -8185,6 +8160,7 @@ function destroy() {
   if (unsubscribeStore) unsubscribeStore();
   cleanups.splice(0).forEach((undo) => undo());
   root.className = classesBefore;
+  for (const name of rootVars) root.style.removeProperty(name);
   // The mode outlives the surface: a switch made here holds on the screen that comes next.
   root.classList.toggle('is-vivid', vivid);
   document.body.style.height = '';

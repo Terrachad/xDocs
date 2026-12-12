@@ -768,18 +768,6 @@ html.tool-select .board-block .thumb {
 .board-block-title:empty::before {
   content: "Name this board";
 }
-
-.place {
-  position: absolute;
-  left: 50%;
-  top: 40px;
-  margin: 0;
-  font: 500 15px/20px var(--text);
-  color: var(--board-fg);
-  white-space: nowrap;
-  transform: translateX(-50%);
-}
-
 .empty-board {
   position: fixed;
   inset: 0;
@@ -787,7 +775,7 @@ html.tool-select .board-block .thumb {
   display: grid;
   place-items: center;
   margin: 0;
-  padding: 0 var(--side);
+  padding: 0 var(--edge);
   font-size: 17px;
   text-align: center;
   text-wrap: balance;
@@ -798,15 +786,6 @@ html.tool-select .board-block .thumb {
 .empty-board[hidden] {
   display: none;
 }
-
-.chrome {
-  position: fixed;
-  inset: 0 0 auto 0;
-  z-index: 5;
-  pointer-events: none;
-  transition: transform 320ms var(--hover-curve), opacity 240ms var(--hover-curve);
-}
-
 html.is-header-away .chrome {
   transform: translateY(-100%);
   opacity: 0;
@@ -815,54 +794,13 @@ html.is-header-away .chrome {
 html.is-header-away .chrome * {
   pointer-events: none;
 }
-
-.wordmark {
-  position: absolute;
-  left: var(--side);
-  top: 40px;
-  display: block;
-  padding: 12px 0;
-  margin-top: -12px;
-  pointer-events: auto;
-  -webkit-tap-highlight-color: transparent;
-}
-
 .wordmark[href] {
   cursor: pointer;
 }
-
-.wordmark img {
-  display: block;
-  width: auto;
-  height: 20px;
-}
-
 .wordmark:focus-visible {
   outline: 2px solid var(--board-fg);
   outline-offset: 6px;
 }
-
-.back {
-  position: absolute;
-  left: var(--side);
-  top: 92px;
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  height: var(--button-h);
-  padding: 0 16px;
-  border: 1px solid var(--panel-line);
-  border-radius: var(--button-radius);
-  background: var(--panel-bg);
-  box-shadow: var(--panel-shadow);
-  color: var(--board-fg);
-  font: 500 15px/1 var(--text);
-  cursor: pointer;
-  pointer-events: auto;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--hover-ms) var(--hover-curve), color var(--hover-ms) var(--hover-curve);
-}
-
 .back-arrow {
   flex: none;
   width: 16px;
@@ -944,36 +882,6 @@ html.is-header-away .chrome * {
   outline: 2px solid var(--board-fg);
   outline-offset: 2px;
 }
-
-.toolbar {
-  position: fixed;
-  left: 50%;
-  bottom: 28px;
-  z-index: 6;
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--panel-line);
-  border-radius: var(--toolbar-radius);
-  background: var(--panel-bg);
-  box-shadow: var(--panel-shadow);
-  transform: translateX(-50%);
-}
-
-.toolbar button {
-  display: grid;
-  place-items: center;
-  width: var(--tool-size);
-  height: var(--tool-size);
-  padding: 0;
-  border: 0;
-  border-radius: var(--tool-radius);
-  background: transparent;
-  color: var(--board-fg);
-  cursor: pointer;
-  transition: background-color var(--hover-ms) var(--hover-curve), color var(--hover-ms) var(--hover-curve);
-}
-
 .toolbar svg {
   width: 24px;
   height: 24px;
@@ -999,72 +907,9 @@ html.is-header-away .chrome * {
   outline: 2px solid var(--board-fg);
   outline-offset: 3px;
 }
-
-html.is-reading-page.kind-desktop .toolbar {
-  left: var(--side);
-  top: 160px;
-  bottom: auto;
-  flex-direction: column;
-  transform: none;
-}
-
-/* On a phone the tools sit in one row at the bottom edge, and scroll sideways when they do not fit;
-   while others are here, their row takes the edge and the tools sit above it. */
-html.kind-phone {
-  --dock: 16px;
-}
-
-html.kind-phone:has(.here:not([hidden])) {
-  --dock: 64px;
-}
-
-html.kind-phone .toolbar {
-  bottom: var(--dock);
-  max-width: calc(100vw - 2 * var(--side));
-  overflow-x: auto;
-  scrollbar-width: none;
-  overscroll-behavior-x: contain;
-  touch-action: pan-x;
-}
-
 html.kind-phone .toolbar::-webkit-scrollbar {
   display: none;
 }
-
-/* A phone's dock: the tools used most, More for the rest, then undo and redo at the end of the row. */
-html.has-dock .toolbar {
-  gap: 2px;
-}
-
-.toolbar .dock-rule {
-  flex: none;
-  align-self: stretch;
-  width: 1px;
-  margin: 8px 2px;
-  background: var(--panel-line);
-}
-
-html.has-dock:not(.is-reading-page) .history {
-  display: none;
-}
-
-.tool-sheet {
-  position: fixed;
-  left: var(--side);
-  right: var(--side);
-  bottom: calc(var(--dock, 16px) + var(--tool-size) + 20px);
-  z-index: 7;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-  padding: 8px;
-  border: 1px solid var(--panel-line);
-  border-radius: 16px;
-  background: var(--panel-bg);
-  box-shadow: var(--panel-shadow);
-  animation: sheet-up 220ms var(--hover-curve);
-}
-
 .tool-sheet[hidden] {
   display: none;
 }
@@ -1109,56 +954,10 @@ html.has-dock:not(.is-reading-page) .history {
     transform: translateY(8px);
   }
 }
-
-/* On a phone the picked-item bar takes the place above the dock, never over what is picked. */
-html.kind-phone .selection-bar {
-  right: var(--side);
-  left: var(--side);
-  top: auto;
-  bottom: calc(var(--dock, 16px) + var(--tool-size) + 20px);
-  justify-content: center;
-}
-
-html.kind-phone:has(.selection-bar:not([hidden])) .tool-tray {
-  display: none;
-}
-
 /* With More open, its tools take that place; the picked thing's actions come back when it closes. */
 html.kind-phone:has(.tool-sheet:not([hidden])) .selection-bar {
   display: none;
 }
-
-html.kind-phone .selection-bar button.has-words:not(.swatch),
-.selection-bar button.has-words:not(.swatch) {
-  width: auto;
-  white-space: nowrap;
-}
-
-html.kind-phone .toolbar button {
-  flex: none;
-  scroll-snap-align: start;
-}
-
-html.kind-phone .toolbar {
-  scroll-snap-type: x proximity;
-}
-
-/* Where more tools wait past an edge, that edge fades. */
-html.kind-phone .toolbar.more-after {
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent);
-}
-
-html.kind-phone .toolbar.more-before {
-  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 44px), transparent);
-  mask-image: linear-gradient(to left, #000 calc(100% - 44px), transparent);
-}
-
-html.kind-phone .toolbar.more-before.more-after {
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent);
-  mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent);
-}
-
 /* With the format bar up on a touch screen, the page tools step aside. */
 html.is-formatting:not(.kind-desktop) .toolbar {
   visibility: hidden;
@@ -1181,51 +980,12 @@ html.is-reading-page:not(.tool-select) .sheet {
 html.kind-phone .board-title {
   width: calc(var(--page-w) * 1.3);
 }
-
-html.kind-phone .back {
-  left: auto;
-  right: var(--side);
-  top: 26px;
-}
-
-/* On a tablet the back button follows the wordmark, so the header's actions keep the right;
-   the engine fits it to the gap between them (placeHeader). */
-html.kind-tablet .back {
-  left: calc(var(--side) + 140px);
-  right: auto;
-  top: 30px;
-  min-width: 72px;
-}
-
 .back-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
 }
-
-html.kind-tablet.is-reading-page .mode-switch {
-  display: none;
-}
-
-html.kind-tablet.is-reading-page .chrome-actions {
-  right: var(--side);
-}
-
-html.kind-phone .wordmark {
-  top: 26px;
-}
-
-html.kind-phone .wordmark img {
-  height: 15px;
-}
-
-html.kind-phone .back {
-  top: 14px;
-  padding: 0 13px;
-}
-
-html.kind-phone .back .key,
 html.kind-phone .thread-hint {
   display: none;
 }
@@ -1308,25 +1068,6 @@ html.is-vivid .page-sticky {
 html.is-vivid .page-sticky-text:empty::before {
   color: rgba(20, 20, 20, 0.5);
 }
-
-.mode-switch {
-  position: absolute;
-  right: var(--side);
-  top: 34px;
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--board-fg);
-  font: 500 15px/1 var(--text);
-  cursor: pointer;
-  pointer-events: auto;
-  -webkit-tap-highlight-color: transparent;
-}
-
 .mode-track {
   position: relative;
   box-sizing: border-box;
@@ -1362,48 +1103,6 @@ html.is-vivid .page-sticky-text:empty::before {
   outline: 2px solid var(--board-fg);
   outline-offset: 6px;
 }
-
-html.kind-phone.is-reading-page .mode-switch {
-  display: none;
-}
-
-html.kind-phone .mode-switch {
-  top: 18px;
-  right: var(--side);
-}
-
-html.kind-phone .mode-switch {
-  gap: 8px;
-  font-size: 13px;
-}
-
-.toolbar .swatches {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  padding-left: 8px;
-  margin-left: 4px;
-  border-left: 2px solid var(--frame-line);
-}
-
-html.is-reading-page.kind-desktop .toolbar .swatches {
-  flex-direction: column;
-  padding: 8px 0 0;
-  margin: 4px 0 0;
-  border-left: 0;
-  border-top: 2px solid var(--frame-line);
-}
-
-.toolbar .swatch,
-.tool-tray .swatch {
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 7px;
-  background: var(--c);
-  cursor: pointer;
-}
-
 .toolbar .swatch[aria-pressed="true"],
 .tool-tray .swatch[aria-pressed="true"] {
   box-shadow: 0 0 0 2px var(--board-bg), 0 0 0 4px var(--board-fg);
@@ -1455,51 +1154,9 @@ html.is-reading-page.kind-desktop .toolbar .swatches {
 .note {
   font-size: calc(var(--page-w) * 0.075 * var(--fs, 1));
 }
-
-.selection-bar {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 7;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px;
-  border: 1px solid var(--panel-line);
-  border-radius: 12px;
-  background: var(--panel-bg);
-  box-shadow: var(--panel-shadow);
-  color: var(--board-fg);
-}
-
 .selection-bar[hidden] {
   display: none;
 }
-
-.selection-bar .bar-group {
-  display: flex;
-  gap: 2px;
-  align-items: center;
-}
-
-.selection-bar .bar-group + .bar-group {
-  padding-left: 6px;
-  border-left: 2px solid var(--frame-line);
-}
-
-.selection-bar button:not(.swatch) {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
 .selection-bar svg {
   width: 20px;
   height: 20px;
@@ -1526,26 +1183,6 @@ html.is-reading-page.kind-desktop .toolbar .swatches {
   outline: 2px solid var(--board-fg);
   outline-offset: 2px;
 }
-
-/* An action with its name beside its icon: one that makes something new. */
-.selection-bar button.has-words {
-  display: inline-flex;
-  align-items: center;
-  width: auto;
-  gap: 8px;
-  padding: 0 12px 0 8px;
-  font: 500 14px/1 var(--text);
-}
-
-.selection-bar .swatch {
-  width: 24px;
-  height: 24px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--c);
-  cursor: pointer;
-}
-
 .selection-bar .swatch[aria-pressed="true"] {
   box-shadow: 0 0 0 2px var(--board-bg), 0 0 0 4px var(--board-fg);
 }
@@ -1709,55 +1346,6 @@ html.tool-select .image {
   background: var(--board-fg);
   color: var(--board-bg);
 }
-
-.zoom-control {
-  position: fixed;
-  right: 24px;
-  bottom: 28px;
-  z-index: 6;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px;
-  border: 1px solid var(--panel-line);
-  border-radius: 12px;
-  background: var(--panel-bg);
-  box-shadow: var(--panel-shadow);
-  color: var(--board-fg);
-}
-
-.zoom-control[hidden],
-html.kind-phone .zoom-control {
-  display: none;
-}
-
-html.kind-tablet .zoom-control {
-  bottom: calc(28px + var(--tool-size) + 24px);
-}
-
-/* On a phone the tools scroll sideways, so the chosen tool's colours or stickers wait above them,
-   to the left of undo and redo, where every one of them can be reached. */
-.tool-tray {
-  position: fixed;
-  left: var(--side);
-  bottom: calc(var(--dock, 64px) + var(--tool-size) + 24px);
-  z-index: 6;
-  display: flex;
-  box-sizing: border-box;
-  max-width: calc(100vw - 2 * var(--side));
-  padding: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  overscroll-behavior-x: contain;
-  touch-action: pan-x;
-  border: 1px solid var(--panel-line);
-  border-radius: 12px;
-  background: var(--panel-bg);
-  box-shadow: var(--panel-shadow);
-  color: var(--board-fg);
-  animation: tray-in 180ms var(--hover-curve);
-}
-
 .tool-tray::-webkit-scrollbar {
   display: none;
 }
@@ -1765,29 +1353,6 @@ html.kind-tablet .zoom-control {
 .tool-tray[hidden] {
   display: none;
 }
-
-.tool-tray .swatches {
-  display: flex;
-  flex: none;
-  gap: 6px;
-  align-items: center;
-}
-
-.tool-tray .swatch {
-  flex: none;
-}
-
-/* Wider screens keep their undo and redo at the left, so the tray stands centred over the tools. */
-html.kind-tablet .tool-tray,
-html.kind-desktop .tool-tray {
-  left: 0;
-  right: 0;
-  width: max-content;
-  max-width: calc(100vw - 2 * var(--side));
-  margin: 0 auto;
-  bottom: calc(28px + var(--tool-size) + 24px);
-}
-
 @keyframes tray-in {
   from {
     opacity: 0;
@@ -1805,37 +1370,6 @@ html.is-view-only .tool-tray,
 html.is-reading-page.kind-phone .tool-tray:empty {
   display: none;
 }
-
-/* Undo and redo as buttons, for screens without a keyboard; a mouse and keyboard use the shortcuts. */
-.history {
-  position: fixed;
-  left: 24px;
-  bottom: 28px;
-  z-index: 6;
-  display: flex;
-  gap: 2px;
-  padding: 4px;
-  border: 1px solid var(--panel-line);
-  border-radius: 12px;
-  background: var(--panel-bg);
-  box-shadow: var(--panel-shadow);
-  color: var(--board-fg);
-}
-
-.history button {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
 .history svg {
   width: 22px;
   height: 22px;
@@ -1854,22 +1388,6 @@ html.is-reading-page.kind-phone .tool-tray:empty {
   outline: 2px solid var(--board-fg);
   outline-offset: 2px;
 }
-
-html.kind-tablet .history {
-  bottom: calc(28px + var(--tool-size) + 24px);
-}
-
-/* On a phone it waits above the tools, at the right edge; a row higher while a tool's colours are out. */
-html.kind-phone .history {
-  left: auto;
-  right: var(--side);
-  bottom: calc(var(--dock) + var(--tool-size) + 24px);
-}
-
-html.kind-phone.has-tool-tray .history {
-  bottom: calc(var(--dock) + var(--tool-size) + 24px + 62px);
-}
-
 html.is-view-only .history,
 html.is-commenting .history,
 html.is-formatting .history {
@@ -1892,21 +1410,6 @@ html.is-formatting .history {
     inset: calc(-14px / var(--z));
   }
 }
-
-.zoom-control button {
-  display: grid;
-  place-items: center;
-  min-width: 32px;
-  height: 32px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  font: 500 13px/1 var(--text);
-  cursor: pointer;
-}
-
 .zoom-control .zoom-level {
   min-width: 52px;
   font-variant-numeric: tabular-nums;
@@ -2074,22 +1577,6 @@ html.is-formatting .history {
   font: 500 14px/1 var(--text);
   cursor: pointer;
 }
-
-html.is-vivid .toolbar,
-html.is-vivid .tool-tray,
-html.is-vivid .selection-bar,
-html.is-vivid .zoom-control {
-  border-radius: 18px;
-  border-color: transparent;
-  box-shadow: 0 0 0 1px rgba(20, 20, 20, 0.08), 0 12px 32px rgba(20, 20, 20, 0.12);
-}
-
-html.is-vivid .toolbar button,
-html.is-vivid .selection-bar button:not(.swatch),
-html.is-vivid .zoom-control button {
-  border-radius: 12px;
-}
-
 html.is-vivid .search input {
   border-color: transparent;
   border-radius: 16px;
@@ -2099,26 +1586,6 @@ html.is-vivid .search input {
 html.is-vivid .search-results {
   box-shadow: 0 0 0 1px rgba(20, 20, 20, 0.08), 0 12px 32px rgba(20, 20, 20, 0.12);
 }
-
-.share-button {
-  position: absolute;
-  right: calc(var(--side) + 132px);
-  top: 34px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 12px 0 10px;
-  border: 1px solid var(--board-fg);
-  border-radius: 8px;
-  background: var(--board-fg);
-  color: var(--board-bg);
-  font: 500 15px/1 var(--text);
-  cursor: pointer;
-  pointer-events: auto;
-  -webkit-tap-highlight-color: transparent;
-}
-
 .share-button svg {
   width: 18px;
   height: 18px;
@@ -2137,59 +1604,6 @@ html.is-vivid .search-results {
     background: color-mix(in srgb, var(--board-fg) 84%, var(--board-bg));
   }
 }
-
-html.kind-phone .share-button {
-  top: 14px;
-  right: 76px;
-  padding: 0 8px;
-}
-
-html.kind-phone .share-button span {
-  display: none;
-}
-
-/* A phone's header is one row, on the board and on a page alike: the way to every surface on the left,
-   where a phone's back sits, the actions on the right. */
-html.kind-phone .wordmark {
-  display: none;
-}
-
-html.kind-phone .back,
-html.kind-phone.is-reading-page .back {
-  left: var(--side);
-  right: auto;
-  top: 14px;
-}
-
-html.kind-phone.is-reading-page .chrome-actions {
-  top: 14px;
-  right: var(--side);
-}
-
-/* Finger sized: on a phone, and on any screen worked by touch. */
-html.kind-phone .chrome-actions > button,
-html.kind-phone .mode-switch {
-  height: 40px;
-  min-width: 40px;
-}
-
-html.kind-phone .mode-switch {
-  top: 14px;
-}
-
-@media (pointer: coarse) {
-  .chrome-actions > button,
-  .mode-switch,
-  .back {
-    height: 40px;
-    min-width: 40px;
-  }
-}
-
-html.kind-phone.is-reading-page .share-button {
-  display: none;
-}
-
 .share {
   width: min(560px, calc(100vw - 32px));
   padding: 28px 32px;
@@ -2335,7 +1749,7 @@ html.kind-phone .share-banner {
   display: grid;
   place-items: center;
   margin: 0;
-  padding: var(--side);
+  padding: var(--edge);
   text-align: center;
   color: var(--board-fg);
   background: var(--board-bg);
@@ -2361,7 +1775,6 @@ html.kind-phone .share-banner {
 .share-section {
   margin-top: 22px;
 }
-
 
 .share-text-button {
   margin-top: 10px;
@@ -2448,21 +1861,6 @@ html.kind-phone .share-banner {
     flex: 1;
   }
 }
-
-.view-only-note {
-  position: absolute;
-  right: calc(var(--side) + 132px);
-  top: 40px;
-  margin: 0;
-  color: var(--board-fg);
-  font: 500 14px/1.4 var(--text);
-}
-
-html.kind-phone .view-only-note {
-  top: 20px;
-  right: 76px;
-}
-
 /* Other people: a pointer in their colour with their name, and a row of name tags. */
 .peers {
   position: fixed;
@@ -2500,17 +1898,6 @@ html.kind-phone .view-only-note {
   font: 500 12px/1.2 var(--text);
   white-space: nowrap;
 }
-
-.here {
-  position: fixed;
-  left: var(--side);
-  bottom: 22px;
-  z-index: 6;
-  display: flex;
-  gap: 6px;
-  pointer-events: none;
-}
-
 .here[hidden] {
   display: none;
 }
@@ -2533,7 +1920,6 @@ html:not(.is-vivid) .peer-name,
 html:not(.is-vivid) .here-tag {
   filter: grayscale(1);
 }
-
 
 /* Writing on a page. */
 .sheet [contenteditable] {
@@ -2567,7 +1953,6 @@ html:not(.is-vivid) .here-tag {
 .board-title h1[contenteditable]:focus {
   box-shadow: 0 0 0 calc(var(--page-w) * 0.012) var(--lemon);
 }
-
 
 /* Page blocks: headings at three levels, lists, to-dos, quotes, code, callouts and dividers. */
 :root {
@@ -3825,35 +3210,9 @@ html:not(.is-vivid) .label .t[contenteditable] {
   content: attr(data-placeholder);
   color: var(--board-muted);
 }
-
-/* The page menu, beside Share while reading. */
-.page-menu-button {
-  position: absolute;
-  right: calc(var(--side) + 132px);
-  top: 34px;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 32px;
-  padding: 0;
-  border: 1px solid var(--panel-line);
-  border-radius: 8px;
-  background: var(--panel-bg);
-  box-shadow: var(--panel-shadow);
-  color: var(--board-fg);
-  cursor: pointer;
-  pointer-events: auto;
-  -webkit-tap-highlight-color: transparent;
-}
-
 .page-menu-button[hidden] {
   display: none;
 }
-
-.share-button ~ .page-menu-button {
-  right: calc(var(--side) + 236px);
-}
-
 .page-menu-button svg {
   width: 20px;
   height: 20px;
@@ -3873,14 +3232,6 @@ html:not(.is-vivid) .label .t[contenteditable] {
     background: var(--panel-raise);
   }
 }
-
-/* On a phone the back button holds the top right while reading; the page menu sits under it. */
-html.kind-phone .page-menu-button,
-html.kind-phone .share-button ~ .page-menu-button {
-  top: 56px;
-  right: var(--side);
-}
-
 .block-menu.page-menu {
   width: 248px;
 }
@@ -4018,27 +3369,6 @@ html.kind-phone .share-button ~ .page-menu-button {
 .card:not(.is-open) .check {
   pointer-events: none;
 }
-
-/* Close: from an open page, or a board inside the board, back to the board around it. */
-.close-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 13px 0 9px;
-  border: 1px solid var(--panel-line);
-  border-radius: 8px;
-  background: var(--panel-bg);
-  box-shadow: var(--panel-shadow);
-  color: var(--board-fg);
-  font: 500 15px/1 var(--text);
-  cursor: pointer;
-  pointer-events: auto;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--hover-ms) var(--hover-curve), color var(--hover-ms) var(--hover-curve);
-}
-
 .close-button[hidden] {
   display: none;
 }
@@ -4062,18 +3392,6 @@ html.kind-phone .share-button ~ .page-menu-button {
   outline: 2px solid var(--board-fg);
   outline-offset: 4px;
 }
-
-html.kind-phone .close-label,
-.chrome-actions.is-compact .close-label {
-  display: none;
-}
-
-html.kind-phone .close-button,
-.chrome-actions.is-compact .close-button {
-  width: 40px;
-  padding: 0;
-}
-
 /* An open menu or panel keeps its button inked. */
 .page-menu-button[aria-expanded="true"],
 .comments-button[aria-expanded="true"] {
@@ -4085,50 +3403,6 @@ html.kind-phone .close-button,
   background: var(--board-bg);
   color: var(--board-fg);
 }
-
-/* The header's actions in one row, right to left: Close, Share (or the view-only note), Comments, the page menu. */
-.chrome-actions {
-  position: absolute;
-  right: calc(var(--side) + 132px);
-  top: 34px;
-  display: flex;
-  flex-direction: row-reverse;
-  align-items: center;
-  gap: 10px;
-}
-
-.chrome-actions > .share-button,
-.chrome-actions > .close-button,
-.chrome-actions > .page-menu-button,
-.chrome-actions > .comments-button,
-.chrome-actions > .view-only-note {
-  position: static;
-}
-
-html.kind-phone .chrome-actions {
-  top: 14px;
-  right: calc(var(--side) + 108px);
-}
-
-
-
-.comments-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 12px 0 10px;
-  border: 1px solid var(--panel-line);
-  border-radius: 8px;
-  background: var(--panel-bg);
-  box-shadow: var(--panel-shadow);
-  color: var(--board-fg);
-  font: 500 15px/1 var(--text);
-  cursor: pointer;
-  pointer-events: auto;
-  -webkit-tap-highlight-color: transparent;
-}
-
 .comments-button svg {
   width: 18px;
   height: 18px;
@@ -4161,17 +3435,6 @@ html.kind-phone .chrome-actions {
     background: var(--panel-raise);
   }
 }
-
-html.kind-phone .comments-button .comments-label,
-.chrome-actions.is-compact .comments-label,
-.chrome-actions.is-compact .share-button span {
-  display: none;
-}
-
-.chrome-actions.is-compact .share-button {
-  padding: 0 8px;
-}
-
 /* Pins on a board: the first commenter's initial in their colour, a count when there are replies. */
 .comment-pins {
   position: fixed;
@@ -4677,79 +3940,6 @@ html.kind-phone .surface-offline {
     animation: none;
   }
 }
-
-/* Finger sized, on a phone and on any screen worked by touch: the selection bar's controls and colours,
-   undo and redo, and a tool's colours. On a phone the bar wraps onto a second row rather than run off. */
-html.kind-phone .selection-bar {
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px 10px;
-  max-width: none;
-}
-
-html.kind-phone .selection-bar .bar-group + .bar-group {
-  padding-left: 0;
-  border-left: 0;
-}
-
-html.kind-phone .selection-bar .bar-group.swatches {
-  flex-basis: 100%;
-  justify-content: center;
-  gap: 6px;
-}
-
-html.kind-phone .selection-bar button:not(.swatch) {
-  width: 42px;
-  height: 42px;
-}
-
-html.kind-phone .selection-bar .swatch {
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
-}
-
-html.kind-phone .tool-tray .swatch {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-}
-
-html.kind-phone .history button {
-  width: 44px;
-  height: 44px;
-}
-
-@media (pointer: coarse) {
-  .selection-bar button:not(.swatch) {
-    width: 42px;
-    height: 42px;
-  }
-
-  .selection-bar .swatch,
-  .tool-tray .swatch,
-  .toolbar .swatch {
-    width: 32px;
-    height: 32px;
-  }
-
-  .history button {
-    width: 44px;
-    height: 44px;
-  }
-}
-
-/* Inside a MeetSphere call: the call is the frame, so xDocs' own way home, sharing, mode switch and row of who
-   is here step aside (the call lists its people), and each pointer's name carries the call's voice bar, filling
-   while that person speaks. */
-.in-call .chrome .wordmark,
-.in-call .chrome .back,
-.in-call .share-button,
-.in-call .mode-switch,
-.in-call .here {
-  display: none;
-}
-
 .in-call .peer-name {
   display: inline-flex;
   align-items: stretch;

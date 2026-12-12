@@ -1,0 +1,559 @@
+/* The surface's chrome, laid out by one set of rules on the shared layout values (globals.css):
+   - the header: one row at the band's inset, the way home and the wordmark on the left, the actions and the
+     Colour switch on the right; it drops words, then the wordmark, as its own width shrinks;
+   - the bottom: one stack at the same inset, the tools last and whatever they or a pick open above them;
+     on a phone every part of it takes the full width between the edges;
+   - zoom on the right and undo and redo on the left, on the tools' line.
+   Each control is --control-h tall with the control radius; each panel adds --panel-pad and the panel radius. */
+
+html.is-surface {
+  --tool: var(--control-h);
+  --bar-h: calc(var(--tool) + 2 * var(--panel-pad) + 2px);
+}
+
+/* Whatever the engine hides stays hidden, whatever display these rules give it. */
+.chrome [hidden],
+.dock-stack [hidden],
+.zoom-control[hidden],
+.history[hidden],
+.here[hidden] {
+  display: none !important;
+}
+
+/* Inside a MeetSphere call the board is a frame within the call, so its chrome keeps closer to the edges. */
+html.in-call {
+  --edge: 12px;
+  --band-top: 12px;
+}
+
+/* A panel: the header's buttons, the tools, zoom, undo and redo, the pick's actions, the sheets. */
+.chrome :is(.back, .share-button, .comments-button, .page-menu-button, .close-button),
+.toolbar,
+.tool-tray,
+.tool-sheet,
+.selection-bar,
+.zoom-control,
+.history {
+  box-sizing: border-box;
+  border: 1px solid var(--panel-line);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
+  color: var(--board-fg);
+}
+
+/* The header. */
+.chrome {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-4);
+  box-sizing: content-box;
+  height: var(--control-h);
+  padding: var(--band-top) var(--edge) 0;
+  pointer-events: none;
+  container: chrome / inline-size;
+  transition: transform 320ms var(--hover-curve), opacity 240ms var(--hover-curve);
+}
+
+.chrome-start,
+.chrome-end,
+.chrome-actions {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.chrome-start {
+  flex: 0 1 auto;
+  gap: var(--gap-6);
+}
+
+.chrome-end {
+  flex: none;
+  gap: var(--gap-2);
+}
+
+.chrome-actions {
+  gap: var(--gap-2);
+}
+
+.chrome-start > *,
+.chrome-end > *,
+.chrome-actions > * {
+  pointer-events: auto;
+}
+
+.chrome .wordmark {
+  display: block;
+  flex: none;
+  padding: var(--gap-2) 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.chrome .wordmark img {
+  display: block;
+  width: auto;
+  height: var(--mark-h);
+}
+
+.chrome :is(.back, .share-button, .comments-button, .page-menu-button, .close-button) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-2);
+  height: var(--control-h);
+  min-width: var(--control-h);
+  padding: 0 var(--gap-4);
+  border-radius: var(--radius-control);
+  font: 500 var(--chrome-text)/1 var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--hover-ms) var(--hover-curve), color var(--hover-ms) var(--hover-curve);
+}
+
+.chrome .back {
+  flex: 0 1 auto;
+  min-width: var(--control-h);
+  max-width: 100%;
+  padding: 0 var(--gap-4) 0 var(--gap-3);
+}
+
+.chrome .share-button {
+  border-color: var(--board-fg);
+  background: var(--board-fg);
+  color: var(--board-bg);
+}
+
+.chrome .page-menu-button {
+  padding: 0;
+}
+
+.chrome .comments-button {
+  padding: 0 var(--gap-3);
+}
+
+.view-only-note {
+  margin: 0;
+  color: var(--board-muted);
+  font: 500 var(--chrome-text)/1.3 var(--text);
+  white-space: nowrap;
+}
+
+.mode-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--gap-3);
+  height: var(--control-h);
+  padding: 0 0 0 var(--gap-2);
+  border: 0;
+  background: none;
+  color: var(--board-fg);
+  font: 500 var(--chrome-text)/1 var(--text);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Where you are, when it isn't the surface itself: a board inside the board. Centred over the header. */
+.place {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--band-top) + var(--control-h) / 2);
+  max-width: 36%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--board-fg);
+  font: 500 var(--chrome-text)/1 var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* Less room: the actions keep their icons and give up their words, then the wordmark and the keys go. */
+@container chrome (max-width: 920px) {
+  .comments-label,
+  .share-button span,
+  .close-label {
+    display: none;
+  }
+
+  .chrome :is(.share-button, .close-button) {
+    padding: 0;
+  }
+
+  .place {
+    display: none;
+  }
+}
+
+@container chrome (max-width: 640px) {
+  .chrome .wordmark,
+  .back .key {
+    display: none;
+  }
+}
+
+/* Reading a page on a phone: the page's own actions take the row; Share and Colour wait on the board. */
+@container chrome (max-width: 520px) {
+  html.is-reading-page .share-button,
+  html.is-reading-page .mode-switch {
+    display: none;
+  }
+}
+
+@container chrome (max-width: 330px) {
+  .mode-label {
+    display: none;
+  }
+}
+
+/* The bottom: one stack, the tools last. */
+.dock-stack {
+  position: fixed;
+  left: var(--edge);
+  right: var(--edge);
+  bottom: var(--band-top);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gap-2);
+  pointer-events: none;
+}
+
+.dock-stack > * {
+  pointer-events: auto;
+}
+
+.dock-stack > .toolbar {
+  order: 2;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-1);
+  max-width: 100%;
+  padding: var(--panel-pad);
+  border-radius: var(--radius-panel);
+}
+
+.toolbar button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tool);
+  height: var(--tool);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--board-fg);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--hover-ms) var(--hover-curve), color var(--hover-ms) var(--hover-curve);
+}
+
+.toolbar .dock-rule {
+  flex: none;
+  align-self: stretch;
+  width: 1px;
+  margin: var(--gap-2) var(--gap-1);
+  background: var(--panel-line);
+}
+
+/* A tool's colours inside the tool bar, after a rule. */
+.toolbar .swatches {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding-left: var(--gap-1);
+  margin-left: var(--gap-1);
+  border-left: 1px solid var(--panel-line);
+}
+
+/* A colour is a full-size cell with its colour inside, so rows of colours keep the tools' columns. */
+.toolbar .swatch,
+.tool-tray .swatch,
+.selection-bar .swatch {
+  position: relative;
+  flex: none;
+  width: var(--tool);
+  height: var(--tool);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: pointer;
+}
+
+.toolbar .swatch::before,
+.tool-tray .swatch::before,
+.selection-bar .swatch::before {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border-radius: 6px;
+  background: var(--c);
+}
+
+.toolbar .swatch[aria-pressed="true"],
+.tool-tray .swatch[aria-pressed="true"],
+.selection-bar .swatch[aria-pressed="true"] {
+  box-shadow: none;
+}
+
+.toolbar .swatch[aria-pressed="true"]::before,
+.tool-tray .swatch[aria-pressed="true"]::before,
+.selection-bar .swatch[aria-pressed="true"]::before {
+  box-shadow: 0 0 0 2px var(--panel-bg), 0 0 0 4px var(--board-fg);
+}
+
+html:not(.is-vivid) :is(.selection-bar, .toolbar, .tool-tray) .swatch[aria-pressed="true"]::before {
+  box-shadow: none;
+}
+
+/* Reading a page on a wide screen: the tools stand in a column at the left edge, under the header. */
+html.is-reading-page.kind-desktop .dock-stack {
+  left: var(--edge);
+  right: auto;
+  top: calc(var(--band-top) + var(--control-h) + var(--gap-8));
+  bottom: auto;
+  align-items: flex-start;
+}
+
+html.is-reading-page.kind-desktop .toolbar {
+  flex-direction: column;
+}
+
+html.is-reading-page.kind-desktop .toolbar .swatches {
+  flex-direction: column;
+  padding: var(--gap-1) 0 0;
+  margin: var(--gap-1) 0 0;
+  border-top: 1px solid var(--panel-line);
+  border-left: 0;
+}
+
+/* Colours or stickers for the chosen tool, when the tool bar has no room for them. */
+.tool-tray {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  padding: var(--panel-pad);
+  overflow-x: auto;
+  border-radius: var(--radius-panel);
+  scrollbar-width: none;
+  animation: sheet-up 220ms var(--hover-curve);
+}
+
+.tool-tray .swatches {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+/* More: the tools a phone's dock leaves out, each with its name. */
+.tool-sheet {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gap-1);
+  width: 100%;
+  padding: var(--panel-pad);
+  border-radius: var(--radius-panel);
+  animation: sheet-up 220ms var(--hover-curve);
+}
+
+.tool-sheet button {
+  border-radius: var(--radius-control);
+}
+
+/* The pick's actions: above the pick on a wide screen, in the stack on a phone. */
+.selection-bar {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-1);
+  padding: var(--panel-pad);
+  border-radius: var(--radius-panel);
+}
+
+.selection-bar .bar-group {
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+
+.selection-bar .bar-group + .bar-group {
+  padding-left: var(--gap-1);
+  margin-left: var(--gap-1);
+  border-left: 1px solid var(--panel-line);
+}
+
+.selection-bar button:not(.swatch) {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tool);
+  height: var(--tool);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.selection-bar button.has-words:not(.swatch) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-2);
+  width: auto;
+  padding: 0 var(--gap-3) 0 var(--gap-2);
+  font: 500 var(--chrome-text)/1 var(--text);
+  white-space: nowrap;
+}
+
+/* Zoom at the right edge and undo and redo at the left, on the tools' line; a row higher where the tools
+   would reach them. */
+.zoom-control,
+.history {
+  position: fixed;
+  bottom: var(--band-top);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: var(--bar-h);
+  padding: var(--panel-pad);
+  border-radius: var(--radius-panel);
+}
+
+.zoom-control {
+  right: var(--edge);
+}
+
+.history {
+  left: var(--edge);
+}
+
+.zoom-control button,
+.history button {
+  display: grid;
+  place-items: center;
+  min-width: var(--tool);
+  height: var(--tool);
+  padding: 0 var(--gap-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 1199px) {
+  .zoom-control,
+  .history {
+    bottom: calc(var(--band-top) + var(--bar-h) + var(--gap-2));
+  }
+}
+
+/* Undo and redo as buttons only where there is no keyboard to press them with. */
+@media (hover: hover) and (pointer: fine) {
+  .history {
+    display: none;
+  }
+}
+
+/* Who is here: under the header's left end. */
+.here {
+  position: fixed;
+  left: var(--edge);
+  top: calc(var(--band-top) + var(--control-h) + var(--gap-3));
+  z-index: 6;
+  display: flex;
+  gap: var(--gap-2);
+  pointer-events: none;
+}
+
+/* A phone: the stack spans the edges, the dock spreads its tools over that width, and a pick's actions sit
+   on a grid of seven: a row of colours, then the actions, on the same columns. */
+html.kind-phone .dock-stack {
+  align-items: stretch;
+}
+
+html.kind-phone .toolbar {
+  justify-content: space-between;
+  gap: 0;
+}
+
+html.kind-phone .zoom-control,
+html.has-dock .history {
+  display: none;
+}
+
+html.kind-phone .selection-bar {
+  position: static;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  justify-items: center;
+  row-gap: var(--gap-1);
+  transform: none;
+}
+
+html.kind-phone .selection-bar .bar-group {
+  display: contents;
+}
+
+html.kind-phone .selection-bar .bar-group > :first-child {
+  grid-column-start: 1;
+}
+
+html.kind-phone .selection-bar button.has-words:not(.swatch) {
+  grid-column-end: span 3;
+}
+
+html.kind-phone:has(.selection-bar:not([hidden])) .tool-tray {
+  display: none;
+}
+
+/* A narrow frame (a call on a phone): tools a little smaller, so the dock keeps its row. */
+@media (max-width: 380px) {
+  html.kind-phone {
+    --tool: 36px;
+  }
+}
+
+/* Inside a MeetSphere call: the call is the frame, so xDocs' own way home, the wordmark, sharing, the
+   Colour switch and the row of who is here step aside (the call has its people). The surface's name stands
+   at the left of the header instead of across the board. */
+.in-call .chrome .wordmark,
+.in-call .chrome .back,
+.in-call .share-button,
+.in-call .mode-switch,
+.in-call .here,
+.in-call .board-title {
+  display: none;
+}
+
+.in-call .chrome-start {
+  display: none;
+}
+
+.in-call .place {
+  position: static;
+  display: block;
+  max-width: none;
+  transform: none;
+}

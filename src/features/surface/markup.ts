@@ -13,17 +13,22 @@ export function surfaceMarkup(options: { title: string; intro?: string; canShare
   // Everyone who can open a surface reads its comments.
   const comments =
     '<button class="comments-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Comments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8.5l-4.5 4v-4h-2z"/></svg><span class="comments-label">Comments</span><span class="count"></span></button>';
+  // The header is one row: the way home on the left; the actions, left to right, and the Colour switch on the right.
   return `<header class="chrome">
-  <a class="wordmark" href="/" aria-label="xDocs, all surfaces" title="All surfaces"><img src="/media/xdocs-wordmark.png" alt="" width="954" height="156"></a>
-  <button class="back is-home" type="button" aria-label="All surfaces" title="All surfaces"><svg class="back-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg><span class="back-label">Surfaces</span></button>
-  <p class="place" aria-live="polite"></p>
-  <div class="chrome-actions">
-    <button class="close-button" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg><span class="close-label">Close</span></button>
-    ${share}${viewing}
-    ${comments}
-    <button class="page-menu-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Page options" title="Page options" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></button>
+  <div class="chrome-start">
+    <a class="wordmark" href="/" aria-label="xDocs, all surfaces" title="All surfaces"><img src="/media/xdocs-wordmark.png" alt="" width="954" height="156"></a>
+    <button class="back is-home" type="button" aria-label="All surfaces" title="All surfaces"><svg class="back-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg><span class="back-label">Surfaces</span></button>
   </div>
-  <button class="mode-switch" type="button" role="switch" aria-checked="false"><span class="mode-label">Colour</span><span class="mode-track" aria-hidden="true"><span class="mode-knob"></span></span></button>
+  <p class="place" aria-live="polite"></p>
+  <div class="chrome-end">
+    <div class="chrome-actions">
+      <button class="page-menu-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Page options" title="Page options" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></button>
+      ${comments}
+      ${share}${viewing}
+      <button class="close-button" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg><span class="close-label">Close</span></button>
+    </div>
+    <button class="mode-switch" type="button" role="switch" aria-checked="false"><span class="mode-label">Colour</span><span class="mode-track" aria-hidden="true"><span class="mode-knob"></span></span></button>
+  </div>
 </header>
 <p class="empty-board" hidden>An empty board. Pick a tool below and start.</p>
 <main class="viewport" aria-label="Board">
@@ -36,8 +41,10 @@ export function surfaceMarkup(options: { title: string; intro?: string; canShare
   </div>
 </main>
 <nav class="outline" aria-label="On this page"></nav>
-<div class="toolbar" role="toolbar" aria-label="Board tools"></div>
-<div class="selection-bar" role="toolbar" aria-label="Selection" hidden></div>
+<div class="dock-stack">
+  <div class="selection-bar" role="toolbar" aria-label="Selection" hidden></div>
+  <div class="toolbar" role="toolbar" aria-label="Board tools"></div>
+</div>
 <div class="history" role="group" aria-label="Undo and redo">
   <button type="button" data-history="undo" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 0 10h-3"/></svg></button>
   <button type="button" data-history="redo" aria-label="Redo (Ctrl+Shift+Z)" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7l4.5 4.5L15 16M19 11.5h-9a5 5 0 0 0 0 10h3"/></svg></button>
