@@ -91,6 +91,9 @@ const BOARD = {
   elbowRadius: 0.035,
   arrowWing: 0.045,
   stickySize: 0.4,
+  guideStep: 0.05,
+  guidePx: [18, 36],
+  guideArmPx: 4,
   stickerSize: 0.17,
   stickerTilt: 9,
   imageWidth: 0.9,
@@ -112,7 +115,7 @@ const BOARD = {
   pasteOffsetPx: 24,
   dotOffsetPx: 18,
   dotReachPx: 34,
-  barGapPx: 16,
+  barGapPx: 34,
   textSizes: { s: 1, m: 1.6, l: 2.6 },
   zoomStep: 1.25,
 };
@@ -246,6 +249,9 @@ root.classList.add('is-surface', 'is-board', 'is-loading');
 host.innerHTML = markup;
 const viewport = host.querySelector('.viewport');
 const rootWorld = host.querySelector('.world');
+const guides = element('div', 'guides');
+guides.setAttribute('aria-hidden', 'true');
+viewport.prepend(guides);
 const backButton = host.querySelector('.back');
 const placeTitle = host.querySelector('.place');
 const emptyState = host.querySelector('.empty-board');
@@ -2645,6 +2651,50 @@ function membersOf(spaceId, section) {
   };
 }
 
+// Guides: while something is moved, sized or drawn, a field of marks shows around the hand, in steps of the
+// board that keep a steady size on screen, and a move settles onto them. Alt moves freely.
+function guideStep(z) {
+  const [fewest, most] = BOARD.guidePx;
+  let step = layout.W * BOARD.guideStep * z;
+  while (step < fewest) step *= 2;
+  while (step > most) step /= 2;
+  return step;
+}
+
+function showGuides(event) {
+  const { x, y, z } = runtime(activeId).camera;
+  const step = guideStep(z);
+  const box = viewport.getBoundingClientRect();
+  const mark = getComputedStyle(guides).getPropertyValue('--guide-mark').trim();
+  const key = `${step}|${mark}`;
+  if (guides.dataset.key !== key) {
+    const c = step / 2;
+    const arm = BOARD.guideArmPx;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${step}" height="${step}"><path d="M${c - arm} ${c}h${arm * 2}M${c} ${c - arm}v${arm * 2}" stroke="${mark}" stroke-width="1.5" fill="none"/></svg>`;
+    guides.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+    guides.dataset.key = key;
+  }
+  guides.style.setProperty('--guide-step', `${step}px`);
+  guides.style.setProperty('--guide-x', `${((x % step) + step) % step}px`);
+  guides.style.setProperty('--guide-y', `${((y % step) + step) % step}px`);
+  guides.style.setProperty('--hand-x', `${event.clientX - box.left}px`);
+  guides.style.setProperty('--hand-y', `${event.clientY - box.top}px`);
+  guides.classList.add('is-on');
+}
+
+function hideGuides() {
+  guides.classList.remove('is-on');
+}
+
+function snapMove(entries, wx, wy, free) {
+  const lead = entries.find((entry) => entry.origin && !Array.isArray(entry.origin));
+  if (free || !lead) return [wx, wy];
+  const z = runtime(activeId).camera.z;
+  const step = guideStep(z) / z;
+  const snap = (v) => Math.round(v / step) * step;
+  return [snap(lead.origin.x + wx) - lead.origin.x, snap(lead.origin.y + wy) - lead.origin.y];
+}
+
 function moveItem(item, origin, dx, dy) {
   if (item.points) item.points = origin.map(([x, y]) => [x + dx, y + dy]);
   else {
@@ -2851,15 +2901,18 @@ function onPointerMove(event) {
   if (!gesture.moved) capture(gesture);
   gesture.moved = true;
   const rt = runtime(activeId);
-  const wx = dx / rt.camera.z;
-  const wy = dy / rt.camera.z;
+  let wx = dx / rt.camera.z;
+  let wy = dy / rt.camera.z;
   const at = toWorld(activeId, event.clientX, event.clientY);
+  if (gesture.type === 'resize' || gesture.type === 'draw') showGuides(event);
 
   if (gesture.type === 'pan' || gesture.type === 'view') {
     viewport.classList.add('is-panning');
     rt.camera = { ...rt.camera, x: gesture.origin.x + dx, y: gesture.origin.y + dy };
     applyCamera(activeId);
   } else if (gesture.type === 'group') {
+    showGuides(event);
+    [wx, wy] = snapMove(gesture.entries, wx, wy, event.altKey);
     for (const entry of gesture.entries) {
       if (entry.card !== undefined) {
         cardEls[entry.card].classList.add('is-dragging');
@@ -2914,6 +2967,7 @@ function onPointerUp(event) {
   if (!gesture || !ownPointer(event)) return;
   const g = gesture;
   gesture = null;
+  hideGuides();
   viewport.classList.remove('is-panning');
   const rt = runtime(activeId);
   const at = toWorld(activeId, event.clientX, event.clientY);
@@ -4090,6 +4144,7 @@ listen(window, 'pointerup', onPointerUp);
 viewport.addEventListener('pointercancel', (event) => {
   if (event.pointerType === 'touch') return;
   gesture = null;
+  hideGuides();
   viewport.classList.remove('is-panning');
   for (const id of ['preview-link', 'preview-ink', 'preview-draw', 'preview-marquee']) clearPreview(id);
 });

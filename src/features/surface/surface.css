@@ -96,6 +96,31 @@ html.is-loading::after {
   cursor: default;
 }
 
+/* Guides: small marks in a field around the hand, only while something is moved, sized or drawn.
+   The engine draws the marks for the board's current step (showGuides). */
+.guides {
+  --guide-mark: rgba(255, 255, 255, 0.42);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background-repeat: repeat;
+  background-size: var(--guide-step, 24px) var(--guide-step, 24px);
+  background-position: calc(var(--guide-x, 0px) - var(--guide-step, 24px) / 2) calc(var(--guide-y, 0px) - var(--guide-step, 24px) / 2);
+  -webkit-mask-image: radial-gradient(circle 200px at var(--hand-x, 50%) var(--hand-y, 50%), #000 30%, transparent);
+  mask-image: radial-gradient(circle 200px at var(--hand-x, 50%) var(--hand-y, 50%), #000 30%, transparent);
+  transition: opacity 260ms var(--hover-curve);
+}
+
+html.is-vivid .guides {
+  --guide-mark: rgba(20, 20, 20, 0.36);
+}
+
+.guides.is-on {
+  opacity: 1;
+  transition-duration: 120ms;
+}
+
 .viewport.is-reading {
   position: absolute;
   inset: 0 auto auto 0;
@@ -483,6 +508,11 @@ html.tool-select .frame-label {
   stroke-linejoin: round;
 }
 
+/* A shape is a solid thing on the board: the canvas's dots stop at its edge. */
+.marks .shape .outline {
+  fill: var(--board-bg);
+}
+
 .marks .is-selected path:not(.hit) {
   stroke-width: calc(var(--stroke) * 1.9 / var(--z));
 }
@@ -558,8 +588,8 @@ html.tool-select .sticky {
 .sticky.is-selected,
 .board-card.is-selected .thumb,
 .link-label.is-selected {
-  outline: calc(2px / var(--z)) solid var(--board-fg);
-  outline-offset: calc(8px / var(--z));
+  outline: calc(1.5px / var(--z)) solid var(--board-fg);
+  outline-offset: calc(4px / var(--z));
 }
 
 .shape-text {
@@ -745,7 +775,7 @@ html.tool-select .board-block .thumb {
   top: 40px;
   margin: 0;
   font: 500 15px/20px var(--text);
-  color: var(--paper);
+  color: var(--board-fg);
   white-space: nowrap;
   transform: translateX(-50%);
 }
@@ -771,7 +801,6 @@ html.tool-select .board-block .thumb {
   inset: 0 0 auto 0;
   z-index: 5;
   pointer-events: none;
-  mix-blend-mode: difference;
   transition: transform 320ms var(--hover-curve), opacity 240ms var(--hover-curve);
 }
 
@@ -806,7 +835,7 @@ html.is-header-away .chrome * {
 }
 
 .wordmark:focus-visible {
-  outline: 2px solid var(--paper);
+  outline: 2px solid var(--board-fg);
   outline-offset: 6px;
 }
 
@@ -819,10 +848,11 @@ html.is-header-away .chrome * {
   gap: 12px;
   height: var(--button-h);
   padding: 0 16px;
-  border: 2px solid var(--paper);
+  border: 1px solid var(--panel-line);
   border-radius: var(--button-radius);
-  background: transparent;
-  color: var(--paper);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
+  color: var(--board-fg);
   font: 500 15px/1 var(--text);
   cursor: pointer;
   pointer-events: auto;
@@ -852,18 +882,13 @@ html.is-header-away .chrome * {
 .back .key {
   font-weight: 400;
   font-size: 13px;
-  color: var(--muted-on-ink);
+  color: var(--board-muted);
   transition: color var(--hover-ms) var(--hover-curve);
 }
 
 @media (hover: hover) {
   .back:hover {
-    background: var(--paper);
-    color: var(--ink);
-  }
-
-  .back:hover .key {
-    color: var(--muted-on-paper);
+    background: var(--panel-raise);
   }
 
   .back:hover .back-arrow {
@@ -872,7 +897,7 @@ html.is-header-away .chrome * {
 }
 
 .back:focus-visible {
-  outline: 2px solid var(--paper);
+  outline: 2px solid var(--board-fg);
   outline-offset: 4px;
 }
 
@@ -925,9 +950,10 @@ html.is-header-away .chrome * {
   display: flex;
   gap: 4px;
   padding: 4px;
-  border: 2px solid var(--board-fg);
+  border: 1px solid var(--panel-line);
   border-radius: var(--toolbar-radius);
-  background: var(--board-bg);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
   transform: translateX(-50%);
 }
 
@@ -1118,6 +1144,10 @@ html.is-vivid {
   --page-edge: 0 0 0 1px rgba(20, 20, 20, 0.08), 0 18px 48px rgba(20, 20, 20, 0.08);
 }
 
+html.is-vivid .wordmark img {
+  filter: invert(1);
+}
+
 .sheet {
   box-shadow: var(--page-edge);
 }
@@ -1125,6 +1155,7 @@ html.is-vivid {
 html.is-vivid .sticky {
   background: var(--c, var(--lemon));
   color: #141414;
+  box-shadow: 0 calc(var(--page-w) * 0.003) calc(var(--page-w) * 0.006) rgba(20, 20, 20, 0.1), 0 calc(var(--page-w) * 0.016) calc(var(--page-w) * 0.04) rgba(20, 20, 20, 0.08);
 }
 
 html.is-vivid .sticky-text:empty::before {
@@ -1132,7 +1163,7 @@ html.is-vivid .sticky-text:empty::before {
 }
 
 html.is-vivid .marks .shape .outline {
-  fill: color-mix(in srgb, var(--c, var(--sky)) 42%, transparent);
+  fill: color-mix(in srgb, var(--c, var(--sky)) 42%, var(--board-bg));
 }
 
 html.is-vivid .frame-box {
@@ -1183,7 +1214,7 @@ html.is-vivid .page-sticky-text:empty::before {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--paper);
+  color: var(--board-fg);
   font: 500 15px/1 var(--text);
   cursor: pointer;
   pointer-events: auto;
@@ -1195,7 +1226,9 @@ html.is-vivid .page-sticky-text:empty::before {
   box-sizing: border-box;
   width: 44px;
   height: 24px;
-  border: 2px solid var(--paper);
+  border: 1px solid var(--panel-line);
+  background: var(--panel-bg);
+  transition: background-color var(--hover-ms) var(--hover-curve);
   border-radius: 6px;
 }
 
@@ -1206,16 +1239,21 @@ html.is-vivid .page-sticky-text:empty::before {
   width: 14px;
   height: 14px;
   border-radius: 3.5px;
-  background: var(--paper);
+  background: var(--board-fg);
   transition: transform var(--hover-ms) var(--hover-curve);
 }
 
+.mode-switch[aria-checked="true"] .mode-track {
+  background: var(--board-fg);
+}
+
 .mode-switch[aria-checked="true"] .mode-knob {
+  background: var(--board-bg);
   transform: translateX(20px);
 }
 
 .mode-switch:focus-visible {
-  outline: 2px solid var(--paper);
+  outline: 2px solid var(--board-fg);
   outline-offset: 6px;
 }
 
@@ -1228,8 +1266,9 @@ html.kind-phone .mode-switch {
   right: var(--side);
 }
 
-html.kind-phone .mode-switch .mode-label {
-  display: none;
+html.kind-phone .mode-switch {
+  gap: 8px;
+  font-size: 13px;
 }
 
 .toolbar .swatches {
@@ -1297,11 +1336,11 @@ html.is-reading-page.kind-desktop .toolbar .swatches {
   top: 0;
   z-index: 6;
   box-sizing: border-box;
-  width: calc(14px / var(--z));
-  height: calc(14px / var(--z));
-  margin: calc(-7px / var(--z)) 0 0 calc(-7px / var(--z));
-  border: calc(2px / var(--z)) solid var(--board-fg);
-  border-radius: calc(3.5px / var(--z));
+  width: calc(11px / var(--z));
+  height: calc(11px / var(--z));
+  margin: calc(-5.5px / var(--z)) 0 0 calc(-5.5px / var(--z));
+  border: calc(1.5px / var(--z)) solid var(--board-fg);
+  border-radius: calc(2.5px / var(--z));
   background: var(--board-bg);
   cursor: nwse-resize;
   touch-action: none;
@@ -1320,9 +1359,10 @@ html.is-reading-page.kind-desktop .toolbar .swatches {
   align-items: center;
   gap: 6px;
   padding: 4px;
-  border: 2px solid var(--board-fg);
+  border: 1px solid var(--panel-line);
   border-radius: 12px;
-  background: var(--board-bg);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
   color: var(--board-fg);
 }
 
@@ -1394,6 +1434,11 @@ html.is-reading-page.kind-desktop .toolbar .swatches {
   box-shadow: 0 0 0 2px var(--board-bg), 0 0 0 4px var(--board-fg);
 }
 
+/* In black and white every item shows as paper, so no colour is shown as picked: the swatches only offer colour. */
+html:not(.is-vivid) :is(.selection-bar, .toolbar, .tool-tray) .swatch[aria-pressed="true"] {
+  box-shadow: none;
+}
+
 .connect-dots {
   position: absolute;
   left: 0;
@@ -1406,18 +1451,20 @@ html.is-reading-page.kind-desktop .toolbar .swatches {
   left: 0;
   top: 0;
   box-sizing: border-box;
-  width: calc(14px / var(--z));
-  height: calc(14px / var(--z));
-  margin: calc(-7px / var(--z)) 0 0 calc(-7px / var(--z));
-  border: calc(2px / var(--z)) solid var(--board-fg);
+  width: calc(12px / var(--z));
+  height: calc(12px / var(--z));
+  margin: calc(-6px / var(--z)) 0 0 calc(-6px / var(--z));
+  border: calc(1.5px / var(--z)) solid var(--board-fg);
   border-radius: 50%;
   background: var(--board-bg);
   cursor: crosshair;
+  transition: transform var(--hover-ms) var(--hover-curve), background-color var(--hover-ms) var(--hover-curve);
   touch-action: none;
 }
 
 .connect-dot:hover {
   background: var(--board-fg);
+  transform: scale(1.3);
 }
 
 .link-handles {
@@ -1495,8 +1542,8 @@ html.tool-select .sticker {
 
 .sticker.is-selected,
 .image.is-selected {
-  outline: calc(2px / var(--z)) solid var(--board-fg);
-  outline-offset: calc(6px / var(--z));
+  outline: calc(1.5px / var(--z)) solid var(--board-fg);
+  outline-offset: calc(4px / var(--z));
 }
 
 .image {
@@ -1556,9 +1603,10 @@ html.tool-select .image {
   align-items: center;
   gap: 2px;
   padding: 4px;
-  border: 2px solid var(--board-fg);
+  border: 1px solid var(--panel-line);
   border-radius: 12px;
-  background: var(--board-bg);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
   color: var(--board-fg);
 }
 
@@ -1586,9 +1634,10 @@ html.kind-tablet .zoom-control {
   scrollbar-width: none;
   overscroll-behavior-x: contain;
   touch-action: pan-x;
-  border: 2px solid var(--board-fg);
+  border: 1px solid var(--panel-line);
   border-radius: 12px;
-  background: var(--board-bg);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
   color: var(--board-fg);
   animation: tray-in 180ms var(--hover-curve);
 }
@@ -1650,9 +1699,10 @@ html.is-reading-page.kind-phone .tool-tray:empty {
   display: flex;
   gap: 2px;
   padding: 4px;
-  border: 2px solid var(--board-fg);
+  border: 1px solid var(--panel-line);
   border-radius: 12px;
-  background: var(--board-bg);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
   color: var(--board-fg);
 }
 
@@ -1783,9 +1833,9 @@ html.is-formatting .history {
   width: 100%;
   height: 46px;
   padding: 0 16px;
-  border: 2px solid var(--board-fg);
+  border: 1px solid var(--panel-line);
   border-radius: 12px;
-  background: var(--board-bg);
+  background: var(--panel-bg);
   color: var(--board-fg);
   font: 500 16px/1 var(--text);
   outline: none;
@@ -1844,9 +1894,10 @@ html.is-formatting .history {
 .keys {
   width: min(560px, calc(100vw - 32px));
   padding: 28px 32px;
-  border: 2px solid var(--board-fg);
+  border: 1px solid var(--panel-line);
   border-radius: 16px;
-  background: var(--board-bg);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
   color: var(--board-fg);
   font-family: var(--text);
 }
@@ -1942,10 +1993,10 @@ html.is-vivid .search-results {
   gap: 8px;
   height: 32px;
   padding: 0 12px 0 10px;
-  border: 2px solid var(--paper);
+  border: 1px solid var(--board-fg);
   border-radius: 8px;
-  background: transparent;
-  color: var(--paper);
+  background: var(--board-fg);
+  color: var(--board-bg);
   font: 500 15px/1 var(--text);
   cursor: pointer;
   pointer-events: auto;
@@ -1961,14 +2012,13 @@ html.is-vivid .search-results {
 }
 
 .share-button:focus-visible {
-  outline: 2px solid var(--paper);
+  outline: 2px solid var(--board-fg);
   outline-offset: 4px;
 }
 
 @media (hover: hover) {
   .share-button:hover {
-    background: var(--paper);
-    color: var(--ink);
+    background: color-mix(in srgb, var(--board-fg) 84%, var(--board-bg));
   }
 }
 
@@ -2027,9 +2077,10 @@ html.kind-phone.is-reading-page .share-button {
 .share {
   width: min(560px, calc(100vw - 32px));
   padding: 28px 32px;
-  border: 2px solid var(--board-fg);
+  border: 1px solid var(--panel-line);
   border-radius: 16px;
-  background: var(--board-bg);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
   color: var(--board-fg);
   font-family: var(--text);
 }
@@ -2128,9 +2179,10 @@ html.kind-phone.is-reading-page .share-button {
   align-items: center;
   gap: 14px;
   padding: 8px 8px 8px 16px;
-  border: 2px solid var(--board-fg);
+  border: 1px solid var(--panel-line);
   border-radius: 12px;
-  background: var(--board-bg);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
   color: var(--board-fg);
   font: 500 14px/1.3 var(--text);
 }
@@ -2286,7 +2338,7 @@ html.kind-phone .share-banner {
   right: calc(var(--side) + 132px);
   top: 40px;
   margin: 0;
-  color: var(--paper);
+  color: var(--board-fg);
   font: 500 14px/1.4 var(--text);
 }
 
@@ -3668,10 +3720,11 @@ html:not(.is-vivid) .label .t[contenteditable] {
   width: 40px;
   height: 32px;
   padding: 0;
-  border: 2px solid var(--paper);
+  border: 1px solid var(--panel-line);
   border-radius: 8px;
-  background: transparent;
-  color: var(--paper);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
+  color: var(--board-fg);
   cursor: pointer;
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
@@ -3695,15 +3748,13 @@ html:not(.is-vivid) .label .t[contenteditable] {
 }
 
 .page-menu-button:focus-visible {
-  outline: 2px solid var(--paper);
+  outline: 2px solid var(--board-fg);
   outline-offset: 4px;
 }
 
 @media (hover: hover) {
-  .page-menu-button:hover,
-  .page-menu-button[aria-expanded="true"] {
-    background: var(--paper);
-    color: var(--ink);
+  .page-menu-button:hover {
+    background: var(--panel-raise);
   }
 }
 
@@ -3860,10 +3911,11 @@ html.kind-phone .share-button ~ .page-menu-button {
   gap: 8px;
   height: 32px;
   padding: 0 13px 0 9px;
-  border: 2px solid var(--paper);
+  border: 1px solid var(--panel-line);
   border-radius: 8px;
-  background: transparent;
-  color: var(--paper);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
+  color: var(--board-fg);
   font: 500 15px/1 var(--text);
   cursor: pointer;
   pointer-events: auto;
@@ -3886,13 +3938,12 @@ html.kind-phone .share-button ~ .page-menu-button {
 
 @media (hover: hover) {
   .close-button:hover {
-    background: var(--paper);
-    color: var(--ink);
+    background: var(--panel-raise);
   }
 }
 
 .close-button:focus-visible {
-  outline: 2px solid var(--paper);
+  outline: 2px solid var(--board-fg);
   outline-offset: 4px;
 }
 
@@ -3905,6 +3956,18 @@ html.kind-phone .close-button,
 .chrome-actions.is-compact .close-button {
   width: 40px;
   padding: 0;
+}
+
+/* An open menu or panel keeps its button inked. */
+.page-menu-button[aria-expanded="true"],
+.comments-button[aria-expanded="true"] {
+  background: var(--board-fg);
+  color: var(--board-bg);
+}
+
+.comments-button[aria-expanded="true"] .count {
+  background: var(--board-bg);
+  color: var(--board-fg);
 }
 
 /* The header's actions in one row, right to left: Close, Share (or the view-only note), Comments, the page menu. */
@@ -3928,7 +3991,7 @@ html.kind-phone .close-button,
 
 html.kind-phone .chrome-actions {
   top: 14px;
-  right: 76px;
+  right: calc(var(--side) + 108px);
 }
 
 
@@ -3939,10 +4002,11 @@ html.kind-phone .chrome-actions {
   gap: 8px;
   height: 32px;
   padding: 0 12px 0 10px;
-  border: 2px solid var(--paper);
+  border: 1px solid var(--panel-line);
   border-radius: 8px;
-  background: transparent;
-  color: var(--paper);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
+  color: var(--board-fg);
   font: 500 15px/1 var(--text);
   cursor: pointer;
   pointer-events: auto;
@@ -3965,28 +4029,20 @@ html.kind-phone .chrome-actions {
   min-width: 20px;
   padding: 3px 6px;
   border-radius: 999px;
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--board-fg);
+  color: var(--board-bg);
   font-size: 12px;
   text-align: center;
 }
 
 .comments-button:focus-visible {
-  outline: 2px solid var(--paper);
+  outline: 2px solid var(--board-fg);
   outline-offset: 4px;
 }
 
 @media (hover: hover) {
-  .comments-button:hover,
-  .comments-button[aria-expanded="true"] {
-    background: var(--paper);
-    color: var(--ink);
-  }
-
-  .comments-button:hover .count,
-  .comments-button[aria-expanded="true"] .count {
-    background: var(--ink);
-    color: var(--paper);
+  .comments-button:hover {
+    background: var(--panel-raise);
   }
 }
 
