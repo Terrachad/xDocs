@@ -9,7 +9,8 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 **Accounts and surfaces**
 - Sign up with email and password, or with GitHub and Google once their keys are set.
 - Your account page changes your name and password, signs you out everywhere else, and deletes the account with the surfaces you own.
-- Home opens on a board in small, alive: two pages, notes stuck around them, a line drawing itself and two people at work, leaning after the pointer, under the word Surfaces set across the screen. Below it, the templates, each pictured by what it holds, then every surface you own or were let into, each with a miniature of its board. Find one by name, sort by last change, name or creation, show yours or those shared with you, and pin the ones you use to the top.
+- Home leads with the word Surfaces and New surface beside it. Below are the templates, each pictured by what it holds, then every surface you own or were let into, as a card cut like an xDocs page with a miniature of its board: pages with their lines, notes in their colours. Opening a card grows it to fill the screen, its board coming up to meet you, until the surface takes over. Find one by name, sort by last change, name or creation, show yours or those shared with you, and pin the ones you use to the top.
+- A new surface's miniature is saved as soon as it opens, and going back home by Surfaces waits for it, so a fresh surface never shows up empty.
 - Start a surface empty or from a template: meeting notes, a project plan, a retrospective board, or the sample of five case pages.
 - Each surface on home has its options: rename, pin, duplicate (pages, words, tables and boards copied under a new name) and delete, or leave one someone shared with you.
 - The owner also renames a surface by typing over its title on the board; until then it reads as a prompt to name it.
@@ -23,13 +24,15 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 - Connectors attach to anything. Elbow lines round their corners, curved and straight lines are one press away, and an end dragged onto empty space comes loose.
 - Boards inside boards, shown live in their cards, to any depth.
 - Box selection, resize handles, alignment, front and back, copy, cut, paste, duplicate, nudge, and undo with redo.
+- No grid sits on the board. While something is moved, sized or drawn, small guide marks show in a field around the pointer, at steps that keep a steady size on screen however far you zoom, and a move settles onto them; Alt moves freely. They fade when you let go.
+- Picked things get a fine outline in the look's own ink; shapes are solid, and stickies lift off the light board.
 - A right click, or a long press on a touch screen, picks a page card or anything else without opening it; the selection bar then renames, duplicates or deletes pages, and deleting a page asks first.
 - Zoom with a pinch, Ctrl + scroll or the zoom control. Move around with scroll, Space + drag or the middle mouse button.
 - On a touch screen a tap selects and brings up the selection bar (colour, front and back, duplicate, delete); a finger on something selected moves it and its handles resize it, a second tap writes in it, and a finger anywhere else moves the board. Two fingers pinch, and a drawing tool turns a finger into a pen.
 - Undo and redo buttons on touch screens, which have no keyboard for Ctrl+Z.
 - A pinch the browser cancels, or a window that loses focus mid-zoom, settles like a finished gesture, so the board is never left caught between a page and itself.
 - Where the tools scroll or would run off the screen, the chosen tool's colours and stickers stand in a tray above them, every one in view.
-- On a phone the tools sit in one row along the bottom, fading at the edge where more of them wait.
+- On a phone a board opens fitted whole, its title kept to whole words, and the tools sit in one row at the bottom edge, fading where more of them wait; they step up only while others are here, to make room for their names.
 - Search the board you are on, pages included.
 
 **Pages**
@@ -66,7 +69,8 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 - Every page and board has its own address; reload or Back climbs out one level at a time.
 - Black and white, xDocs' own look, by default; a Colour switch on home and on every surface turns on the light board in colour. The choice is kept only once someone makes it, and set before the first paint so no screen flashes the other look; picking a colour while in black and white turns colour on.
 - Two ways out, each always the same: Surfaces, top left, leads to every surface from anywhere in one, and Close (or Esc, or a phone's Back) takes an open page or a board inside the board back to the board around it. The header fits every width without covering the page, and on a phone it steps out of the way while a page is read downwards and comes back on the way up.
-- On a phone every control is finger sized: the header's buttons, the tools, undo and redo at 40 to 44 pixels, and the selection bar's colours on a row of their own.
+- On a phone every control is finger sized: the header's buttons, the tools, undo and redo at 40 to 44 pixels, and the selection bar's colours on a row of their own. The Colour switch keeps its name there too.
+- Bars, buttons and menus are filled panels with a fine edge in both looks, dark on black and white on the light board; Share is the one solid button.
 - The full keyboard set is behind the `?` button.
 
 ## Status
@@ -215,7 +219,9 @@ The app goes on Vercel, the sync server on Cloudflare, and the database stays on
 
 ## Design
 
-The motion and geometry live in named constants at the top of the engine (`MOTION`, `BOARD`, `LAYOUTS`), so every duration and curve has one place. Shapes come from the wordmark: page cards are cut with the bowl of its D, buttons and tools are rounded like its o, and arrowheads and the slanted shape lean at the angle of its x.
+The motion and geometry live in named constants at the top of the engine (`MOTION`, `BOARD`, `LAYOUTS`), so every duration and curve has one place. Shapes come from the wordmark: page cards and the home screen's cards are cut with the bowl of its D, buttons and tools are rounded like its o, and arrowheads and the slanted shape lean at the angle of its x.
+
+The board carries no pattern of its own. Guides appear only where they help, under the hand while something is placed, and the panels around the board share one set of colours (`--panel-*` in `globals.css`) in both looks.
 
 ## Licence
 
