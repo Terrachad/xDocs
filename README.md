@@ -34,7 +34,10 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 - Undo and redo buttons on touch screens, which have no keyboard for Ctrl+Z.
 - A pinch the browser cancels, or a window that loses focus mid-zoom, settles like a finished gesture, so the board is never left caught between a page and itself.
 - Where the tools scroll or would run off the screen, the chosen tool's colours and stickers stand in a tray above them, every one in view.
-- On a phone a board opens fitted whole, its title kept to whole words, and the tools sit in one row at the bottom edge, fading where more of them wait; they step up only while others are here, to make room for their names.
+- On a phone a board opens fitted whole and close enough to read, its title kept to whole words.
+- A phone's dock along the bottom keeps select, sticky, shape, text and pen in reach, with More for the rest (each with its name) and undo and redo at its end. It steps up only while others are here, to make room for their names.
+- On a phone a picked thing's actions sit above the dock, never over it: if they would cover it, the board slides up until it clears them.
+- Writing on a sticky, a shape or text on a phone brings it close first, high on the screen where the keyboard can't cover it, and the board goes back to where it was when the writing ends.
 - Search the board you are on, pages included.
 
 **Pages**
