@@ -171,6 +171,7 @@ html:not(.tool-select) .viewport.is-reading .sheet {
 
 .board-title h1 {
   margin: 0;
+  overflow-wrap: normal;
   font-family: var(--display);
   font-weight: 500;
   font-size: calc(var(--page-w) * 0.24);
@@ -978,10 +979,18 @@ html.is-reading-page.kind-desktop .toolbar {
   transform: none;
 }
 
-/* On a phone the tools sit in one row above the bottom edge, and scroll sideways when they do not fit. */
-/* On a phone the tools sit above the row of who is here. */
+/* On a phone the tools sit in one row at the bottom edge, and scroll sideways when they do not fit;
+   while others are here, their row takes the edge and the tools sit above it. */
+html.kind-phone {
+  --dock: 16px;
+}
+
+html.kind-phone:has(.here:not([hidden])) {
+  --dock: 64px;
+}
+
 html.kind-phone .toolbar {
-  bottom: 64px;
+  bottom: var(--dock);
   max-width: calc(100vw - 2 * var(--side));
   overflow-x: auto;
   scrollbar-width: none;
@@ -1567,7 +1576,7 @@ html.kind-tablet .zoom-control {
 .tool-tray {
   position: fixed;
   left: var(--side);
-  bottom: calc(64px + var(--tool-size) + 24px);
+  bottom: calc(var(--dock, 64px) + var(--tool-size) + 24px);
   z-index: 6;
   display: flex;
   box-sizing: border-box;
@@ -1688,11 +1697,11 @@ html.kind-tablet .history {
 html.kind-phone .history {
   left: auto;
   right: var(--side);
-  bottom: calc(64px + var(--tool-size) + 24px);
+  bottom: calc(var(--dock) + var(--tool-size) + 24px);
 }
 
 html.kind-phone.has-tool-tray .history {
-  bottom: calc(64px + var(--tool-size) + 24px + 62px);
+  bottom: calc(var(--dock) + var(--tool-size) + 24px + 62px);
 }
 
 html.is-view-only .history,

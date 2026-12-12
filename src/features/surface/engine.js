@@ -135,7 +135,7 @@ const LAYOUTS = {
   },
   phone: {
     pageWidth: 0, side: 16, pageTop: 68, pageBottom: 88, cardRatio: 1.18,
-    pad: [48, 22, 64], type: [32, 21, 17], fit: [72, 16, 24, 16], outlineGap: 0, outlineRoom: Infinity,
+    pad: [48, 22, 64], type: [32, 21, 17], fit: [76, 16, 92, 16], outlineGap: 0, outlineRoom: Infinity,
     buttonHeight: 40, toolSize: 44,
   },
 };
@@ -1076,10 +1076,7 @@ function fitCamera(bounds, maxZoom = 0.6) {
 }
 
 function rootStartCamera() {
-  if (layout.kind !== 'phone') return fitCamera(spaceBounds(ROOT));
-  const first = spaceData(ROOT).items.find((item) => item.type === 'section');
-  const view = first ? fitCamera({ x: 0, y: 0, w: first.x + first.w, h: first.y + first.h }) : fitCamera(spaceBounds(ROOT));
-  return { ...view, y: layout.L.fit[0] };
+  return fitCamera(spaceBounds(ROOT));
 }
 
 function boardCamera(id) {
@@ -3686,7 +3683,10 @@ function restore(next) {
   const previous = selection;
   selection = null;
   doc = next;
-  if (document.activeElement !== boardTitle) boardTitle.textContent = spaceData(ROOT).title;
+  if (document.activeElement !== boardTitle) {
+    boardTitle.textContent = spaceData(ROOT).title;
+    fitBoardTitle();
+  }
   for (const [id, rt] of [...spaces]) {
     if (id !== ROOT && !doc.spaces[id]) {
       rt.world.remove();
@@ -4033,29 +4033,57 @@ listen(viewport, 'pointermove', (event) => {
 listen(viewport, 'pointerleave', () => sendCursor(null));
 
 const boardTitle = rootWorld.querySelector('.board-title h1');
+
+/** The title never breaks inside a word: a word wider than the title's column sets the whole title smaller. */
+function fitBoardTitle() {
+  boardTitle.style.fontSize = '';
+  const column = boardTitle.parentElement.clientWidth;
+  const words = boardTitle.textContent.split(/\s+/).filter(Boolean);
+  if (!column || !words.length) return;
+  const probe = boardTitle.cloneNode(false);
+  probe.removeAttribute('contenteditable');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.cssText = 'position: absolute; visibility: hidden; white-space: nowrap; width: auto';
+  boardTitle.parentElement.append(probe);
+  let widest = 0;
+  for (const word of words) {
+    probe.textContent = word;
+    widest = Math.max(widest, probe.offsetWidth);
+  }
+  probe.remove();
+  if (widest > column) boardTitle.style.fontSize = `${(parseFloat(getComputedStyle(boardTitle).fontSize) * column) / widest}px`;
+}
+
+const showTitle = (text) => {
+  boardTitle.textContent = text;
+  fitBoardTitle();
+};
+
+boardTitle.addEventListener('input', fitBoardTitle);
 boardTitle.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' || event.key === 'Escape') {
     event.preventDefault();
-    if (event.key === 'Escape') boardTitle.textContent = spaceData(ROOT).title;
+    if (event.key === 'Escape') showTitle(spaceData(ROOT).title);
     boardTitle.blur();
   }
 });
 boardTitle.addEventListener('blur', async () => {
   const typed = boardTitle.textContent.replace(/\s+/g, ' ').trim();
   if (!typed || typed === spaceData(ROOT).title) {
-    boardTitle.textContent = spaceData(ROOT).title;
+    showTitle(spaceData(ROOT).title);
     return;
   }
   const name = await onRename(typed);
   if (!name) {
-    boardTitle.textContent = spaceData(ROOT).title;
+    showTitle(spaceData(ROOT).title);
     return;
   }
   spaceData(ROOT).title = name;
-  boardTitle.textContent = name;
+  showTitle(name);
   commit();
   updateChrome();
 });
+document.fonts?.ready.then(fitBoardTitle);
 
 listen(window, 'pointermove', onPointerMove);
 listen(window, 'pointerup', onPointerUp);
@@ -7796,6 +7824,7 @@ function relayout() {
   }
   const before = measureLayout();
   if (before !== layout.W) scaleDoc(doc, layout.W / before);
+  fitBoardTitle();
   for (const id of spaces.keys()) renderSpace(id);
   if (mode === 'reading') {
     const i = focus;
