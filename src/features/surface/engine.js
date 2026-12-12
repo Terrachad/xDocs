@@ -191,6 +191,7 @@ const ICONS = {
   front: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.75"/><path d="M4.5 15.5v-11h11"/>',
   back: '<rect x="4.5" y="4.5" width="11" height="11" rx="2.75"/><path d="M19.5 8.5v11h-11"/>',
   duplicate: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.75"/><rect x="4.5" y="4.5" width="11" height="11" rx="2.75"/>',
+  'write-up': '<path d="M5.5 3.5h8.5a4.5 4.5 0 0 1 4.5 4.5v12.5h-13z"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4"/>',
   remove: '<path d="M5 7h14M10 4.5h4M7 7l1 12.5h8L17 7"/>',
   rename: '<path d="M4.5 19.5h4.2L19 9.2 14.8 5 4.5 15.3z"/><path d="M12.6 7.2l4.2 4.2"/>',
   comment: '<path d="M4.5 5.5h15v10h-8.5l-4.5 4v-4h-2z"/>',
@@ -854,6 +855,42 @@ function createPage() {
     fillSheet(i);
     select(ROOT, [`card:${i}`]);
   }
+}
+
+/**
+ * Stickies written up as a page: a bullet for each, read in rows from the top and left to right, on a new
+ * page under them, named after the section they share and joined to it. The page opens to be finished.
+ */
+function writeUp() {
+  if (viewOnly || activeId !== ROOT) return;
+  const notes = selectedItems().filter((it) => it.type === 'sticky');
+  if (!notes.length) return;
+  const row = layout.W * BOARD.stickySize * 0.5;
+  const ordered = [...notes].sort((a, b) => Math.round(a.y / row) - Math.round(b.y / row) || a.x - b.x);
+  const lines = ordered.map((it) => String(it.text || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const inside = (box) => notes.every((it) => it.x >= box.x && it.y >= box.y && it.x + it.size <= box.x + box.w && it.y + it.size <= box.y + box.h);
+  const home = spaceData(ROOT).items.find((it) => it.type === 'section' && inside(it));
+  const name = home ? String(home.label || '').trim() : '';
+  const rects = [...(home ? [itemRect(ROOT, home)] : []), ...notes.map((it) => itemRect(ROOT, it))];
+  const left = Math.min(...rects.map((r) => r.x));
+  const below = Math.max(...rects.map((r) => r.y + r.h)) + layout.W * BOARD.gap;
+  const id = newId('p');
+  const blocks = (lines.length ? lines : ['']).map(() => ({ id: newId('b'), kind: 'bullet' }));
+  const k = CANON / layout.W;
+  store.group(() => {
+    if (name) store.insertRich(`${id}/title`, 0, [[name]]);
+    lines.forEach((line, n) => store.insertRich(`${id}/${blocks[n].id}`, 0, [[line]]));
+    editPages((next) => {
+      next.pages.push({ id, title: name, meta: '', blocks });
+      next.cards[id] = { x: toThousandths(left * k), y: toThousandths(below * k) };
+      if (home && next.spaces[ROOT]) next.spaces[ROOT].items.push({ id: newId('l'), type: 'link', style: 'elbow', from: { item: home.id }, to: { page: id }, label: '' });
+    });
+  });
+  const i = pages.findIndex((page) => page.slug === id);
+  if (i < 0) return;
+  fillSheet(i);
+  clearSelection();
+  requestOpenPage(i);
 }
 
 function deletePages(indexes) {
@@ -3265,6 +3302,12 @@ function buildSelectionBar() {
       barButton('remove', 'remove', cards.length === 1 ? 'Delete page' : 'Delete pages'),
     ));
   }
+  if (items.length && activeId === ROOT && items.some((it) => it.type === 'sticky')) {
+    const writing = barButton('write-up', 'write-up', 'Write up as a page');
+    writing.classList.add('has-words');
+    writing.insertAdjacentHTML('beforeend', '<span>Write up</span>');
+    selectionBar.append(barGroup(writing));
+  }
   if (items.length) {
     selectionBar.append(barGroup(
       barButton('front', 'front', 'Bring to front'),
@@ -3391,6 +3434,7 @@ selectionBar.addEventListener('click', (event) => {
     else duplicate();
   } else if (action === 'remove') removeSelection();
   else if (action === 'rename') renameCard(selectedCards()[0]);
+  else if (action === 'write-up') writeUp();
 });
 
 /** Names a page from the board: its label under the card turns into a field. Enter keeps it, Esc lets it be. */

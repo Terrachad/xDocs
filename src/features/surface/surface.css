@@ -1421,6 +1421,16 @@ html.is-reading-page.kind-desktop .toolbar .swatches {
   outline-offset: 2px;
 }
 
+/* An action with its name beside its icon: one that makes something new. */
+.selection-bar button.has-words {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  gap: 8px;
+  padding: 0 12px 0 8px;
+  font: 500 14px/1 var(--text);
+}
+
 .selection-bar .swatch {
   width: 24px;
   height: 24px;
