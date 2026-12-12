@@ -207,7 +207,7 @@ html.in-call {
   }
 }
 
-@container chrome (max-width: 330px) {
+@container chrome (max-width: 280px) {
   .mode-label {
     display: none;
   }
