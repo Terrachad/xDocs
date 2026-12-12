@@ -787,7 +787,10 @@ html.tool-select .board-block .thumb {
   display: grid;
   place-items: center;
   margin: 0;
+  padding: 0 var(--side);
   font-size: 17px;
+  text-align: center;
+  text-wrap: balance;
   color: var(--board-muted);
   pointer-events: none;
 }
@@ -1026,6 +1029,109 @@ html.kind-phone .toolbar {
 
 html.kind-phone .toolbar::-webkit-scrollbar {
   display: none;
+}
+
+/* A phone's dock: the tools used most, More for the rest, then undo and redo at the end of the row. */
+html.has-dock .toolbar {
+  gap: 2px;
+}
+
+.toolbar .dock-rule {
+  flex: none;
+  align-self: stretch;
+  width: 1px;
+  margin: 8px 2px;
+  background: var(--panel-line);
+}
+
+html.has-dock:not(.is-reading-page) .history {
+  display: none;
+}
+
+.tool-sheet {
+  position: fixed;
+  left: var(--side);
+  right: var(--side);
+  bottom: calc(var(--dock, 16px) + var(--tool-size) + 20px);
+  z-index: 7;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--panel-line);
+  border-radius: 16px;
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
+  animation: sheet-up 220ms var(--hover-curve);
+}
+
+.tool-sheet[hidden] {
+  display: none;
+}
+
+.tool-sheet button {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-height: 64px;
+  padding: 10px 4px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--board-fg);
+  font: 500 12px/1.2 var(--text);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tool-sheet svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--stroke);
+  stroke-linecap: butt;
+  stroke-linejoin: miter;
+}
+
+.tool-sheet button[aria-pressed="true"] {
+  background: var(--board-fg);
+  color: var(--board-bg);
+}
+
+.tool-sheet button:active {
+  background: var(--panel-raise);
+}
+
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* On a phone the picked-item bar takes the place above the dock, never over what is picked. */
+html.kind-phone .selection-bar {
+  right: var(--side);
+  left: var(--side);
+  top: auto;
+  bottom: calc(var(--dock, 16px) + var(--tool-size) + 20px);
+  justify-content: center;
+}
+
+html.kind-phone:has(.selection-bar:not([hidden])) .tool-tray {
+  display: none;
+}
+
+/* With More open, its tools take that place; the picked thing's actions come back when it closes. */
+html.kind-phone:has(.tool-sheet:not([hidden])) .selection-bar {
+  display: none;
+}
+
+html.kind-phone .selection-bar button.has-words:not(.swatch),
+.selection-bar button.has-words:not(.swatch) {
+  width: auto;
+  white-space: nowrap;
 }
 
 html.kind-phone .toolbar button {
@@ -4578,7 +4684,7 @@ html.kind-phone .selection-bar {
   flex-wrap: wrap;
   justify-content: center;
   gap: 6px 10px;
-  max-width: calc(100vw - 24px);
+  max-width: none;
 }
 
 html.kind-phone .selection-bar .bar-group + .bar-group {
@@ -4587,6 +4693,8 @@ html.kind-phone .selection-bar .bar-group + .bar-group {
 }
 
 html.kind-phone .selection-bar .bar-group.swatches {
+  flex-basis: 100%;
+  justify-content: center;
   gap: 6px;
 }
 

@@ -105,6 +105,9 @@ const BOARD = {
   thumbPad: 0.06,
   thumbMaxScale: 0.5,
   boardFitMax: 0.9,
+  phoneFitMax: 0.8,
+  writeCloseUp: 0.62,
+  writeTopPx: 96,
   inkSimplifyPx: 1.2,
   inkMinStepPx: 1.5,
   minDrawPx: 24,
@@ -139,7 +142,7 @@ const LAYOUTS = {
   phone: {
     pageWidth: 0, side: 16, pageTop: 68, pageBottom: 88, cardRatio: 1.18,
     pad: [48, 22, 64], type: [32, 21, 17], fit: [76, 16, 92, 16], outlineGap: 0, outlineRoom: Infinity,
-    buttonHeight: 40, toolSize: 44,
+    buttonHeight: 40, toolSize: 40,
   },
 };
 
@@ -157,6 +160,10 @@ const SPACE_TOOLS = [
   { tool: 'board', key: 'b', label: 'Board inside this board' },
   { tool: 'comment', key: 'c', label: 'Comment, then click where it belongs' },
 ];
+// On a phone the dock keeps these in reach; the other tools wait behind More, with their names.
+const PHONE_FIRST = new Set(['select', 'sticky', 'shape', 'pen', 'text']);
+const SHEET_NAMES = { connector: 'Connector', section: 'Section', marker: 'Highlighter', sticker: 'Sticker', image: 'Image', board: 'Board', comment: 'Comment', page: 'New page' };
+
 // What someone who may only comment can pick on a board.
 const COMMENT_TOOLS = [SPACE_TOOLS[0], SPACE_TOOLS[SPACE_TOOLS.length - 1]];
 // The surface's own board also makes pages.
@@ -173,6 +180,9 @@ const PAGE_TOOLS = [
 ];
 
 const ICONS = {
+  more: '<path d="M5 11h2.5v2.5H5zM10.75 11h2.5v2.5h-2.5zM16.5 11H19v2.5h-2.5z"/>',
+  undo: '<path d="M9 7 4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 0 10h-3"/>',
+  redo: '<path d="M15 7l4.5 4.5L15 16M19 11.5h-9a5 5 0 0 0 0 10h3"/>',
   page: '<path d="M5.5 3.5h8.2a4.8 4.8 0 0 1 4.8 4.8v12.2h-13z"/><path d="M9 10h6M9 14h4"/>',
   select: '<path d="M6.5 3.5v15.2l4.1-3.9 2.9 6.2 2.6-1.2-2.9-6.1h5.6z"/>',
   insert: '<path d="M12 5v14M5 12h14"/>',
@@ -262,6 +272,11 @@ const toolbar = host.querySelector('.toolbar');
 const toolTray = element('div', 'tool-tray');
 toolTray.hidden = true;
 toolbar.after(toolTray);
+const toolSheet = element('div', 'tool-sheet');
+toolSheet.hidden = true;
+toolSheet.setAttribute('role', 'group');
+toolSheet.setAttribute('aria-label', 'More tools');
+toolTray.after(toolSheet);
 const modeSwitch = host.querySelector('.mode-switch');
 const chromeActions = host.querySelector('.chrome-actions');
 const closeButton = host.querySelector('.close-button');
@@ -1092,10 +1107,11 @@ function spaceBounds(id) {
   const W = layout.W;
   const rects = spaceData(id).items.filter((item) => item.type !== 'link').map((item) => itemRect(id, item));
   if (id === ROOT) {
-    rects.push({ x: 0, y: 0, w: W * 2.4, h: W * BOARD.titleHeight });
+    const titleWidth = layout.kind === 'phone' ? W * 1.3 : W * 2.4;
+    rects.push({ x: 0, y: 0, w: titleWidth, h: W * BOARD.titleHeight });
     doc.cards.forEach((c) => rects.push({ x: c.x, y: c.y, w: W, h: layout.clipHeight + W * (BOARD.labelGap + BOARD.labelHeight) }));
     // A surface with nothing on it yet keeps room under its title, so the title stays a title.
-    if (rects.length === 1) rects.push({ x: 0, y: 0, w: W * BOARD.emptyBounds[0] * 2, h: W * (BOARD.titleHeight + BOARD.emptyBounds[1]) });
+    if (rects.length === 1) rects.push({ x: 0, y: 0, w: layout.kind === 'phone' ? titleWidth : W * BOARD.emptyBounds[0] * 2, h: W * (BOARD.titleHeight + BOARD.emptyBounds[1]) });
   }
   if (!rects.length) return { x: 0, y: 0, w: W * BOARD.emptyBounds[0], h: W * BOARD.emptyBounds[1], empty: true };
   const minX = Math.min(...rects.map((r) => r.x));
@@ -1119,7 +1135,7 @@ function fitCamera(bounds, maxZoom = 0.6) {
 }
 
 function rootStartCamera() {
-  return fitCamera(spaceBounds(ROOT));
+  return fitCamera(spaceBounds(ROOT), layout.kind === 'phone' ? BOARD.phoneFitMax : undefined);
 }
 
 function boardCamera(id) {
@@ -1588,7 +1604,7 @@ function updateChrome() {
   placeTitle.style.visibility = inBoard && !reading ? '' : 'hidden';
   const unnamed = spaceData(ROOT).title === NEW_SURFACE_TITLE;
   boardTitle.classList.toggle('is-untitled', unnamed && document.activeElement !== boardTitle);
-  emptyState.textContent = unnamed && canRename && !viewOnly && !inBoard ? 'An empty board. Click its name to name it, then pick a tool below.' : 'An empty board. Pick a tool below and start.';
+  emptyState.textContent = unnamed && canRename && !viewOnly && !inBoard ? 'An empty board. Name it at the top, then pick a tool below.' : 'An empty board. Pick a tool below and start.';
   const showOutline = reading && layout.outlineFits && outlineHeadings.length > 1;
   outline.style.opacity = reading ? '1' : '0';
   outline.style.visibility = showOutline ? '' : 'hidden';
@@ -2380,17 +2396,56 @@ function buildToolbar(set) {
   toolbar.replaceChildren();
   toolTray.replaceChildren();
   toolbar.setAttribute('aria-label', set === PAGE_TOOLS ? 'Page tools' : 'Board tools');
-  for (const entry of set) {
+  const docked = Boolean(layout && layout.kind === 'phone' && (set === SPACE_TOOLS || set === ROOT_TOOLS));
+  root.classList.toggle('has-dock', docked);
+  const rest = docked ? set.filter((entry) => !PHONE_FIRST.has(entry.tool)) : [];
+  const iconOf = (entry) => (entry.tool === 'shape' ? `shape-${shapeKind}` : entry.tool === 'connector' ? `connector-${connectorStyle}` : entry.tool);
+  for (const entry of docked ? set.filter((item) => PHONE_FIRST.has(item.tool)) : set) {
     const button = element('button');
     button.type = 'button';
     button.dataset.tool = entry.tool;
     const key = entry.key.toUpperCase();
     button.setAttribute('aria-label', `${entry.label} (${key})`);
     button.title = `${entry.label} (${key})`;
-    const iconName = entry.tool === 'shape' ? `shape-${shapeKind}` : entry.tool === 'connector' ? `connector-${connectorStyle}` : entry.tool;
-    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[iconName]}</svg>`;
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[iconOf(entry)]}</svg>`;
     if (!entry.action) button.setAttribute('aria-pressed', String(entry.tool === tool));
     toolbar.append(button);
+  }
+  toolSheet.replaceChildren();
+  if (rest.length) {
+    // More shows the tool in use when it is one of those behind it.
+    const current = rest.find((entry) => entry.tool === tool && !entry.action);
+    const more = element('button', 'more-tools');
+    more.type = 'button';
+    more.dataset.more = '';
+    more.setAttribute('aria-haspopup', 'true');
+    more.setAttribute('aria-expanded', String(!toolSheet.hidden));
+    more.setAttribute('aria-label', current ? `More tools: ${SHEET_NAMES[current.tool]} in use` : 'More tools');
+    more.title = more.getAttribute('aria-label');
+    more.setAttribute('aria-pressed', String(Boolean(current)));
+    more.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[current ? iconOf(current) : 'more']}</svg>`;
+    toolbar.append(more);
+    for (const entry of rest) {
+      const button = element('button');
+      button.type = 'button';
+      button.dataset.tool = entry.tool;
+      button.setAttribute('aria-label', entry.label);
+      button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[iconOf(entry)]}</svg><span>${SHEET_NAMES[entry.tool] || entry.label}</span>`;
+      if (!entry.action) button.setAttribute('aria-pressed', String(entry.tool === tool));
+      toolSheet.append(button);
+    }
+  } else closeToolSheet();
+  if (docked) {
+    toolbar.append(element('span', 'dock-rule'));
+    for (const [step, label] of [['undo', 'Undo (Ctrl+Z)'], ['redo', 'Redo (Ctrl+Shift+Z)']]) {
+      const button = element('button', 'dock-history');
+      button.type = 'button';
+      button.dataset.history = step;
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[step]}</svg>`;
+      toolbar.append(button);
+    }
   }
   if (tool === 'sticker' && set === SPACE_TOOLS) {
     const tray = element('div', 'swatches stickers');
@@ -2487,13 +2542,46 @@ function toolbarClick(event) {
     buildToolbar(currentTools());
     return;
   }
+  if (event.target.closest('[data-more]')) {
+    if (toolSheet.hidden) openToolSheet();
+    else closeToolSheet();
+    return;
+  }
+  const step = event.target.closest('[data-history]');
+  if (step) {
+    if (step.dataset.history === 'undo') undo();
+    else redo();
+    return;
+  }
   const button = event.target.closest('button[data-tool]');
-  if (button) setTool(button.dataset.tool);
+  if (!button) return;
+  closeToolSheet();
+  setTool(button.dataset.tool);
+}
+
+function openToolSheet() {
+  toolSheet.hidden = false;
+  toolbar.querySelector('[data-more]')?.setAttribute('aria-expanded', 'true');
+}
+
+function closeToolSheet() {
+  if (toolSheet.hidden) return;
+  toolSheet.hidden = true;
+  toolbar.querySelector('[data-more]')?.setAttribute('aria-expanded', 'false');
 }
 
 toolbar.addEventListener('click', toolbarClick);
 toolTray.addEventListener('click', toolbarClick);
 toolTray.addEventListener('pointerdown', (event) => event.stopPropagation());
+toolSheet.addEventListener('click', toolbarClick);
+toolSheet.addEventListener('pointerdown', (event) => event.stopPropagation());
+listen(viewport, 'pointerdown', closeToolSheet);
+listen(window, 'keydown', (event) => {
+  if (event.key === 'Escape' && !toolSheet.hidden) {
+    event.stopPropagation();
+    closeToolSheet();
+  }
+}, true);
 
 function loadMode() {
   try {
@@ -2628,6 +2716,37 @@ function editText(el, commit) {
   el.addEventListener('blur', finish);
 }
 
+// On a phone, writing on something small on the board brings it close first, high on the screen where the
+// keyboard will not cover it; the board goes back to where it was when the writing ends.
+// A board still settling from a move gets this long to finish before the close-up gives up.
+const CLOSE_UP_WAIT_MS = 1500;
+
+function closeUpForWriting(spaceId, item) {
+  if (!layout || layout.kind !== 'phone' || spaceId !== activeId || !['sticky', 'shape', 'text'].includes(item.type)) return () => {};
+  let back = null;
+  let over = false;
+  const started = performance.now();
+  const come = () => {
+    if (over || activeId !== spaceId) return;
+    if (mode !== 'board') {
+      if (mode === 'travel' && performance.now() - started < CLOSE_UP_WAIT_MS) requestAnimationFrame(come);
+      return;
+    }
+    const rt = runtime(spaceId);
+    const r = itemRect(spaceId, item);
+    const width = item.type === 'text' ? Math.max(r.w, layout.W * 0.5) : r.w;
+    const z = clamp((layout.vw * BOARD.writeCloseUp) / width, BOARD.minZoom, BOARD.maxZoom);
+    if (z <= rt.camera.z * 1.05) return;
+    back = { ...rt.camera };
+    animateCamera({ z, x: layout.vw / 2 - (r.x + width / 2) * z, y: BOARD.writeTopPx - r.y * z });
+  };
+  come();
+  return () => {
+    over = true;
+    if (back && mode === 'board' && activeId === spaceId) animateCamera(back);
+  };
+}
+
 function editItem(spaceId, item) {
   const p = runtime(spaceId).els.get(item.id);
   if (!p) return;
@@ -2638,7 +2757,9 @@ function editItem(spaceId, item) {
       : item.type === 'board' ? p.el.querySelector(':scope > .board-label')
         : item.type === 'link' ? p.label : p.el;
   if (!field || !node) return;
+  const goBack = closeUpForWriting(spaceId, item);
   editText(node, (text) => {
+    goBack();
     if (!findItem(spaceId, item.id)) return;
     if (item.type === 'text' && !text) {
       deleteItem(spaceId, item.id);
@@ -3317,12 +3438,36 @@ function buildSelectionBar() {
     ));
   }
   selectionBar.hidden = false;
+  closeToolSheet();
   positionSelectionBar();
+  requestAnimationFrame(keepPickedInView);
+}
+
+// On a phone the picked thing's actions sit above the dock; if they would cover it, the board slides up
+// until it clears them.
+function keepPickedInView() {
+  if (!layout || layout.kind !== 'phone' || mode !== 'board' || gesture || selectionBar.hidden) return;
+  const rect = selectionRect();
+  if (!rect) return;
+  const c = runtime(activeId).camera;
+  const bottom = (rect.y + rect.h) * c.z + c.y;
+  const top = rect.y * c.z + c.y;
+  const clear = selectionBar.getBoundingClientRect().top - BOARD.barGapPx;
+  const lift = bottom - clear;
+  if (lift <= 0) return;
+  // Never past the header: a tall pick keeps its top in view rather than its bottom.
+  const room = Math.max(0, top - BOARD.writeTopPx);
+  animateCamera({ ...c, y: c.y - Math.min(lift, room) });
 }
 
 function positionSelectionBar() {
   if (selectionBar.hidden) return;
   const rect = selectionRect();
+  // On a phone the bar is docked: it stays while the board moves under it.
+  if (layout.kind === 'phone' && rect && (mode === 'board' || mode === 'travel')) {
+    selectionBar.style.transform = '';
+    return;
+  }
   if (!rect || mode !== 'board') {
     selectionBar.hidden = true;
     return;
