@@ -512,6 +512,9 @@
 }
 
 .foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   margin-left: auto;
   color: var(--board-fg);
   text-decoration: none;
