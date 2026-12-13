@@ -238,13 +238,17 @@ The board carries no pattern of its own. Guides appear only where they help, und
 
 Every screen is laid out from the same few values in `globals.css`, so nothing is placed by hand:
 
-- `--edge`: the distance from the window's sides to everything on it, 20 px on a phone growing to 48 px on a wide screen.
-- `--band-top`: the top row's inset, mirrored at the bottom, from 12 px to 28 px.
+- `--edge`: the distance from the window's sides to everything on it, 20 px on a phone growing to 48 px from 960 px wide.
+- `--band-top`: the top row's inset, mirrored at the bottom, from 16 px to 37 px, so the row's middle sits on the same line as MeetSphere's (36 px on a phone, 57 px on a wide screen) and the two apps read as one family.
 - `--control-h`: one height, 40 px, for every button, tool, field and switch.
 - `--radius-control` and `--radius-panel`: a control's corner, and a panel's corner as the control's plus the panel's padding, so nested curves run parallel. Cards keep the cut of the wordmark's D (`--cut`).
 - `--gap-*`: spacing in steps of 4.
 
 Home, the landing page, sign-in, the account page and a surface all share one top row (`.topbar`, or the surface's `.chrome`): the wordmark on the left, the screen's own controls on the right, all centred on one line. A surface's header is a container that drops its words, then the wordmark, as its own width shrinks, with no script measuring it. At the bottom a single stack holds the tools, with whatever they or a pick open above them; on a phone every part of it takes the full width between the edges, and a pick's colours and actions share a grid of seven columns. The surface's chrome lives in `src/features/surface/chrome.css`.
+
+Share is laid out in the order it is used: invite by email (address, role and Invite in one row), everyone with access and what they can do, and the link for anyone else, which Copy link makes and copies in one press; an existing link shows as soon as it opens, and Close sits in its corner. On a phone it rises as a sheet from the bottom.
+
+Dialogs, menus and sheets follow the same rules: one panel (its colour, edge, corner and padding), rows and fields at the control height, a single secondary button style beside the one solid primary, and focus rings in ink; yellow stays for people. Menus are kept inside the page's edge, and on a phone a sheet (the block chooser, comments) rises to the same edges as the dock. A window too short for two rows of controls, such as a phone held sideways, gets the compact dock on the left edge with zoom on the right, on one line.
 
 Inside a MeetSphere call the same rules apply to the frame the call gives the board: the edges tighten to 12 px, the surface's name moves into the header, and the tools fit the frame's width.
 
