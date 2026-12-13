@@ -19,7 +19,8 @@
     "sync:dev": "wrangler dev --config sync/wrangler.toml --port 3210 --persist-to .data/sync",
     "sync:deploy": "wrangler deploy --config sync/wrangler.toml",
     "prototype": "node prototype/serve.cjs",
-    "prototype:check": "node prototype/checks/run.cjs"
+    "prototype:check": "node prototype/checks/run.cjs",
+    "screens": "node scripts/screens.cjs"
   },
   "engines": {
     "node": ">=22"
