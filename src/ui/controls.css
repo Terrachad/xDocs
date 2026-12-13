@@ -155,7 +155,8 @@
   pointer-events: none;
 }
 
-.search-field .field-input {
+.search-field .field-input,
+.search-field .field-input.is-compact {
   padding-left: var(--gap-8);
 }
 
