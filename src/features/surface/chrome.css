@@ -365,6 +365,7 @@ html.is-reading-page.kind-desktop .toolbar .swatches {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--gap-1);
   width: 100%;
+  max-width: 480px;
   padding: var(--panel-pad);
   border-radius: var(--radius-panel);
   animation: sheet-up 220ms var(--hover-curve);
@@ -462,7 +463,7 @@ html.is-reading-page.kind-desktop .toolbar .swatches {
   -webkit-tap-highlight-color: transparent;
 }
 
-@media (max-width: 1199px) {
+@media (max-width: 1199px) and (min-height: 521px) {
   .zoom-control,
   .history {
     bottom: calc(var(--band-top) + var(--bar-h) + var(--gap-2));
@@ -485,6 +486,12 @@ html.is-reading-page.kind-desktop .toolbar .swatches {
   display: flex;
   gap: var(--gap-2);
   pointer-events: none;
+}
+
+/* A window too short for two rows (a phone held sideways): the compact dock holds the left edge and zoom the
+   right, on one line. */
+html.has-dock:not(.kind-phone) .dock-stack {
+  align-items: flex-start;
 }
 
 /* A phone: the stack spans the edges, the dock spreads its tools over that width, and a pick's actions sit

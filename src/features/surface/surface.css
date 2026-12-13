@@ -1437,9 +1437,9 @@ html.is-formatting .history {
 .search {
   position: fixed;
   left: 50%;
-  top: 28px;
+  top: var(--band-top);
   z-index: 8;
-  width: min(520px, calc(100vw - 32px));
+  width: min(520px, calc(100vw - 2 * var(--edge)));
   transform: translateX(-50%);
 }
 
@@ -1450,10 +1450,10 @@ html.is-formatting .history {
 .search input {
   box-sizing: border-box;
   width: 100%;
-  height: 46px;
-  padding: 0 16px;
+  height: var(--control-h);
+  padding: 0 var(--gap-4);
   border: 1px solid var(--panel-line);
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   background: var(--panel-bg);
   color: var(--board-fg);
   font: 500 16px/1 var(--text);
@@ -1511,10 +1511,10 @@ html.is-formatting .history {
 }
 
 .keys {
-  width: min(560px, calc(100vw - 32px));
-  padding: 28px 32px;
+  width: min(560px, calc(100vw - 2 * var(--edge)));
+  padding: var(--gap-8);
   border: 1px solid var(--panel-line);
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   background: var(--panel-bg);
   box-shadow: var(--panel-shadow);
   color: var(--board-fg);
@@ -1568,19 +1568,17 @@ html.is-formatting .history {
 }
 
 .keys button {
-  height: 38px;
-  padding: 0 16px;
-  border: 2px solid var(--board-fg);
-  border-radius: 10px;
-  background: transparent;
+  height: var(--control-h);
+  padding: 0 var(--gap-4);
+  border: 1px solid var(--panel-line);
+  border-radius: var(--radius-control);
+  background: var(--panel-raise);
   color: var(--board-fg);
   font: 500 14px/1 var(--text);
   cursor: pointer;
 }
 html.is-vivid .search input {
-  border-color: transparent;
-  border-radius: 16px;
-  box-shadow: 0 0 0 1px rgba(20, 20, 20, 0.1), 0 12px 32px rgba(20, 20, 20, 0.12);
+  box-shadow: var(--panel-shadow);
 }
 
 html.is-vivid .search-results {
@@ -1604,113 +1602,18 @@ html.is-vivid .search-results {
     background: color-mix(in srgb, var(--board-fg) 84%, var(--board-bg));
   }
 }
-.share {
-  width: min(560px, calc(100vw - 32px));
-  padding: 28px 32px;
-  border: 1px solid var(--panel-line);
-  border-radius: 16px;
-  background: var(--panel-bg);
-  box-shadow: var(--panel-shadow);
-  color: var(--board-fg);
-  font-family: var(--text);
-}
-
-.share::backdrop {
-  background: color-mix(in srgb, var(--board-bg) 70%, transparent);
-}
-
-.share h2 {
-  margin: 0 0 10px;
-  font: 500 22px/1.2 var(--display);
-}
-
-.share p {
-  margin: 0 0 16px;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--board-strong);
-}
-
-.share .share-later {
-  margin-top: 16px;
-  color: var(--board-muted);
-}
-
-.share-role {
-  display: inline-flex;
-  gap: 4px;
-  padding: 4px;
-  margin-bottom: 14px;
-  border: 2px solid var(--frame-line);
-  border-radius: 12px;
-}
-
-.share-role button {
-  height: 34px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--board-fg);
-  font: 500 14px/1 var(--text);
-  cursor: pointer;
-}
-
-.share-role button[aria-checked="true"] {
-  background: var(--board-fg);
-  color: var(--board-bg);
-}
-
-.share-row {
-  display: flex;
-  gap: 8px;
-}
-
-.share-link {
-  flex: 1;
-  min-width: 0;
-  height: 40px;
-  padding: 0 12px;
-  border: 2px solid var(--frame-line);
-  border-radius: 10px;
-  background: transparent;
-  color: var(--board-fg);
-  font: 400 13px/1 var(--text);
-}
-
-.share-copy,
-.share form button {
-  height: 40px;
-  padding: 0 16px;
-  border: 2px solid var(--board-fg);
-  border-radius: 10px;
-  background: var(--board-fg);
-  color: var(--board-bg);
-  font: 500 14px/1 var(--text);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.share form button {
-  background: transparent;
-  color: var(--board-fg);
-}
-
-.share-note {
-  margin-top: 10px;
-}
 
 .share-banner {
   position: fixed;
-  left: 24px;
-  bottom: 28px;
+  left: var(--edge);
+  bottom: var(--band-top);
   z-index: 7;
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 8px 8px 8px 16px;
+  padding: var(--panel-pad) var(--panel-pad) var(--panel-pad) var(--gap-4);
   border: 1px solid var(--panel-line);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   background: var(--panel-bg);
   box-shadow: var(--panel-shadow);
   color: var(--board-fg);
@@ -1722,10 +1625,10 @@ html.is-vivid .search-results {
 }
 
 .share-banner button {
-  height: 32px;
-  padding: 0 12px;
+  height: var(--control-h);
+  padding: 0 var(--gap-4);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--board-fg);
   color: var(--board-bg);
   font: 500 13px/1 var(--text);
@@ -1738,9 +1641,7 @@ html.is-view-only .selection-bar {
 }
 
 html.kind-phone .share-banner {
-  left: 12px;
-  right: 12px;
-  bottom: 12px;
+  right: var(--edge);
 }
 
 .surface-failed {
@@ -1756,111 +1657,7 @@ html.kind-phone .share-banner {
 }
 
 /* Sharing with roles. */
-.share {
-  max-height: calc(100dvh - 48px);
-  overflow: auto;
-}
 
-.share:focus {
-  outline: none;
-}
-
-.share h3 {
-  margin: 0 0 10px;
-  font: 600 14px/1.3 var(--text);
-  color: var(--board-fg);
-}
-
-.share-invite,
-.share-section {
-  margin-top: 22px;
-}
-
-.share-text-button {
-  margin-top: 10px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--board-muted);
-  font: 500 14px/1.4 var(--text);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-.share-people {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1.5px solid var(--frame-line);
-}
-
-.share-people li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1.5px solid var(--frame-line);
-}
-
-.share-person {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  font-weight: 500;
-}
-
-.share-email {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 400;
-  font-size: 13px;
-  color: var(--board-muted);
-}
-
-.share-owner {
-  flex: none;
-  overflow: visible;
-}
-
-.share-select {
-  height: 40px;
-  padding: 0 8px;
-  border: 2px solid var(--frame-line);
-  border-radius: 8px;
-  background: var(--board-bg);
-  color: var(--board-fg);
-  font: 500 14px/1 var(--text);
-}
-
-.share > form[method='dialog'] {
-  margin-top: 22px;
-  text-align: right;
-}
-
-.share-people .share-select {
-  height: 34px;
-}
-
-@media (max-width: 560px) {
-  .share {
-    padding: 22px 20px;
-  }
-
-  .share-invite-row {
-    flex-wrap: wrap;
-  }
-
-  .share-invite-row .share-link {
-    flex-basis: 100%;
-  }
-
-  .share-invite-row .share-select {
-    flex: 1;
-  }
-}
 /* Other people: a pointer in their colour with their name, and a row of name tags. */
 .peers {
   position: fixed;
@@ -1951,7 +1748,7 @@ html:not(.is-vivid) .here-tag {
 }
 
 .board-title h1[contenteditable]:focus {
-  box-shadow: 0 0 0 calc(var(--page-w) * 0.012) var(--lemon);
+  box-shadow: 0 0 0 calc(var(--page-w) * 0.012) var(--board-fg);
 }
 
 /* Page blocks: headings at three levels, lists, to-dos, quotes, code, callouts and dividers. */
@@ -2222,10 +2019,11 @@ html.is-view-only .sheet a[href] {
   left: 0;
   top: 0;
   z-index: 20;
-  border-radius: 12px;
-  background: var(--ink);
-  color: var(--paper);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--panel-line);
+  border-radius: var(--radius-panel);
+  background: var(--panel-bg);
+  color: var(--board-fg);
+  box-shadow: var(--panel-shadow);
   font: 500 14px/1.2 var(--text);
 }
 
@@ -2245,11 +2043,11 @@ html.is-view-only .sheet a[href] {
 .format-bar button {
   display: grid;
   place-items: center;
-  min-width: 34px;
-  height: 34px;
-  padding: 0 8px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 var(--gap-2);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: inherit;
   font: 500 16px/1 var(--display);
@@ -2292,7 +2090,7 @@ html.is-view-only .sheet a[href] {
   width: 2px;
   height: 20px;
   margin: 0 4px;
-  background: rgba(255, 255, 255, 0.24);
+  background: var(--panel-raise);
 }
 
 .format-bar svg {
@@ -2305,7 +2103,7 @@ html.is-view-only .sheet a[href] {
 
 .format-bar button[aria-pressed="true"] {
   background: var(--paper);
-  color: var(--ink);
+  color: var(--board-bg);
 }
 
 .format-bar .swatch {
@@ -2320,7 +2118,7 @@ html.is-view-only .sheet a[href] {
   display: flex;
   gap: 4px;
   padding: 0 4px 0 6px;
-  border-left: 2px solid rgba(255, 255, 255, 0.24);
+  border-left: 2px solid var(--panel-line);
 }
 
 .format-bar .swatches button {
@@ -2334,7 +2132,7 @@ html.is-view-only .sheet a[href] {
 
 .format-bar .swatches button[data-highlight="none"] {
   background: linear-gradient(135deg, transparent 45%, var(--paper) 45% 55%, transparent 55%);
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.4);
+  box-shadow: inset 0 0 0 2px var(--panel-line);
 }
 
 @media (hover: hover) {
@@ -2348,7 +2146,7 @@ html.is-view-only .sheet a[href] {
 .format-bar button:focus-visible,
 .block-menu .choice:focus-visible,
 .link-editor button:focus-visible {
-  outline: 2px solid var(--paper);
+  outline: 2px solid var(--board-fg);
   outline-offset: 2px;
 }
 
@@ -2356,7 +2154,7 @@ html.is-view-only .sheet a[href] {
   display: grid;
   width: 272px;
   max-height: min(380px, 52vh);
-  padding: 6px;
+  padding: var(--panel-pad);
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -2365,10 +2163,11 @@ html.is-view-only .sheet a[href] {
   display: grid;
   grid-template-columns: 34px 1fr auto;
   align-items: center;
-  gap: 12px;
-  padding: 6px 10px 6px 6px;
+  gap: var(--gap-3);
+  min-height: var(--control-h);
+  padding: 3px var(--gap-2) 3px 3px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -2377,7 +2176,7 @@ html.is-view-only .sheet a[href] {
 }
 
 .block-menu .choice[aria-selected="true"] {
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--panel-raise);
 }
 
 .block-menu .glyph {
@@ -2386,9 +2185,9 @@ html.is-view-only .sheet a[href] {
   position: relative;
   width: 34px;
   height: 34px;
-  border-radius: 8px;
-  background: var(--paper);
-  color: var(--ink);
+  border-radius: var(--radius-control);
+  background: var(--board-fg);
+  color: var(--board-bg);
   font: 600 13px/1 var(--display);
 }
 
@@ -2445,14 +2244,14 @@ html.is-view-only .sheet a[href] {
 }
 
 .block-menu kbd {
-  color: rgba(255, 255, 255, 0.56);
+  color: var(--board-muted);
   font: 400 12px/1 var(--mono);
 }
 
 .block-menu .empty {
   margin: 0;
   padding: 10px 12px;
-  color: rgba(255, 255, 255, 0.64);
+  color: var(--board-muted);
 }
 
 /* The block chooser: a header when it needs one, the choices in named groups, and a line of keys. */
@@ -2485,7 +2284,7 @@ html.is-view-only .sheet a[href] {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.24) transparent;
+  scrollbar-color: var(--board-muted) transparent;
 }
 
 /* More choices past an end: that end fades. */
@@ -2511,13 +2310,13 @@ html.is-view-only .sheet a[href] {
 .block-chooser .choice-group + .choice-group {
   margin-top: 4px;
   padding-top: 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid var(--panel-line);
 }
 
 .block-chooser .group-label {
   margin: 0;
   padding: 8px 10px 4px;
-  color: rgba(255, 255, 255, 0.52);
+  color: var(--board-muted);
   font: 500 12px/1.2 var(--text);
 }
 
@@ -2534,7 +2333,7 @@ html.is-view-only .sheet a[href] {
 }
 
 .block-chooser .choice[aria-selected="true"] .glyph {
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 2px var(--panel-line);
 }
 
 .block-chooser .words {
@@ -2545,7 +2344,7 @@ html.is-view-only .sheet a[href] {
 
 .block-chooser .about {
   overflow: hidden;
-  color: rgba(255, 255, 255, 0.56);
+  color: var(--board-muted);
   font: 400 12.5px/1.25 var(--text);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2569,7 +2368,7 @@ html.is-view-only .sheet a[href] {
   align-items: center;
   gap: 9px;
   padding: 12px 14px 11px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid var(--panel-line);
   font: 500 14px/1.2 var(--text);
 }
 
@@ -2578,13 +2377,13 @@ html.is-view-only .sheet a[href] {
   width: 16px;
   height: 16px;
   fill: none;
-  stroke: rgba(255, 255, 255, 0.6);
+  stroke: var(--board-muted);
   stroke-width: 2;
   stroke-linecap: round;
 }
 
 .chooser-filter .filter-hint {
-  color: rgba(255, 255, 255, 0.46);
+  color: var(--board-muted);
 }
 
 .chooser-filter .filter-query::after {
@@ -2609,8 +2408,8 @@ html.is-view-only .sheet a[href] {
   gap: 14px;
   margin: 0;
   padding: 9px 14px 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  color: rgba(255, 255, 255, 0.5);
+  border-top: 1px solid var(--panel-line);
+  color: var(--board-muted);
   font: 400 12px/1 var(--text);
 }
 
@@ -2621,9 +2420,9 @@ html.is-view-only .sheet a[href] {
   height: 18px;
   margin-right: 3px;
   padding: 0 4px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid var(--panel-line);
   border-radius: 5px;
-  color: rgba(255, 255, 255, 0.82);
+  color: var(--board-strong);
   font: 500 11px/1 var(--text);
 }
 
@@ -2634,12 +2433,12 @@ html.is-view-only .sheet a[href] {
 }
 
 .block-chooser .empty-title {
-  color: var(--paper);
+  color: var(--board-fg);
   font-weight: 500;
 }
 
 .block-chooser .empty-hint {
-  color: rgba(255, 255, 255, 0.56);
+  color: var(--board-muted);
   font-size: 12.5px;
 }
 
@@ -2652,9 +2451,8 @@ html.is-view-only .sheet a[href] {
 
 /* On a phone the chooser is a sheet along the bottom of what is visible, with room for a thumb. */
 .block-chooser.is-sheet {
-  width: calc(100vw - 16px);
-  border-radius: 22px;
-  box-shadow: 0 -12px 44px rgba(0, 0, 0, 0.3);
+  width: calc(100vw - 2 * var(--edge));
+  border-radius: var(--radius-card);
 }
 
 .block-chooser.is-sheet:not([hidden]) {
@@ -2706,7 +2504,7 @@ html.is-view-only .sheet a[href] {
   height: 4px;
   margin-left: -18px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.28);
+  background: var(--panel-raise);
 }
 
 .chooser-title {
@@ -2721,9 +2519,9 @@ html.is-view-only .sheet a[href] {
   height: 40px;
   padding: 0;
   border: 0;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--paper);
+  border-radius: var(--radius-control);
+  background: var(--panel-raise);
+  color: var(--board-fg);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -2878,7 +2676,7 @@ html.has-picked-blocks .sheet ::selection {
 .block-actions .actions-head {
   margin: 0;
   padding: 10px 14px 4px;
-  color: rgba(255, 255, 255, 0.52);
+  color: var(--board-muted);
   font: 500 12px/1.2 var(--text);
 }
 
@@ -2903,9 +2701,8 @@ html.has-picked-blocks .sheet ::selection {
 }
 
 .block-actions.is-sheet {
-  width: calc(100vw - 16px);
-  border-radius: 22px;
-  box-shadow: 0 -12px 44px rgba(0, 0, 0, 0.3);
+  width: calc(100vw - 2 * var(--edge));
+  border-radius: var(--radius-card);
 }
 
 .block-actions.is-sheet:not([hidden]) {
@@ -2956,22 +2753,22 @@ html.has-picked-blocks .sheet ::selection {
   height: 34px;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-control);
+  background: var(--panel-raise);
   color: inherit;
   font: 400 14px/1 var(--text);
   outline: none;
 }
 
 .link-editor input:focus {
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.5);
+  box-shadow: inset 0 0 0 2px var(--panel-line);
 }
 
 .link-editor button {
   height: 34px;
   padding: 0 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: inherit;
   font: 500 14px/1 var(--text);
@@ -2980,7 +2777,7 @@ html.has-picked-blocks .sheet ::selection {
 
 .link-editor button[type="submit"] {
   background: var(--paper);
-  color: var(--ink);
+  color: var(--board-bg);
 }
 
 .link-editor button[hidden] {
@@ -3199,7 +2996,7 @@ html:not(.is-vivid) .block-menu .choice.is-danger .name {
   outline: none;
   cursor: text;
   border-radius: calc(var(--page-w) * 0.012);
-  box-shadow: 0 0 0 calc(var(--page-w) * 0.01) var(--lemon);
+  box-shadow: 0 0 0 calc(var(--page-w) * 0.01) var(--board-fg);
 }
 
 html:not(.is-vivid) .label .t[contenteditable] {
@@ -3244,8 +3041,8 @@ html:not(.is-vivid) .label .t[contenteditable] {
 .block-menu .menu-note {
   margin: 0 0 4px;
   padding: 8px 12px 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
-  color: rgba(255, 255, 255, 0.64);
+  border-bottom: 1px solid var(--panel-line);
+  color: var(--board-muted);
   font: 400 13px/1.3 var(--text);
 }
 
@@ -3724,14 +3521,14 @@ html.kind-phone .thread-hint {
 /* The comments panel: every thread on the surface, newest first. */
 .comment-panel {
   position: fixed;
-  top: 84px;
-  right: 16px;
-  bottom: 16px;
+  top: calc(var(--band-top) + var(--control-h) + var(--gap-3));
+  right: var(--edge);
+  bottom: var(--band-top);
   z-index: 21;
   display: flex;
   flex-direction: column;
-  width: min(380px, calc(100vw - 32px));
-  border-radius: 16px;
+  width: min(380px, calc(100vw - 2 * var(--edge)));
+  border-radius: var(--radius-card);
   background: var(--paper);
   color: var(--ink);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 18px 48px rgba(0, 0, 0, 0.18);
@@ -3839,9 +3636,7 @@ html:not(.is-vivid) .panel-quote {
 
 html.kind-phone .comment-panel {
   top: auto;
-  right: 8px;
-  left: 8px;
-  bottom: 8px;
+  left: var(--edge);
   width: auto;
   max-height: 70vh;
 }

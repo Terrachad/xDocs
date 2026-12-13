@@ -108,6 +108,7 @@ const BOARD = {
   phoneFitMax: 0.8,
   fitGapPx: 16,
   dockFullPx: 340,
+  shortPx: 520,
   writeCloseUp: 0.62,
   writeTopPx: 96,
   inkSimplifyPx: 1.2,
@@ -2383,7 +2384,8 @@ function buildToolbar(set) {
   toolTray.replaceChildren();
   toolbar.setAttribute('aria-label', set === PAGE_TOOLS ? 'Page tools' : 'Board tools');
   const first = set === PAGE_TOOLS ? PHONE_FIRST.page : set === SPACE_TOOLS || set === ROOT_TOOLS ? PHONE_FIRST.board : null;
-  const docked = Boolean(layout && layout.kind === 'phone' && first);
+  // A phone, or any window too short for two rows of controls (a phone held sideways), gets the compact dock.
+  const docked = Boolean(layout && (layout.kind === 'phone' || layout.vh < BOARD.shortPx) && first);
   root.classList.toggle('has-dock', docked);
   const rest = docked ? set.filter((entry) => !first.has(entry.tool)) : [];
   // Narrower than the dock with undo and redo (a call's frame on a small phone): they wait behind More.
@@ -4847,8 +4849,16 @@ function renderFormatBar() {
 }
 
 /** Places a floating control just above a box on screen (below it on touch screens, clear of the system menu). */
+// The page's edge and the band's inset as the stylesheet resolves them (globals.css), read from the header that
+// is laid out with them: floating menus and sheets keep to the same lines as everything else.
+function frameInsets() {
+  const style = getComputedStyle(host.querySelector('.chrome'));
+  return { edge: parseFloat(style.paddingLeft) || 16, band: parseFloat(style.paddingTop) || 12 };
+}
+
 function placeOver(panel, box, below = false) {
   if (!box) return;
+  const { edge } = frameInsets();
   const gap = 10;
   const w = panel.offsetWidth;
   const h = panel.offsetHeight;
@@ -4859,7 +4869,7 @@ function placeOver(panel, box, below = false) {
   const roomBelow = viewBottom - box.bottom - gap - 8;
   const under = (below || matchMedia('(pointer: coarse)').matches || box.top - h - gap < viewTop + 64) && (roomBelow >= h || box.top - viewTop < h + gap);
   const top = under ? box.bottom + gap : box.top - h - gap;
-  const left = clamp(box.left + box.width / 2 - w / 2, 8, window.innerWidth - w - 8);
+  const left = clamp(box.left + box.width / 2 - w / 2, edge, window.innerWidth - w - edge);
   panel.style.transform = `translate(${Math.round(left)}px, ${Math.round(clamp(top, viewTop + 8, Math.max(viewTop + 8, viewBottom - h - 8)))}px)`;
 }
 
@@ -5135,7 +5145,8 @@ function placeBlockMenu() {
   const top = view ? view.offsetTop : 0;
   const height = view ? view.height : window.innerHeight;
   blockMenu.style.maxHeight = `${Math.round(Math.min(height * 0.62, height - 72))}px`;
-  blockMenu.style.transform = `translate(8px, ${Math.round(top + height - blockMenu.offsetHeight - 8)}px)`;
+  const { edge, band } = frameInsets();
+  blockMenu.style.transform = `translate(${edge}px, ${Math.round(top + height - blockMenu.offsetHeight - band)}px)`;
 }
 if (window.visualViewport) {
   listen(window.visualViewport, 'resize', placeBlockMenu);
@@ -5478,7 +5489,8 @@ function syncBlockActions() {
     const view = window.visualViewport;
     const top = view ? view.offsetTop : 0;
     const height = view ? view.height : window.innerHeight;
-    blockActions.style.transform = `translate(8px, ${Math.round(top + height - blockActions.offsetHeight - 8)}px)`;
+    const { edge, band } = frameInsets();
+    blockActions.style.transform = `translate(${edge}px, ${Math.round(top + height - blockActions.offsetHeight - band)}px)`;
   } else {
     const w = blockActions.offsetWidth;
     // With room beside the page, the menu stands in its margin next to the picked block, leaving the
