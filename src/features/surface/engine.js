@@ -125,7 +125,7 @@ const BOARD = {
   pasteOffsetPx: 24,
   dotOffsetPx: 18,
   dotReachPx: 34,
-  barGapPx: 34,
+  barGapPx: 16,
   textSizes: { s: 1, m: 1.6, l: 2.6 },
   zoomStep: 1.25,
 };
@@ -3878,10 +3878,37 @@ function positionSelectionBar() {
   const bottom = (rect.y + rect.h) * c.z + c.y;
   const width = selectionBar.offsetWidth;
   const height = selectionBar.offsetHeight;
-  const x = clamp(left + (rect.w * c.z) / 2 - width / 2, 12, layout.vw - width - 12);
-  let y = top - height - BOARD.barGapPx;
-  if (y < 76) y = Math.min(bottom + BOARD.barGapPx, layout.vh - height - 96);
+  const { edge, band } = frameInsets();
+  const x = clamp(left + (rect.w * c.z) / 2 - width / 2, edge, layout.vw - width - edge);
+  // Above the pick, unless that covers something else on the board (a card, its name, another item) or the
+  // header; then below it, if below is clear; above stays the rule when both are covered.
+  const headerBottom = band + host.querySelector('.chrome').offsetHeight;
+  const dockTop = toolbar.getBoundingClientRect().top || layout.vh;
+  const above = top - height - BOARD.barGapPx;
+  const below = bottom + BOARD.barGapPx;
+  const others = pickedOthers(c);
+  const covers = (y) => others.some((r) => r.left < x + width && r.right > x && r.top < y + height && r.bottom > y);
+  const fitsAbove = above >= headerBottom + BOARD.fitGapPx;
+  const fitsBelow = below + height <= dockTop - BOARD.fitGapPx;
+  let y = above;
+  if (!fitsAbove || (covers(above) && fitsBelow && !covers(below))) y = fitsBelow ? below : Math.max(headerBottom + BOARD.fitGapPx, above);
   selectionBar.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+}
+
+/** On screen, everything on the board that is not picked: the cards with their names, and the items. */
+function pickedOthers(c) {
+  const ids = new Set(selection ? selection.ids : []);
+  const rects = [];
+  const W = layout.W;
+  if (activeId === ROOT) {
+    doc.cards.forEach((_, i) => {
+      if (ids.has(`card:${i}`)) return;
+      const r = cardRect(i);
+      rects.push({ x: r.x, y: r.y, w: r.w, h: r.h + W * (BOARD.labelGap + BOARD.labelHeight) });
+    });
+  }
+  for (const item of spaceData(activeId).items) if (!ids.has(item.id) && item.type !== 'link') rects.push(itemRect(activeId, item));
+  return rects.map((r) => ({ left: r.x * c.z + c.x, right: (r.x + r.w) * c.z + c.x, top: r.y * c.z + c.y, bottom: (r.y + r.h) * c.z + c.y }));
 }
 
 function reorder(toFront) {
