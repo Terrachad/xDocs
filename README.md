@@ -248,7 +248,11 @@ Every screen is built from one UI layer in `src/ui/`, so nothing is placed by ha
 - `page.css`: the top row and the page frame for every page outside a surface.
 - Shared pieces: `Band` (the top row: Your surfaces, About, the person's name for their account, Sign out; on a phone Your surfaces, About and Account), `PageFoot` (the foot, with the Colour switch), `Notice` (a page that says one thing, such as a link that opens nothing) and the Colour switch.
 
-`src/ui/css-rules.test.ts` holds every finished directory to the rules: no pill corners, no red, no breakpoints but the three, type from the scale, and an ellipsis only on names.
+Spacing is one system across the whole app. Every margin, padding and gap in every stylesheet is a step on one scale, 4, 8, 12, 16, 24, 32, 48, 64, 96, 128 and 192 px (`--gap-*`), or a hairline of 1 or 2 px; only the board's own geometry, which grows and shrinks with the page, is drawn in its own units. Layout uses a few named spacings on that scale: a headline and its line belong together (`--sub-gap`, 12 px, 8 on a phone), blocks stand a clear step apart (`--section-gap`, 32 px, 24 on a phone), a block's parts 16 apart (`--block-gap`) and controls in a row 8 (`--row-gap`).
+
+Buttons are one family: one solid primary per screen, everything else a quiet tint with no outline, so no button reads as a field; all of them a control's height and only as wide as their words.
+
+`src/ui/css-rules.test.ts` holds it: every stylesheet in the app takes its spacing from the scale, and every finished directory also has no pill corners, no red, no breakpoints but the three, type from the scale, and an ellipsis only on names.
 
 Your surfaces, the landing page, sign-in, the account page and a surface all share one top row, centred on one line. A surface's header is a container that drops its words, then the wordmark, as its own width shrinks, with no script measuring it. At the bottom a single stack holds the tools, with whatever they open above them; on a phone every part of it takes the full width between the edges, and a pick's row of actions takes the tools' place. The surface's chrome lives in `src/features/surface/chrome.css`.
 

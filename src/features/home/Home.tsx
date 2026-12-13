@@ -10,9 +10,9 @@ import styles from './Home.module.css';
 /** What a member has, in a line: how many surfaces, and how many of those others shared with them. */
 function summary(surfaces: SurfaceSummary[]) {
   const shared = surfaces.filter((item) => item.access !== 'owner').length;
-  if (!surfaces.length) return 'Nothing here yet. Start a surface: a blank one, or one from a template.';
+  if (!surfaces.length) return 'Nothing here yet. Start a blank surface, or one from a template.';
   const all = `${surfaces.length} ${surfaces.length === 1 ? 'surface' : 'surfaces'}`;
-  return shared ? `${all}, ${shared} shared with you.` : `${all}.`;
+  return shared ? `${all} · ${shared} shared with you` : all;
 }
 
 /**
@@ -29,7 +29,7 @@ export function Home({ name, surfaces }: { name: string; surfaces: SurfaceSummar
 
         <div className={`page-section row-wrap ${styles.start}`}>
           <form action={newSurface}>
-            <button type="submit" className="btn btn-primary btn-lg">
+            <button type="submit" className="btn btn-primary">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 5v14M5 12h14" />
               </svg>

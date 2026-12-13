@@ -21,7 +21,7 @@
 .menu-head {
   display: grid;
   gap: 2px;
-  padding: 10px 12px;
+  padding: var(--gap-3) var(--gap-3);
   border-bottom: 1px solid var(--panel-line);
   margin-bottom: var(--panel-inset);
   color: var(--board-muted);
@@ -42,7 +42,7 @@
   gap: var(--gap-3);
   width: 100%;
   height: var(--control-h);
-  padding: 0 12px;
+  padding: 0 var(--gap-3);
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;

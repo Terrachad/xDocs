@@ -4,8 +4,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 18px;
-  padding: 24px;
+  gap: var(--gap-4);
+  padding: var(--gap-6);
   text-align: center;
 }
 

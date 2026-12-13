@@ -115,7 +115,7 @@ export function AuthForm({ mode, returnTo, providers, guestAllowed = false }: Au
             </p>
           </div>
 
-          <button type="submit" className={`btn btn-primary btn-lg ${styles.submit}`} disabled={busy}>
+          <button type="submit" className={`btn btn-primary ${styles.submit}`} disabled={busy}>
             {text.submit}
           </button>
           <p className={styles.switch}>

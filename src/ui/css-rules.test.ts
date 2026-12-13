@@ -61,3 +61,19 @@ describe.each(DONE)('stylesheets in %s', (dir) => {
     });
   }
 });
+
+// Every stylesheet in the app takes its spacing from the scale: a margin, padding or gap is a token (or 0, or a
+// hairline of 1 or 2 px). The board's own geometry, which grows and shrinks with the page (var(--z), --page-w),
+// is not spacing and stays as it is drawn.
+describe('spacing across the app', () => {
+  const SPACING = /(?:^|[;{\s])((?:margin|padding)(?:-[a-z-]+)?|gap|row-gap|column-gap)\s*:\s*([^;{}]+);/g;
+  for (const file of cssFiles('src')) {
+    it(`${file} takes its spacing from the scale`, () => {
+      const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      const loose = [...css.matchAll(SPACING)]
+        .filter((m) => !/var\(--z\)|--page-w|--w\)/.test(m[2] ?? ''))
+        .flatMap((m) => [...(m[2] ?? '').matchAll(/(?<![\w.#-])-?(\d+(?:\.\d+)?)px\b/g)].map((n) => Number(n[1])).filter((n) => n > 2).map((n) => `${m[1]}: ${n}px`));
+      expect(loose).toEqual([]);
+    });
+  }
+});

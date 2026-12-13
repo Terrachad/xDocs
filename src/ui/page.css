@@ -19,7 +19,7 @@
 .topbar-end {
   display: flex;
   align-items: center;
-  gap: 30px;
+  gap: var(--gap-8);
   min-width: 0;
 }
 
@@ -32,7 +32,7 @@
 
 @media (max-width: 640px) {
   .topbar-end {
-    gap: 14px;
+    gap: var(--gap-4);
   }
 }
 
@@ -90,7 +90,7 @@
   max-width: 34em;
   margin: var(--sub-gap) 0 0;
   color: var(--board-muted);
-  font: 400 var(--t-sub) / 1.45 var(--text);
+  font: 400 var(--t-body) / 1.5 var(--text);
 }
 
 .page-section {
@@ -98,14 +98,14 @@
 }
 
 .page-section-title {
-  margin: 0 0 var(--gap-3);
+  margin: 0 0 var(--row-gap);
   font: 500 var(--t-h2) / 1.2 var(--display);
   letter-spacing: -0.01em;
 }
 
 .page-section-text {
   max-width: 34em;
-  margin: 0 0 var(--gap-4);
+  margin: 0 0 var(--block-gap);
   color: var(--board-muted);
   font: 400 var(--t-body) / 1.5 var(--text);
 }

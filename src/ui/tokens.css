@@ -8,8 +8,11 @@
   --band-top: 37px;
   --page-top: 172px;
   --page-bottom: 56px;
-  --sub-gap: 30px;
-  --section-gap: 44px;
+  --sub-gap: 12px;
+  --section-gap: 32px;
+  /* Inside a block: controls in a row 8 apart, a block's parts 16 apart. */
+  --row-gap: 8px;
+  --block-gap: 16px;
 
   /* Controls: one height, one corner. A bar's corner is its controls' corner plus its padding, a panel's is its
      rows' corner plus its inset, so the two curves always run parallel. */
@@ -31,9 +34,16 @@
   --t-h1: 56px;
   --field-text: 22px;
   --label-text: 14px;
-  --field-gap: 22px;
+  --field-gap: 24px;
   --field-max: 560px;
   --field-line: rgba(255, 255, 255, 0.28);
+
+  /* The spacing scale, past the small steps in globals.css (4, 8, 12, 16, 24, 32, 48): every margin, padding and
+     gap in the app is one of these (src/ui/css-rules.test.ts holds it). */
+  --gap-16: 64px;
+  --gap-24: 96px;
+  --gap-32: 128px;
+  --gap-48: 192px;
 
   /* Motion. */
   --t-swap: 160ms;
@@ -47,7 +57,8 @@
     --band-top: 16px;
     --page-top: 120px;
     --page-bottom: 40px;
-    --sub-gap: 22px;
+    --sub-gap: 8px;
+    --section-gap: 24px;
     --t-sub: 17px;
     --t-h1: 32px;
   }

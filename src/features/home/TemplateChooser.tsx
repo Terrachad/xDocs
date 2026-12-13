@@ -13,7 +13,7 @@ export function TemplateChooser() {
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <>
-      <button type="button" className="btn btn-secondary btn-lg" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+      <button type="button" className="btn btn-secondary" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
         From a template
       </button>
       <dialog

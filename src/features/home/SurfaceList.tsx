@@ -100,14 +100,20 @@ export function SurfaceList({ surfaces, children }: { surfaces: SurfaceSummary[]
     <>
       {surfaces.length >= FIND_FROM && (
         <div className={styles.tools} role="search">
-          <input
-            className={`field-input is-compact ${styles.find}`}
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Find a surface"
-            aria-label="Find a surface by name"
-          />
+          <label className={`search-field ${styles.find}`}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="M16 16l4 4" />
+            </svg>
+            <input
+              className="field-input is-compact"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Find a surface"
+              aria-label="Find a surface by name"
+            />
+          </label>
           <div className={styles.pickers}>
             {shared && <Picker label="Show" value={filter} options={FILTERS} onChange={(value) => setFilter(value as Filter)} />}
             <Picker label="Sort by" value={sort} options={SORTS} onChange={(value) => setSort(value as Sort)} />
@@ -128,7 +134,7 @@ export function SurfaceList({ surfaces, children }: { surfaces: SurfaceSummary[]
 /** A choice from a short list: the phone's own picker opens it, and it reads as one of the page's controls. */
 function Picker({ label, value, options, onChange }: { label: string; value: string; options: Record<string, string>; onChange: (value: string) => void }) {
   return (
-    <span className={styles.select}>
+    <span className="select">
       <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
         {Object.entries(options).map(([key, words]) => (
           <option key={key} value={key}>
