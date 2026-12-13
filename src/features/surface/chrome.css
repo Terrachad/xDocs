@@ -89,7 +89,7 @@ html.in-call {
 .chrome .wordmark {
   display: block;
   flex: none;
-  padding: var(--gap-2) 0;
+  padding: calc((var(--control-h) - var(--mark-h)) / 2) 0;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -520,85 +520,100 @@ html.kind-phone:has(.selection-bar:not([hidden])) .tool-tray {
 
 .selection-bar.is-docked {
   position: static;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--gap-1);
+  display: block;
   transform: none;
+  container: pick / inline-size;
 }
 
+/* One row, every button one line high: a mark, and its name beside it where the row has room for names. */
 .selection-bar .bar-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--gap-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.selection-bar .bar-row::-webkit-scrollbar {
+  display: none;
 }
 
 .selection-bar button.bar-action:not(.swatch) {
-  display: grid;
-  flex: 1 1 0;
-  grid-template-rows: 20px auto;
-  place-items: center;
-  align-content: center;
-  gap: 3px;
-  min-width: 0;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-2);
   width: auto;
+  min-width: var(--tool);
   height: var(--tool);
-  padding: 0 2px;
-  font: 500 11px/1 var(--text);
-  letter-spacing: 0.01em;
-}
-
-.selection-bar .bar-action svg {
-  width: 20px;
-  height: 20px;
+  padding: 0 var(--gap-2);
+  font: 500 var(--chrome-text)/1 var(--text);
+  white-space: nowrap;
 }
 
 .selection-bar .bar-action span {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: none;
+}
+
+.selection-bar .bar-action.has-words span {
+  display: inline;
+}
+
+.selection-bar .bar-action.has-words {
+  padding: 0 var(--gap-3) 0 var(--gap-2);
+}
+
+@container pick (min-width: 560px) {
+  .selection-bar .bar-action span {
+    display: inline;
+  }
+
+  .selection-bar .bar-action:not(.bar-leave) {
+    padding: 0 var(--gap-3) 0 var(--gap-2);
+  }
+
+  .selection-bar .bar-leave span {
+    display: none;
+  }
+}
+
+/* The narrowest frames (a call on a small phone): Done keeps its mark only. */
+@container pick (max-width: 300px) {
+  .selection-bar .bar-done span {
+    display: none;
+  }
+
+  .selection-bar .bar-action.bar-done {
+    padding: 0;
+  }
 }
 
 .selection-bar .bar-action[aria-expanded="true"] {
   background: var(--panel-raise);
 }
 
-/* Style shows the pick's colour in its mark. */
-.selection-bar .bar-action[data-action="sheet:style"] circle {
+/* Colour shows the pick's colour in its mark. */
+.selection-bar .bar-action[data-action="sheet:colour"] circle {
   fill: var(--c, transparent);
 }
 
-.selection-bar .bar-sheet {
+/* Choosing: the way back, then the choices spread over the row. */
+.selection-bar .bar-row.is-choosing > .bar-group,
+.selection-bar .bar-row.is-choosing > .swatches {
   display: flex;
-  flex-direction: column;
-  gap: var(--gap-1);
-  padding-bottom: var(--gap-1);
-  border-bottom: 1px solid var(--panel-line);
-  animation: sheet-up 200ms var(--hover-curve);
-}
-
-.selection-bar .bar-sheet .bar-group,
-.selection-bar .bar-sheet .swatches {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+  flex: 1;
+  justify-content: space-around;
   gap: var(--gap-1);
   margin: 0;
   padding: 0;
   border: 0;
 }
 
-.selection-bar .bar-sheet .bar-group + .bar-group,
-.selection-bar .bar-sheet .bar-group + .swatches,
-.selection-bar .bar-sheet .swatches + .bar-group {
-  padding-top: var(--gap-1);
-  border-top: 1px solid var(--panel-line);
-}
-
-.selection-bar .bar-sheet button.has-words:not(.swatch) {
-  flex: 1 1 0;
-  justify-content: center;
+.selection-bar .bar-row.is-choosing > .bar-group + .bar-group {
+  padding-left: var(--gap-1);
+  border-left: 1px solid var(--panel-line);
 }
 
 /* A narrow frame (a call on a phone): tools a little smaller, so the dock keeps its row. */

@@ -189,6 +189,7 @@ const PAGE_TOOLS = [
 
 const ICONS = {
   done: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  'back-to': '<path d="M14.5 6l-6 6 6 6"/>',
   open: '<path d="M13.5 4.5h6v6M19.5 4.5l-8 8M10 5.5H5.5v13h13V14"/>',
   style: '<circle cx="12" cy="12" r="7"/>',
   more: '<path d="M5 11h2.5v2.5H5zM10.75 11h2.5v2.5h-2.5zM16.5 11H19v2.5h-2.5z"/>',
@@ -3505,18 +3506,21 @@ function buildSelectionBar() {
   selectionBar.dataset.signature = full;
   selectionBar.replaceChildren();
   selectionBar.classList.toggle('is-docked', docked);
-  const styles = [];
+  // Each kind of style is a strip: a wide screen shows them all in its bar, a phone one at a time in its row.
+  const strips = {};
   const names = { rect: 'Rectangle', rounded: 'Rounded rectangle', ellipse: 'Ellipse', diamond: 'Diamond', triangle: 'Triangle', slant: 'Slanted' };
-  if (shapes.length) styles.push(barGroup(...SHAPE_KINDS.map((kind) => barButton(`shape:${kind}`, `shape-${kind}`, names[kind], same(shapes, 'shape', kind)))));
+  if (shapes.length) strips.shape = [barGroup(...SHAPE_KINDS.map((kind) => barButton(`shape:${kind}`, `shape-${kind}`, names[kind], same(shapes, 'shape', kind))))];
   if (links.length) {
     const styleNames = { elbow: 'Elbow line', curve: 'Curved line', straight: 'Straight line' };
     const headNames = { end: 'Arrow at the end', both: 'Arrows at both ends', none: 'No arrows' };
-    styles.push(barGroup(...CONNECTOR_STYLES.map((style) => barButton(`style:${style}`, `connector-${style}`, styleNames[style], links.every((it) => (it.style || 'straight') === style)))));
-    styles.push(barGroup(...HEAD_KINDS.map((heads) => barButton(`heads:${heads}`, `heads-${heads}`, headNames[heads], links.every((it) => (it.heads || 'end') === heads)))));
+    strips.line = [
+      barGroup(...CONNECTOR_STYLES.map((style) => barButton(`style:${style}`, `connector-${style}`, styleNames[style], links.every((it) => (it.style || 'straight') === style)))),
+      barGroup(...HEAD_KINDS.map((heads) => barButton(`heads:${heads}`, `heads-${heads}`, headNames[heads], links.every((it) => (it.heads || 'end') === heads)))),
+    ];
   }
   if (texts.length) {
     const sizeNames = { s: 'Small text', m: 'Medium text', l: 'Large text' };
-    styles.push(barGroup(...Object.entries(BOARD.textSizes).map(([key, value]) => barButton(`text:${key}`, `text-${key}`, sizeNames[key], texts.every((it) => (it.fs || 1) === value)))));
+    strips.size = [barGroup(...Object.entries(BOARD.textSizes).map(([key, value]) => barButton(`text:${key}`, `text-${key}`, sizeNames[key], texts.every((it) => (it.fs || 1) === value))))];
   }
   if (colourables.length) {
     const swatches = element('div', 'bar-group swatches');
@@ -3530,12 +3534,13 @@ function buildSelectionBar() {
       swatch.setAttribute('aria-pressed', String(colourables.every((it) => it.color === key)));
       swatches.append(swatch);
     }
-    styles.push(swatches);
+    strips.colour = [swatches];
   }
+  const styles = Object.values(strips).flat();
   const alignNames = { left: 'Align left', centre: 'Align centres', right: 'Align right', top: 'Align tops', middle: 'Align middles', bottom: 'Align bottoms' };
   const align = movable >= 2 ? barGroup(...Object.keys(alignNames).map((dir) => barButton(`align:${dir}`, `align-${dir}`, alignNames[dir]))) : null;
   if (docked) {
-    buildDockedPick({ items, cards, styles, align, colourables, shapes, links, texts });
+    buildDockedPick({ items, cards, strips, align, colourables });
     return;
   }
   selectionBar.append(...styles);
@@ -3567,39 +3572,47 @@ function buildSelectionBar() {
   requestAnimationFrame(keepPickedInView);
 }
 
-/** The phone's row: Done, then what the pick is for, then a sheet above for its styles or the rest. */
-function buildDockedPick({ items, cards, styles, align, colourables, shapes, links, texts }) {
+/**
+ * The phone's pick: one row in the dock's place, every button one line high. Done, then marks for what the pick
+ * is for; Colour, Shape, Line, Size and More swap the row for their choices, with a mark to come back.
+ */
+function buildDockedPick({ items, cards, strips, align, colourables }) {
   const row = element('div', 'bar-row');
-  row.append(rowButton('done', 'done', 'Done'));
-  if (styles.length) {
-    const onlyColour = !shapes.length && !links.length && !texts.length;
-    const first = colourables[0];
-    row.append(sheetToggle('style', 'style', onlyColour ? 'Colour' : 'Style', first ? colourValue(first.color) : ''));
-  }
   const more = [];
   if (items.length) {
-    if (activeId === ROOT && items.some((it) => it.type === 'sticky')) row.append(rowButton('write-up', 'write-up', 'Write up'));
-    row.append(rowButton('duplicate', 'duplicate', 'Duplicate'), rowButton('remove', 'remove', 'Delete'));
-    const front = barButton('front', 'front', 'Bring to front');
-    const back = barButton('back', 'back', 'Send to back');
-    for (const [button, words] of [[front, 'To front'], [back, 'To back']]) {
-      button.classList.add('has-words');
-      button.insertAdjacentHTML('beforeend', `<span>${words}</span>`);
-    }
-    more.push(barGroup(front, back));
-  } else if (cards.length && !viewOnly) {
-    if (cards.length === 1) row.append(rowButton('open', 'open', 'Open'), rowButton('rename', 'rename', 'Rename'));
-    row.append(rowButton('duplicate', 'duplicate', 'Duplicate'), rowButton('remove', 'remove', 'Delete'));
-  }
-  if (align) more.push(align);
-  if (more.length) row.append(sheetToggle('more', 'more', 'More'));
-  const sheetParts = pickSheet === 'style' ? styles : pickSheet === 'more' ? more : [];
-  if (sheetParts.length) {
-    const sheet = element('div', 'bar-sheet');
-    sheet.append(...sheetParts);
-    selectionBar.append(sheet);
+    const front = rowButton('front', 'front', 'To front');
+    const back = rowButton('back', 'back', 'To back');
+    for (const button of [front, back]) button.classList.add('has-words');
+    more.push(front, back);
+    if (align) more.push(sheetToggle('align', 'align-left', 'Align'));
+  } else if (align) more.push(...align.children);
+  const choices = { ...strips, more, align: align ? [...align.children] : [] };
+  const open = pickSheet && choices[pickSheet] && choices[pickSheet].length ? pickSheet : null;
+  pickSheet = open;
+  if (open) {
+    row.classList.add('is-choosing');
+    // Align sits inside More for things on the board: its way back is to More; every other way back is home.
+    const via = open === 'align' && items.length ? 'more' : open;
+    const leave = rowButton(via === open ? `sheet:${open}` : `sheet:${via}`, 'back-to', via === open ? 'Back to the actions' : 'Back to More');
+    leave.classList.add('bar-leave');
+    row.append(leave, ...choices[open]);
   } else {
-    pickSheet = null;
+    const done = rowButton('done', 'done', 'Done');
+    done.classList.add('has-words', 'bar-done');
+    row.append(done);
+    if (items.length) {
+      if (strips.colour) row.append(sheetToggle('colour', 'style', 'Colour', colourValue(colourables[0].color)));
+      if (strips.shape) row.append(sheetToggle('shape', 'shape-rounded', 'Shape'));
+      if (strips.line) row.append(sheetToggle('line', 'connector-curve', 'Line'));
+      if (strips.size) row.append(sheetToggle('size', 'text-m', 'Size'));
+      if (activeId === ROOT && items.some((it) => it.type === 'sticky')) row.append(rowButton('write-up', 'write-up', 'Write up'));
+      row.append(rowButton('duplicate', 'duplicate', 'Duplicate'), rowButton('remove', 'remove', 'Delete'));
+      if (more.length) row.append(sheetToggle('more', 'more', 'More'));
+    } else if (cards.length && !viewOnly) {
+      if (cards.length === 1) row.append(rowButton('open', 'open', 'Open'), rowButton('rename', 'rename', 'Rename'));
+      row.append(rowButton('duplicate', 'duplicate', 'Duplicate'), rowButton('remove', 'remove', 'Delete'));
+      if (align) row.append(sheetToggle('align', 'align-left', 'Align'));
+    }
   }
   selectionBar.append(row);
   selectionBar.hidden = false;
@@ -3751,6 +3764,8 @@ selectionBar.addEventListener('click', (event) => {
     buildSelectionBar();
     return;
   }
+  // On a phone's one row a choice is made in one tap: the row goes back to the actions with it.
+  if (pickDocked() && ['colour', 'shape', 'style', 'heads', 'text', 'align'].includes(action)) pickSheet = null;
   if (action === 'shape') applyToSelected('shape', (it) => { it.shape = value; });
   else if (action === 'style') applyToSelected('link', (it) => { it.style = value; });
   else if (action === 'heads') applyToSelected('link', (it) => { it.heads = value; });
