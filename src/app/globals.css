@@ -25,8 +25,10 @@
      sides to everything on it; the band is the top row's inset, mirrored at the bottom; every control is one
      height. Gaps step by 4. A panel's corner is its controls' corner plus the panel's padding, so the two
      curves run parallel. */
-  --edge: clamp(20px, 2.6vw, 48px);
-  --band-top: clamp(12px, 1.5vw, 28px);
+  --edge: clamp(20px, 5vw, 48px);
+  /* The band's line matches MeetSphere's, so the two apps' top rows sit on one line: 57 px down on a wide
+     screen (37 + half a control), 36 px on a phone. */
+  --band-top: clamp(16px, 2vw, 37px);
   --control-h: 40px;
   --mark-h: clamp(15px, 1.05vw, 20px);
   --chrome-text: 14px;
@@ -113,7 +115,7 @@ kbd {
 }
 
 :focus-visible {
-  outline: 2px solid var(--lemon);
+  outline: 2px solid var(--board-fg);
   outline-offset: 4px;
 }
 
