@@ -35,6 +35,7 @@ export default async function SurfacePage({ params, searchParams }: Props) {
       canComment={surface.access !== 'view'}
       copyFrom={copyFrom}
       callOrigins={call === '1' && callBoardEnabled() ? callOrigins().join(',') : null}
+      callStart={call !== '1' && callBoardEnabled() ? (callOrigins()[0] ?? null) : null}
     />
   );
 }

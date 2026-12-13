@@ -16,7 +16,7 @@ const INVITE_NOTES: Record<InviteResult, string> = {
 /** How long "Copied" stays on the button before it reads "Copy link" again. */
 const COPIED_MS = 1800;
 
-type ShareDialogProps = { surfaceId: string; open: boolean; onClose: () => void };
+type ShareDialogProps = { surfaceId: string; open: boolean; onClose: () => void; callStart?: string | null };
 
 const linkUrl = (token: string) => `${location.origin}/join/${token}`;
 
@@ -24,7 +24,7 @@ const linkUrl = (token: string) => `${location.origin}/join/${token}`;
  * The owner's view of who can open the surface, in the order it is used: invite someone by email, see everyone
  * who has access and change what they can do, and copy a link for anyone else in one press.
  */
-export function ShareDialog({ surfaceId, open, onClose }: ShareDialogProps) {
+export function ShareDialog({ surfaceId, open, onClose, callStart = null }: ShareDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState<SharingState | null>(null);
   const [linkRole, setLinkRole] = useState<Role>('view');
@@ -94,6 +94,21 @@ export function ShareDialog({ surfaceId, open, onClose }: ShareDialogProps) {
     } catch {
       setCopied(false);
     }
+  };
+
+  // A call opens in its own tab. The tab is opened in the press itself (a browser blocks one opened after a wait),
+  // then sent to MeetSphere once the edit link exists; everyone in the call comes in through that link.
+  const startCall = async () => {
+    if (!callStart) return;
+    const tab = window.open('about:blank', '_blank');
+    const token = await shareLink(surfaceId, 'edit');
+    if (!token || !tab) {
+      tab?.close();
+      return;
+    }
+    tab.opener = null;
+    tab.location.href = `${callStart}/new?board=${encodeURIComponent(linkUrl(token))}`;
+    await refresh();
   };
 
   const linkOn = Boolean(state?.links.some((entry) => entry.role === linkRole));
@@ -201,6 +216,18 @@ export function ShareDialog({ surfaceId, open, onClose }: ShareDialogProps) {
           </button>
         )}
       </section>
+
+      {callStart && (
+        <section className="share-section" aria-labelledby="share-call-title">
+          <h3 id="share-call-title">Talk it through</h3>
+          <div className="share-call">
+            <p>A MeetSphere call with this surface open for everyone in it. They come in through an edit link.</p>
+            <button type="button" className="share-primary" onClick={() => void startCall()}>
+              Start a call
+            </button>
+          </div>
+        </section>
+      )}
     </dialog>
   );
 }

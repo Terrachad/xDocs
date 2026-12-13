@@ -261,3 +261,22 @@ html.kind-phone .share-email-field {
 html.kind-phone .share-invite-row .share-select {
   flex: 1;
 }
+
+/* Start a call: what happens, then the one button. */
+.share-call {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-4);
+}
+
+.share-call p {
+  flex: 1;
+  margin: 0;
+  color: var(--board-muted);
+  font-size: 14px;
+}
+
+html.kind-phone .share-call {
+  flex-direction: column;
+  align-items: stretch;
+}

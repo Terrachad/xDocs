@@ -56,13 +56,16 @@ type SurfaceProps = {
   /** Open inside a MeetSphere call at one of these addresses, comma-separated: the call is the frame, so xDocs'
    * own way home hides. */
   callOrigins?: string | null;
+  /** MeetSphere's address, where Share can start a call with this surface open in it; null where there are no
+   * calls (or inside one). */
+  callStart?: string | null;
 };
 
 /**
  * Opens the surface's store (its room on the sync server when live sync is set up, this browser otherwise),
  * then mounts the engine on it. Leaving takes both down again.
  */
-export function Surface({ id, title, template, live, readOnly, canShare, canComment, copyFrom = null, callOrigins = null }: SurfaceProps) {
+export function Surface({ id, title, template, live, readOnly, canShare, canComment, copyFrom = null, callOrigins = null, callStart = null }: SurfaceProps) {
   const host = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const [failed, setFailed] = useState<false | 'offline' | Lost>(false);
@@ -216,7 +219,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
           Connection lost. Keep this tab open: your changes go through when it is back.
         </p>
       )}
-      {canShare && <ShareDialog surfaceId={id} open={sharing} onClose={() => setSharing(false)} />}
+      {canShare && <ShareDialog surfaceId={id} open={sharing} onClose={() => setSharing(false)} callStart={callStart} />}
     </>
   );
 }
