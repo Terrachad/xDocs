@@ -36,7 +36,9 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 - Where the tools scroll or would run off the screen, the chosen tool's colours and stickers stand in a tray above them, every one in view.
 - On a phone a board opens fitted whole and close enough to read, its title kept to whole words.
 - A phone's dock along the bottom keeps select, sticky, shape, text and pen in reach, with More for the rest (each with its name) and undo and redo at its end. It steps up only while others are here, to make room for their names.
-- On a phone a picked thing's actions sit above the dock, never over it: if they would cover it, the board slides up until it clears them.
+- On a phone a finger works the board the way a hand works paper on a desk: it moves whatever it lands on, picked or not, and the bare board under it moves the board; two fingers pan and pinch, and a second finger mid-drag puts the dragged thing back and pinches instead. A tap picks (a page or a board's picture opens), a tap on what is already picked writes in it, and a finger held still picks without opening anything. The resize handle is drawn larger for a fingertip and takes touches well past its edge.
+- On a phone a pick's actions take the dock's place, at the dock's height, so the board never moves when something is picked and nothing rises under a finger: Done (which gives the tools back), Colour or Style, Write up, Duplicate, Delete and More, each with its name under it. Colours, shapes, line styles and text sizes, and the rarer actions (to front, to back, align), open in a sheet above that row only when asked for. A held page offers Open, Rename, Duplicate and Delete.
+- On a phone the board's name takes two taps to rename: the first rings it and says so, the second opens it for typing, so a finger crossing the title never raises the keyboard by accident.
 - Writing on a sticky, a shape or text on a phone brings it close first, high on the screen where the keyboard can't cover it, and the board goes back to where it was when the writing ends.
 - Search the board you are on, pages included.
 
@@ -79,7 +81,7 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 - Every page and board has its own address; reload or Back climbs out one level at a time.
 - Black and white, xDocs' own look, by default; a Colour switch on home and on every surface turns on the light board in colour. The choice is kept only once someone makes it, and set before the first paint so no screen flashes the other look; picking a colour while in black and white turns colour on.
 - Two ways out, each always the same: Surfaces, top left, leads to every surface from anywhere in one, and Close (or Esc, or a phone's Back) takes an open page or a board inside the board back to the board around it. The header fits every width without covering the page, and on a phone it steps out of the way while a page is read downwards and comes back on the way up.
-- On a phone every control is finger sized: the header's buttons, the tools, undo and redo at 40 to 44 pixels, and the selection bar's colours on a row of their own. The Colour switch keeps its name there too.
+- On a phone every control is finger sized: the header's buttons, the tools, undo and redo at 40 to 44 pixels, and a pick's actions with their names under them. The Colour switch keeps its name there too.
 - Bars, buttons and menus are filled panels with a fine edge in both looks, dark on black and white with a soft shadow on the light board; Share is the one solid button.
 - On a phone a page reads edge to edge, its words on the same line as the header's.
 - The full keyboard set is behind the `?` button.
@@ -244,7 +246,7 @@ Every screen is laid out from the same few values in `globals.css`, so nothing i
 - `--radius-control` and `--radius-panel`: a control's corner, and a panel's corner as the control's plus the panel's padding, so nested curves run parallel. Cards keep the cut of the wordmark's D (`--cut`).
 - `--gap-*`: spacing in steps of 4.
 
-Home, the landing page, sign-in, the account page and a surface all share one top row (`.topbar`, or the surface's `.chrome`): the wordmark on the left, the screen's own controls on the right, all centred on one line. A surface's header is a container that drops its words, then the wordmark, as its own width shrinks, with no script measuring it. At the bottom a single stack holds the tools, with whatever they or a pick open above them; on a phone every part of it takes the full width between the edges, and a pick's colours and actions share a grid of seven columns. The surface's chrome lives in `src/features/surface/chrome.css`.
+Home, the landing page, sign-in, the account page and a surface all share one top row (`.topbar`, or the surface's `.chrome`): the wordmark on the left, the screen's own controls on the right, all centred on one line. A surface's header is a container that drops its words, then the wordmark, as its own width shrinks, with no script measuring it. At the bottom a single stack holds the tools, with whatever they open above them; on a phone every part of it takes the full width between the edges, and a pick's row of actions takes the tools' place. The surface's chrome lives in `src/features/surface/chrome.css`.
 
 Share is laid out in the order it is used: invite by email (address, role and Invite in one row), everyone with access and what they can do, and the link for anyone else, which Copy link makes and copies in one press; an existing link shows as soon as it opens, and Close sits in its corner. On a phone it rises as a sheet from the bottom.
 
