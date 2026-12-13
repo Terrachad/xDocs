@@ -164,7 +164,7 @@ test('deleting rows and pages, and undoing it, shows the same for the other pers
   await expect(milestones(other).locator('tr')).toHaveCount(4);
   await expect(milestones(other).locator('td').first()).toHaveText('Design agreed');
 
-  await owner.getByRole('button', { name: 'Page options' }).click();
+  await owner.getByRole('button', { name: 'More', exact: true }).click();
   await owner.getByRole('menu', { name: 'Page' }).getByRole('menuitem', { name: 'Delete page' }).click();
   await owner.getByRole('dialog').getByRole('button', { name: 'Delete page' }).click();
   await owner.waitForFunction(() => !document.documentElement.classList.contains('is-reading-page') && !location.hash);

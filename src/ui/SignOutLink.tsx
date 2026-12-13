@@ -12,7 +12,7 @@ export function SignOutLink({ className = 'link-quiet', label = 'Sign out' }: { 
       className={className}
       onClick={async () => {
         await authClient.signOut();
-        router.replace('/');
+        router.replace('/sign-in');
         router.refresh();
       }}
     >

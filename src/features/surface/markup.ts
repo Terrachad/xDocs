@@ -5,7 +5,6 @@ const escape = (text: string) =>
 
 export function surfaceMarkup(options: { title: string; intro?: string; canShare?: boolean; readOnly?: boolean; canComment?: boolean }): string {
   const title = escape(options.title);
-  const intro = options.intro ? escape(options.intro) : '';
   const share = options.canShare
     ? '<button class="share-button" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14 20 4M13.5 4H20v6.5M18 14.5v4a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6h4"/></svg><span>Share</span></button>'
     : '';
@@ -13,30 +12,25 @@ export function surfaceMarkup(options: { title: string; intro?: string; canShare
   // Everyone who can open a surface reads its comments.
   const comments =
     '<button class="comments-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Comments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8.5l-4.5 4v-4h-2z"/></svg><span class="comments-label">Comments</span><span class="count"></span></button>';
-  // The header is one row: the way home on the left; the actions, left to right, and the Colour switch on the right.
+  // The header is one row: the way back and the wordmark, the name of where you are, then Comments, Share and ⋯
+  // (the Colour switch and the rest).
   return `<header class="chrome">
   <div class="chrome-start">
     <a class="wordmark" href="/" aria-label="xDocs, all surfaces" title="All surfaces"><img src="/media/xdocs-wordmark.png" alt="" width="954" height="156"></a>
     <button class="back is-home" type="button" aria-label="All surfaces" title="All surfaces"><svg class="back-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg><span class="back-label">Surfaces</span></button>
   </div>
-  <p class="place" aria-live="polite"></p>
+  <h1 class="place" data-name>${title}</h1>
   <div class="chrome-end">
     <div class="chrome-actions">
-      <button class="page-menu-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Page options" title="Page options" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></button>
-      ${comments}
-      ${share}${viewing}
-      <button class="close-button" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg><span class="close-label">Close</span></button>
+      ${viewing}${comments}
+      ${share}
+      <button class="page-menu-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More" title="More"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></button>
     </div>
-    <button class="mode-switch" type="button" role="switch" aria-checked="false"><span class="mode-label">Colour</span><span class="mode-track" aria-hidden="true"><span class="mode-knob"></span></span></button>
   </div>
 </header>
 <p class="empty-board" hidden>An empty board. Pick a tool below and start.</p>
 <main class="viewport" aria-label="Board">
   <div class="world">
-    <section class="board-title">
-      <h1>${title}</h1>
-      ${intro ? `<p>${intro}</p>` : ''}
-    </section>
     <svg class="marks" width="1" height="1" aria-hidden="true"></svg>
   </div>
 </main>

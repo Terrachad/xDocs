@@ -17,9 +17,9 @@ export function Band({ who, where }: { who: Who; where: Where }) {
       <Wordmark />
       <nav className="topbar-end" aria-label="Account">
         {!who &&
-          (where === 'sign-in' ? (
-            <Link href="/sign-in?mode=create" className="link-quiet">
-              Make an account
+          (where === 'sign-in' || where === 'make-account' ? (
+            <Link href="/about" className="link-quiet">
+              About
             </Link>
           ) : (
             <Link href="/sign-in" className="link-quiet">

@@ -276,7 +276,6 @@ const guides = element('div', 'guides');
 guides.setAttribute('aria-hidden', 'true');
 viewport.prepend(guides);
 const backButton = host.querySelector('.back');
-const placeTitle = host.querySelector('.place');
 const emptyState = host.querySelector('.empty-board');
 const wordmark = host.querySelector('.wordmark');
 const outline = host.querySelector('.outline');
@@ -289,8 +288,6 @@ toolSheet.hidden = true;
 toolSheet.setAttribute('role', 'group');
 toolSheet.setAttribute('aria-label', 'More tools');
 toolTray.after(toolSheet);
-const modeSwitch = host.querySelector('.mode-switch');
-const closeButton = host.querySelector('.close-button');
 const selectionBar = host.querySelector('.selection-bar');
 const zoomControl = host.querySelector('.zoom-control');
 const historyControl = host.querySelector('.history');
@@ -1121,13 +1118,8 @@ function spaceBounds(id) {
   const W = layout.W;
   const rects = spaceData(id).items.filter((item) => item.type !== 'link').map((item) => itemRect(id, item));
   if (id === ROOT) {
-    // In a call the surface's name stands in the header, not across the board, so it takes no room here.
-    const inCall = root.classList.contains('in-call');
-    const titleWidth = layout.kind === 'phone' ? W * 1.3 : W * 2.4;
-    if (!inCall) rects.push({ x: 0, y: 0, w: titleWidth, h: W * BOARD.titleHeight });
+    // The surface's name is in the header, so the board fits what is on it and nothing else.
     doc.cards.forEach((c) => rects.push({ x: c.x, y: c.y, w: W, h: layout.clipHeight + W * (BOARD.labelGap + BOARD.labelHeight) }));
-    // A surface with nothing on it yet keeps room under its title, so the title stays a title.
-    if (!inCall && rects.length === 1) rects.push({ x: 0, y: 0, w: layout.kind === 'phone' ? titleWidth : W * BOARD.emptyBounds[0] * 2, h: W * (BOARD.titleHeight + BOARD.emptyBounds[1]) });
   }
   if (!rects.length) return { x: 0, y: 0, w: W * BOARD.emptyBounds[0], h: W * BOARD.emptyBounds[1], empty: true };
   const minX = Math.min(...rects.map((r) => r.x));
@@ -1619,20 +1611,19 @@ function updateChrome() {
   zoomControl.hidden = mode === 'reading';
   const inBoard = activeId !== ROOT;
   const reading = mode === 'reading';
-  // Two ways out, each always the same: the back button to every surface, the close button from an open
-  // page or a board inside the board back to the board around it.
-  closeButton.hidden = !(reading || inBoard);
-  if (!closeButton.hidden) {
-    const label = reading ? 'Close the page' : `Back to ${backTarget()}`;
-    closeButton.setAttribute('aria-label', label);
-    closeButton.title = `${label} (Esc)`;
-  }
-  // In a call the header names the surface too, since the board doesn't show its title there.
-  const inCall = root.classList.contains('in-call');
-  placeTitle.textContent = inBoard ? spaceData(activeId).title : inCall ? spaceData(ROOT).title : '';
-  placeTitle.style.visibility = (inBoard || inCall) && !reading ? '' : 'hidden';
+  // One way out, always in the same place: up a level from a page or a board inside the board (Esc and a phone's
+  // Back do the same), and to every surface from the surface itself.
+  const up = reading || inBoard;
+  const backLabel = up ? `Back to ${backTarget() || 'the board'}` : 'All surfaces';
+  backButton.querySelector('.back-label').textContent = up ? 'Board' : 'Surfaces';
+  backButton.setAttribute('aria-label', backLabel);
+  backButton.title = up ? `${backLabel} (Esc)` : backLabel;
+  backButton.classList.toggle('is-home', !up);
+  // The header names where you are: the surface (its owner renames it there), a board inside it, or a page.
   const unnamed = spaceData(ROOT).title === NEW_SURFACE_TITLE;
-  boardTitle.classList.toggle('is-untitled', unnamed && document.activeElement !== boardTitle);
+  showTitle();
+  boardTitle.contentEditable = titleRenames && !up ? 'plaintext-only' : 'false';
+  boardTitle.classList.toggle('is-untitled', unnamed && !up && document.activeElement !== boardTitle);
   emptyState.textContent = unnamed && canRename && !viewOnly && !inBoard ? 'An empty board. Name it at the top, then pick a tool below.' : 'An empty board. Pick a tool below and start.';
   const showOutline = reading && layout.outlineFits && outlineHeadings.length > 1;
   outline.style.opacity = reading ? '1' : '0';
@@ -1641,8 +1632,8 @@ function updateChrome() {
   emptyState.hidden = !(!reading && mode === 'board' && spaceData(activeId).items.length === 0 && (inBoard || !doc.cards.length));
   root.classList.toggle('is-reading-page', reading);
   if (!reading) root.classList.remove('is-header-away');
-  pageMenuButton.hidden = !reading;
-  if (!reading) closePageMenu();
+  if (menuFor !== reading) closePageMenu();
+  menuFor = reading;
   nameTab();
   buildToolbar(currentTools());
   toolbar.style.opacity = '1';
@@ -2604,10 +2595,8 @@ function loadMode() {
 
 function applyMode() {
   root.classList.toggle('is-vivid', vivid);
-  modeSwitch.setAttribute('aria-checked', String(vivid));
-  modeSwitch.title = inCall
-    ? `Colour ${vivid ? 'is on' : 'is off'} for everyone in the call`
-    : vivid ? 'Colour is on: the light board' : 'Colour: show the board in colour';
+  const row = host.querySelector('.page-menu [data-action="colour"]');
+  if (row) row.setAttribute('aria-checked', String(vivid));
   if (layout) buildToolbar(currentTools());
 }
 
@@ -2644,7 +2633,6 @@ function chooseColour(on) {
   applyMode();
 }
 
-modeSwitch.addEventListener('click', () => chooseColour(!vivid));
 
 function renderSelection(sel) {
   if (!sel) return;
@@ -2998,7 +2986,6 @@ function onPointerDown(event) {
   }
   if (mode !== 'board') return;
   if (event.target.closest('.toolbar')) return;
-  if (event.target === boardTitle && boardTitle.isContentEditable) return;
   if (event.target.closest('[contenteditable="true"]')) return;
   if (isEditing()) document.activeElement.blur();
   const start = { x: event.clientX, y: event.clientY };
@@ -4130,10 +4117,7 @@ function restore(next) {
   const previous = selection;
   selection = null;
   doc = next;
-  if (document.activeElement !== boardTitle) {
-    boardTitle.textContent = spaceData(ROOT).title;
-    fitBoardTitle();
-  }
+  showTitle();
   for (const [id, rt] of [...spaces]) {
     if (id !== ROOT && !doc.spaces[id]) {
       rt.world.remove();
@@ -4480,89 +4464,44 @@ listen(viewport, 'pointermove', (event) => {
 });
 listen(viewport, 'pointerleave', () => sendCursor(null));
 
-const boardTitle = rootWorld.querySelector('.board-title h1');
+const boardTitle = host.querySelector('.place');
+let menuFor = null;
 
-/** The title never breaks inside a word: a word wider than the title's column sets the whole title smaller. */
-function fitBoardTitle() {
-  boardTitle.style.fontSize = '';
-  const column = boardTitle.parentElement.clientWidth;
-  const words = boardTitle.textContent.split(/\s+/).filter(Boolean);
-  if (!column || !words.length) return;
-  const probe = boardTitle.cloneNode(false);
-  probe.removeAttribute('contenteditable');
-  probe.setAttribute('aria-hidden', 'true');
-  probe.style.cssText = 'position: absolute; visibility: hidden; white-space: nowrap; width: auto';
-  boardTitle.parentElement.append(probe);
-  let widest = 0;
-  for (const word of words) {
-    probe.textContent = word;
-    widest = Math.max(widest, probe.offsetWidth);
-  }
-  probe.remove();
-  if (widest > column) boardTitle.style.fontSize = `${(parseFloat(getComputedStyle(boardTitle).fontSize) * column) / widest}px`;
+/** The header's name for where you are, unless someone is typing a new one into it. */
+function showTitle() {
+  if (document.activeElement === boardTitle) return;
+  const reading = mode === 'reading' && focus >= 0 && pages[focus];
+  // A board can go from under you (an undo that takes back its making): the header names it until you are out.
+  const inner = activeId !== ROOT && doc && doc.spaces[activeId];
+  boardTitle.textContent = reading ? titleOf(pages[focus]).trim() || UNTITLED : activeId !== ROOT ? (inner && inner.title) || 'Board' : spaceData(ROOT).title;
 }
 
-const showTitle = (text) => {
-  boardTitle.textContent = text;
-  fitBoardTitle();
-};
-
-boardTitle.addEventListener('input', fitBoardTitle);
 boardTitle.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' || event.key === 'Escape') {
     event.preventDefault();
-    if (event.key === 'Escape') showTitle(spaceData(ROOT).title);
+    if (event.key === 'Escape') boardTitle.textContent = spaceData(ROOT).title;
     boardTitle.blur();
   }
 });
 boardTitle.addEventListener('blur', async () => {
   const typed = boardTitle.textContent.replace(/\s+/g, ' ').trim();
   if (!typed || typed === spaceData(ROOT).title) {
-    showTitle(spaceData(ROOT).title);
+    showTitle();
     return;
   }
   const name = await onRename(typed);
   if (!name) {
-    showTitle(spaceData(ROOT).title);
+    showTitle();
     return;
   }
   spaceData(ROOT).title = name;
-  showTitle(name);
+  showTitle();
   commit();
   updateChrome();
 });
-document.fonts?.ready.then(fitBoardTitle);
 
-// A finger on the title is usually on its way across the board: the first tap only shows that the name can be
-// changed, and a second tap opens it for typing (and the keyboard with it). A mouse or a pen types at once.
+// Only the surface's owner renames it, in the header, by typing over its name.
 let titleRenames = false;
-let titleArmed = false;
-const armTitle = (on) => {
-  titleArmed = on;
-  boardTitle.parentElement.classList.toggle('is-armed', on);
-};
-boardTitle.addEventListener('pointerdown', (event) => {
-  if (!titleRenames || document.activeElement === boardTitle) return;
-  boardTitle.contentEditable = event.pointerType === 'touch' ? 'false' : 'plaintext-only';
-});
-boardTitle.addEventListener('click', (event) => {
-  if (!titleRenames || event.pointerType !== 'touch' || document.activeElement === boardTitle) return;
-  if (!titleArmed) {
-    armTitle(true);
-    return;
-  }
-  armTitle(false);
-  boardTitle.contentEditable = 'plaintext-only';
-  boardTitle.focus();
-  const range = document.createRange();
-  range.selectNodeContents(boardTitle);
-  range.collapse(false);
-  getSelection().removeAllRanges();
-  getSelection().addRange(range);
-});
-listen(window, 'pointerdown', (event) => {
-  if (titleArmed && event.target !== boardTitle) armTitle(false);
-}, true);
 
 listen(window, 'pointermove', onPointerMove);
 listen(window, 'pointerup', onPointerUp);
@@ -6901,25 +6840,42 @@ const WORDS_PER_MINUTE = 230;
 
 function openPageMenu() {
   const i = focus;
-  if (mode !== 'reading' || i < 0) return;
-  const words = wordCount(pageTexts(pages[i]));
-  const actions = [
-    ['copy-link', 'Copy link'],
-    ...(viewOnly ? [] : [['duplicate', 'Duplicate page']]),
-    ['markdown', 'Export as Markdown'],
-    ['print', 'Print or save as PDF'],
-    ...(viewOnly ? [] : [['delete', 'Delete page']]),
-  ];
+  const reading = mode === 'reading' && i >= 0;
+  const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const words = reading ? wordCount(pageTexts(pages[i])) : 0;
+  const actions = reading
+    ? [
+        ['copy-link', 'Copy link'],
+        ...(viewOnly ? [] : [['duplicate', 'Duplicate page']]),
+        ['markdown', 'Export as Markdown'],
+        ['print', 'Print or save as PDF'],
+        ...(viewOnly ? [] : [['delete', 'Delete page…']]),
+      ]
+    : [
+        ...(titleRenames && activeId === ROOT ? [['rename', 'Rename the surface']] : []),
+        ['search', 'Search this board'],
+        ...(fine ? [['keys', 'Keyboard shortcuts']] : []),
+      ];
+  const colour = element('button', 'choice colour-row');
+  colour.type = 'button';
+  colour.setAttribute('role', 'menuitemcheckbox');
+  colour.setAttribute('aria-checked', String(vivid));
+  colour.dataset.action = 'colour';
+  colour.append(element('span', 'name', inCall ? 'Colour, for everyone in the call' : 'Colour'));
+  colour.insertAdjacentHTML('beforeend', '<span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>');
+  pageMenu.setAttribute('aria-label', reading ? 'Page' : 'Board');
   pageMenu.replaceChildren(
-    element('p', 'menu-note', `${words} ${words === 1 ? 'word' : 'words'} · ${Math.max(1, Math.round(words / WORDS_PER_MINUTE))} min read`),
+    ...(reading ? [element('p', 'menu-note', `${words} ${words === 1 ? 'word' : 'words'} · ${Math.max(1, Math.round(words / WORDS_PER_MINUTE))} min read`)] : []),
     ...actions.map(([action, label]) => {
-      const item = element('button', `choice${action === 'delete' ? ' is-danger' : ''}`);
+      const item = element('button', 'choice');
       item.type = 'button';
       item.setAttribute('role', 'menuitem');
       item.dataset.action = action;
       item.append(element('span', 'name', label));
       return item;
     }),
+    element('hr', 'menu-rule'),
+    colour,
   );
   pageMenu.hidden = false;
   pageMenuButton.setAttribute('aria-expanded', 'true');
@@ -7014,11 +6970,29 @@ pageMenuButton.addEventListener('click', () => {
 pageMenu.addEventListener('click', async (event) => {
   const item = event.target.closest('[data-action]');
   if (!item) return;
-  const i = focus;
-  const page = pages[i];
-  closePageMenu();
-  if (!page) return;
   const action = item.dataset.action;
+  // Colour turns at once and the menu stays, so the change shows with the switch still under the finger.
+  if (action === 'colour') {
+    chooseColour(!vivid);
+    return;
+  }
+  const i = focus;
+  const page = mode === 'reading' ? pages[i] : null;
+  closePageMenu();
+  if (action === 'rename') {
+    boardTitle.focus();
+    getSelection().selectAllChildren(boardTitle);
+    return;
+  }
+  if (action === 'search') {
+    openSearch();
+    return;
+  }
+  if (action === 'keys') {
+    keysDialog.showModal();
+    return;
+  }
+  if (!page) return;
   if (action === 'copy-link') {
     try {
       await navigator.clipboard.writeText(location.href);
@@ -8106,9 +8080,12 @@ function leaveForHome(event) {
 }
 
 backButton.addEventListener('click', (event) => {
+  if (mode === 'reading' || activeId !== ROOT || nav.length) {
+    requestBack();
+    return;
+  }
   if (!leaveForHome(event)) wordmark.click();
 });
-closeButton.addEventListener('click', requestBack);
 wordmark.addEventListener('click', leaveForHome);
 
 function touchCenter(touches) {
@@ -8318,7 +8295,6 @@ function relayout() {
   }
   const before = measureLayout();
   if (before !== layout.W) scaleDoc(doc, layout.W / before);
-  fitBoardTitle();
   for (const id of spaces.keys()) renderSpace(id);
   if (mode === 'reading') {
     const i = focus;

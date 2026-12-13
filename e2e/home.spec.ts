@@ -54,7 +54,7 @@ test('templates start surfaces; home finds, pins, renames and copies them', asyn
   await page.getByRole('button', { name: /^Meeting notes/ }).click();
   await expect(page).toHaveURL(/\/s\//);
   await ready(page);
-  await expect(page.locator('.board-title h1')).toHaveText('Meeting notes');
+  await expect(page.locator('.chrome .place')).toHaveText('Meeting notes');
   await expect(page.locator('.label .t')).toHaveText('Weekly sync');
   await expect(page.locator('.world > .sticky').first()).toHaveText('Came up, not for today');
   await page.locator('.card').click();
@@ -95,7 +95,7 @@ test('templates start surfaces; home finds, pins, renames and copies them', asyn
   await page.getByRole('menuitem', { name: 'Duplicate' }).click();
   await expect(page).toHaveURL(/\/s\/\w+$/);
   await ready(page);
-  await expect(page.locator('.board-title h1')).toHaveText('Project plan copy');
+  await expect(page.locator('.chrome .place')).toHaveText('Project plan copy');
   await page.locator('.card').click();
   await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
   await expect(page.locator('.card.is-open .table-block').nth(1)).toContainText('Design agreed');

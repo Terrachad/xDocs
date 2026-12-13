@@ -32,6 +32,7 @@ async function appSession() {
   await page.context().storageState({ path: storageState });
   const newSample = async () => {
     await page.goto(`${APP}/`);
+    await page.getByRole('button', { name: 'From a template' }).click();
     await page.getByRole('button', { name: /^Portfolio/ }).click();
     await page.waitForURL(/\/s\/\w+$/);
     return page.url();

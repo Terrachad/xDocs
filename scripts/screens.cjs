@@ -104,7 +104,7 @@ function findingsInPage() {
     for (let j = i + 1; j < boxes.length; j += 1) {
       const [a, ra] = boxes[i];
       const [b, rb] = boxes[j];
-      if (a.contains(b) || b.contains(a) || (a.closest('label') === b.closest('label') && a.closest('label')) || a.closest('[data-layer]') || b.closest('[data-layer]')) continue;
+      if (a.contains(b) || b.contains(a) || (a.closest('label') === b.closest('label') && a.closest('label')) || a.closest('[data-layer], [role="menu"]') || b.closest('[data-layer], [role="menu"]')) continue;
       if (hits(ra, rb)) f.over.push(`${label(a)} / ${label(b)}`);
     }
 

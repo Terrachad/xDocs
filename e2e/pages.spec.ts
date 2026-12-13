@@ -20,7 +20,7 @@ test('a page is named from its card, undo brings the old name back, and the tab 
   await page.getByRole('button', { name: 'New surface' }).click();
   await ready(page);
   await expect(page).toHaveTitle('Untitled surface · xDocs');
-  await expect(page.locator('.board-title h1')).toHaveClass(/is-untitled/);
+  await expect(page.locator('.chrome .place')).toHaveClass(/is-untitled/);
   await page.keyboard.press('n');
   const label = page.locator('.label .t');
   await expect(label).toHaveText('Untitled');
@@ -56,7 +56,7 @@ test('the page menu counts words, exports Markdown, copies the page and deletes 
   await page.keyboard.press('Enter');
   await page.keyboard.type('- an item');
 
-  await page.getByRole('button', { name: 'Page options' }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   const menu = page.getByRole('menu', { name: 'Page' });
   await expect(menu).toContainText('7 words · 1 min read');
   const [download] = await Promise.all([page.waitForEvent('download'), menu.getByRole('menuitem', { name: 'Export as Markdown' }).click()]);
@@ -64,7 +64,7 @@ test('the page menu counts words, exports Markdown, copies the page and deletes 
   const markdown = await readFile((await download.path())!, 'utf8');
   expect(markdown).toBe('# Export me\n\nSome **bold** words\n\n- an item\n');
 
-  await page.getByRole('button', { name: 'Page options' }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await menu.getByRole('menuitem', { name: 'Duplicate page' }).click();
   await onBoard(page);
   await expect(page.locator('.label .t')).toHaveText(['Export me', 'Export me copy']);
@@ -73,7 +73,7 @@ test('the page menu counts words, exports Markdown, copies the page and deletes 
   await expect(page.locator('.card.is-open .sheet strong')).toHaveText('bold');
   await expect(page.locator('.card.is-open .sheet .li.is-bullet')).toHaveText('an item');
 
-  await page.getByRole('button', { name: 'Page options' }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await menu.getByRole('menuitem', { name: 'Delete page' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete page' }).click();
   await onBoard(page);

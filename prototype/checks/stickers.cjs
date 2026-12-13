@@ -76,12 +76,16 @@ const ACTIVE = `[...document.querySelectorAll('.viewport > .world')].find((w) =>
   await page.screenshot({ path: path.join(OUT, 's01-board-black.png') });
   const grey = await q(`getComputedStyle(w.querySelector(':scope > .image img')).filter`);
   check('black and white, the default, shows the image in greys', grey.includes('grayscale'), { grey });
-  await page.click('.mode-switch');
+  await page.click('.page-menu-button');
+  await page.click('.page-menu [data-action="colour"]');
+  await page.keyboard.press('Escape');
   await wait(300);
   const colour = await q(`getComputedStyle(w.querySelector(':scope > .image img')).filter`);
   check('Colour shows the image as it is', !colour.includes('grayscale'), { colour });
   await page.screenshot({ path: path.join(OUT, 's02-board-colour.png') });
-  await page.click('.mode-switch');
+  await page.click('.page-menu-button');
+  await page.click('.page-menu [data-action="colour"]');
+  await page.keyboard.press('Escape');
   check('no page errors', errors.length === 0, errors);
   console.log(results.join('\n'));
   await browser.close();
