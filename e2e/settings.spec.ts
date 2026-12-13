@@ -15,15 +15,15 @@ test('the account page renames you, changes the password and deletes the account
   await expect(page).toHaveURL('/settings');
   await expect(page).toHaveTitle('Your account · xDocs');
   await page.getByLabel('Name', { exact: true }).fill('Ada Lovelace');
-  await page.getByRole('button', { name: 'Save the name' }).click();
+  await page.getByRole('button', { name: 'Save name' }).click();
   await expect(page.getByText('Saved.')).toBeVisible();
 
   await page.getByLabel('Current password').fill('wrong-password');
   await page.getByLabel(/^New password/).fill(second);
-  await page.getByRole('button', { name: 'Change the password' }).click();
+  await page.getByRole('button', { name: 'Change password' }).click();
   await expect(page.getByText('The current password is not right.')).toBeVisible();
   await page.getByLabel('Current password').fill(first);
-  await page.getByRole('button', { name: 'Change the password' }).click();
+  await page.getByRole('button', { name: 'Change password' }).click();
   await expect(page.getByText('Changed. Other sessions are signed out.')).toBeVisible();
 
   await page.goto('/');
@@ -37,8 +37,8 @@ test('the account page renames you, changes the password and deletes the account
 
   await page.goto('/settings');
   await page.getByLabel('Your password, to confirm').fill(second);
-  await page.getByRole('button', { name: 'Delete my account' }).click();
-  await page.getByRole('dialog', { name: 'Delete your account?' }).getByRole('button', { name: 'Delete my account' }).click();
+  await page.getByRole('button', { name: 'Delete account' }).click();
+  await page.getByRole('dialog', { name: 'Delete your account?' }).getByRole('button', { name: 'Delete account' }).click();
   await expect(page).toHaveURL(/\/sign-in/);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill(second);

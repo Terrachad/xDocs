@@ -19,9 +19,9 @@ const PROVIDER_NAMES: Record<Provider, string> = { github: 'GitHub', google: 'Go
 const HEADINGS: Record<Mode, { title: string; lede: string; submit: string }> = {
   'sign-in': { title: 'Sign in', lede: 'Your pages and boards are where you left them.', submit: 'Sign in' },
   create: {
-    title: 'Make your account',
+    title: 'Make an account',
     lede: 'Your name is how people see you on a shared surface: on your cursor and next to what you write.',
-    submit: 'Make the account',
+    submit: 'Make an account',
   },
   guest: {
     title: 'Join this surface',

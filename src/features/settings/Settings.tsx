@@ -59,7 +59,7 @@ export function Settings({ name, email, hasPassword }: { name: string; email: st
         <Part
           title="Name"
           lede="How people see you on a shared surface: on your pointer and in the row of who is here."
-          action="Save the name"
+          action="Save name"
           onSubmit={async () => {
             const trimmed = newName.trim();
             if (!trimmed) return { tone: 'error', text: 'A name cannot be empty.' };
@@ -79,7 +79,7 @@ export function Settings({ name, email, hasPassword }: { name: string; email: st
           <Part
             title="Password"
             lede="Changing it signs you out everywhere else."
-            action="Change the password"
+            action="Change password"
             onSubmit={async () => {
               const { error } = await authClient.changePassword({ currentPassword: current, newPassword: next, revokeOtherSessions: true });
               if (error) return { tone: 'error', text: error.code === 'INVALID_PASSWORD' ? 'The current password is not right.' : authErrorMessage(error) };
@@ -111,11 +111,11 @@ export function Settings({ name, email, hasPassword }: { name: string; email: st
         />
 
         <Part
-          title="Delete the account"
+          title="Delete account"
           lede="Surfaces you own go with it, for everyone they are shared with. Surfaces others shared with you stay with them. This cannot be undone."
-          action="Delete my account"
+          action="Delete account"
           onSubmit={async () => {
-            if (!(await confirmAction({ title: 'Delete your account?', body: 'Every surface you own goes with it, for everyone it is shared with. This cannot be undone.', confirm: 'Delete my account' }))) return null;
+            if (!(await confirmAction({ title: 'Delete your account?', body: 'Every surface you own goes with it, for everyone it is shared with. This cannot be undone.', confirm: 'Delete account' }))) return null;
             const { error } = await authClient.deleteUser(hasPassword ? { password: confirm } : {});
             if (error) return { tone: 'error', text: error.code === 'INVALID_PASSWORD' ? 'The password is not right.' : error.code === 'SESSION_EXPIRED' ? 'Sign in again first, then delete the account.' : authErrorMessage(error) };
             router.replace('/sign-in');

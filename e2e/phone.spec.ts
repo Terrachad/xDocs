@@ -8,3 +8,70 @@ test('sign in fits a phone without sideways scrolling', async ({ page }) => {
   // caret: 'initial' keeps the screenshot from styling inputs while the page may still be hydrating.
   await page.screenshot({ path: test.info().outputPath('sign-in-phone.png'), caret: 'initial' });
 });
+
+// A finger on the board: a tap picks, a drag moves what it lands on, the handle resizes, Delete in the pick's row
+// removes, and a finger held on a page picks it without opening it. Touches go through the browser's own touch
+// input, so the page sees pointerType "touch".
+test('a finger picks, moves, resizes and deletes on the board, and holding a page picks it', async ({ page }) => {
+  await page.goto('/sign-in?mode=create');
+  await page.getByLabel('Name').fill('Touch Tester');
+  await page.getByLabel('Email').fill(`touch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.test`);
+  await page.getByLabel(/^Password/).fill(`pw-${Math.random().toString(36).slice(2, 12)}`);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/');
+  await page.getByRole('button', { name: 'From a template' }).click();
+  await page.locator('[data-template="plan"]').click();
+  await expect(page).toHaveURL(/\/s\//);
+  await page.waitForFunction(() => !document.documentElement.classList.contains('is-loading') && document.querySelector('.toolbar button'));
+  await page.waitForTimeout(800);
+
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number }[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })) });
+  const drag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+    await touch('touchStart', [from]);
+    for (let i = 1; i <= 12; i += 1) {
+      await page.waitForTimeout(16);
+      await touch('touchMove', [{ x: from.x + ((to.x - from.x) * i) / 12, y: from.y + ((to.y - from.y) * i) / 12 }]);
+    }
+    await touch('touchEnd', []);
+    await page.waitForTimeout(400);
+  };
+  const box = async (selector: string) => {
+    const b = await page.locator(selector).first().boundingBox();
+    if (!b) throw new Error(`${selector} is not on screen`);
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width, top: b.y };
+  };
+  const sticky = '.world > .sticky >> nth=0';
+
+  // A tap picks, and the pick's actions take the dock's place.
+  const before = await box(sticky);
+  await page.touchscreen.tap(before.x, before.y);
+  await expect(page.locator('.world > .sticky').first()).toHaveClass(/is-selected/);
+  await expect(page.locator('.selection-bar')).toBeVisible();
+  await expect(page.locator('.toolbar')).toBeHidden();
+
+  // A drag moves it.
+  await drag(before, { x: before.x, y: before.y - 70 });
+  const moved = await box(sticky);
+  expect(before.top - moved.top).toBeGreaterThan(40);
+
+  // The handle resizes it.
+  const handle = await box('.resize-handle');
+  await drag(handle, { x: handle.x + 40, y: handle.y + 40 });
+  expect((await box(sticky)).w - moved.w).toBeGreaterThan(20);
+
+  // Delete in the row removes it.
+  const count = await page.locator('.world > .sticky').count();
+  // (A scripted touch makes no click in a headless browser; the button itself is pressed like any button.)
+  await page.locator('.selection-bar [data-action="remove"]').click();
+  await expect(page.locator('.world > .sticky')).toHaveCount(count - 1);
+
+  // A finger held on a page picks it, and the page stays shut.
+  const card = await box('.world > .card .sheet');
+  await touch('touchStart', [card]);
+  await page.waitForTimeout(700);
+  await touch('touchEnd', []);
+  await expect(page.locator('.selection-bar [data-action="open"]')).toBeVisible();
+  await expect(page.locator('html')).not.toHaveClass(/is-reading-page/);
+});

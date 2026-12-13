@@ -708,30 +708,29 @@ button.template {
     font-size: 16.6vw;
   }
 
+  /* On a phone the templates are a list, every one in view: its picture beside its name and what it holds. */
   .templates {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    /* Wide enough that each template's line reads whole on the narrowest phone. */
-    grid-auto-columns: min(78%, 300px);
-    gap: 12px;
-    margin: 0 calc(var(--edge) * -1);
-    padding: 0 var(--edge) 8px;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scroll-padding: 0 var(--edge);
-    scrollbar-width: none;
-  }
-
-  .templates::-webkit-scrollbar {
-    display: none;
-  }
-
-  .templates > li {
-    scroll-snap-align: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-2);
   }
 
   .template {
-    min-height: 212px;
+    grid-template-columns: 96px minmax(0, 1fr);
+    grid-template-rows: none;
+    align-items: center;
+    min-height: 0;
+    border-radius: var(--radius-card);
+  }
+
+  .templateArt {
+    height: 72px;
+    padding: 8px 10px 0;
+  }
+
+  .templateText {
+    padding: var(--gap-3) var(--gap-4);
+    border-top: 0;
+    border-left: 1px solid var(--panel-line);
   }
 
   .closing {

@@ -6,7 +6,7 @@ const escape = (text: string) =>
 export function surfaceMarkup(options: { title: string; intro?: string; canShare?: boolean; readOnly?: boolean; canComment?: boolean }): string {
   const title = escape(options.title);
   const share = options.canShare
-    ? '<button class="share-button" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14 20 4M13.5 4H20v6.5M18 14.5v4a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6h4"/></svg><span>Share</span></button>'
+    ? '<button class="share-button" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4.5M8 8.5l4-4 4 4M5.5 12.5v6A1.5 1.5 0 0 0 7 20h10a1.5 1.5 0 0 0 1.5-1.5v-6"/></svg><span>Share</span></button>'
     : '';
   const viewing = options.readOnly ? `<p class="view-only-note">${options.canComment ? 'You can comment on this surface' : 'You can view this surface'}</p>` : '';
   // Everyone who can open a surface reads its comments.

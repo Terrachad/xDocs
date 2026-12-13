@@ -13,6 +13,8 @@ const ACCESS_LABELS = { owner: 'Yours', edit: 'Can edit', comment: 'Can comment'
 const SORTS = { changed: 'Last changed', name: 'Name', created: 'Created' } as const;
 const FILTERS = { all: 'All surfaces', mine: 'Yours', shared: 'Shared with you' } as const;
 type Sort = keyof typeof SORTS;
+/** Find, show and sort appear once there is more than one surface to look through. */
+const FIND_FROM = 2;
 type Filter = keyof typeof FILTERS;
 
 // The server and the browser can sit in different time zones: the page first shows UTC, the same on both,
@@ -96,7 +98,7 @@ export function SurfaceList({ surfaces, children }: { surfaces: SurfaceSummary[]
 
   return (
     <>
-      {surfaces.length > 0 && (
+      {surfaces.length >= FIND_FROM && (
         <div className={styles.tools} role="search">
           <input
             className={`field-input is-compact ${styles.find}`}

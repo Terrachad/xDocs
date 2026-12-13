@@ -145,7 +145,7 @@ export function ShareDialog({ surfaceId, open, onClose, callStart = null }: Shar
               </option>
             ))}
           </select>
-          <button type="submit" className="share-primary">
+          <button type="submit" className="share-secondary">
             Invite
           </button>
         </div>

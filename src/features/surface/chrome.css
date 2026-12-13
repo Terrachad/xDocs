@@ -442,12 +442,7 @@ html:not(.is-vivid) :is(.selection-bar, .toolbar, .tool-tray) .swatch[aria-press
   -webkit-tap-highlight-color: transparent;
 }
 
-@media (max-width: 1199px) and (min-height: 521px) {
-  .zoom-control,
-  .history {
-    bottom: calc(var(--band-top) + var(--bar-h) + var(--gap-2));
-  }
-}
+
 
 /* Undo and redo as buttons only where there is no keyboard to press them with. */
 @media (hover: hover) and (pointer: fine) {
@@ -689,4 +684,44 @@ html.in-call:not(.is-vivid) {
   border-radius: 50%;
   background: currentColor;
   translate: -50% 0;
+}
+
+/* An open panel shows its button pressed: Comments while the comments are open, ⋯ while its menu is. */
+.chrome :is(.comments-button, .page-menu-button)[aria-expanded="true"] {
+  background: var(--panel-raise);
+  box-shadow: inset 0 0 0 1px var(--board-fg);
+}
+
+/* The comments beside the board on a wide screen: the tools and zoom make room for them. Narrower, the
+   comments take the board's bottom, and the tools and zoom step aside until they close. */
+@media (min-width: 1200px) {
+  html:has(.comment-panel:not([hidden])) .dock-stack {
+    right: calc(var(--edge) + min(380px, 100vw - 2 * var(--edge)) + var(--gap-4));
+  }
+
+  html:has(.comment-panel:not([hidden])) .zoom-control {
+    right: calc(var(--edge) + min(380px, 100vw - 2 * var(--edge)) + var(--gap-4));
+  }
+}
+
+@media (max-width: 1199px) {
+  html:has(.comment-panel:not([hidden])) :is(.dock-stack, .zoom-control, .history, .tool-tray) {
+    display: none;
+  }
+}
+
+/* On a phone the ⋯ menu rises as a sheet at the dock's edges, like the others; anywhere short, it scrolls. */
+.block-menu.page-menu {
+  max-height: calc(100dvh - 2 * var(--band-top) - var(--control-h) - var(--gap-6));
+  overflow-y: auto;
+}
+
+html.kind-phone .block-menu.page-menu {
+  top: auto !important;
+  right: var(--edge);
+  bottom: calc(var(--band-top) + env(safe-area-inset-bottom, 0px));
+  left: var(--edge) !important;
+  width: auto;
+  transform: none !important;
+  border-radius: var(--radius-card);
 }

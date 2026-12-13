@@ -2635,8 +2635,9 @@ html.has-picked-blocks .sheet ::selection {
   cursor: default;
 }
 
-.block-actions .choice.is-danger .name {
-  color: var(--coral);
+.block-actions .choice.is-danger {
+  border-top: 1px solid var(--panel-line);
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
 }
 
 .block-actions.is-sheet {
@@ -2896,14 +2897,11 @@ html.has-picked-blocks .sheet ::selection {
   width: 232px;
 }
 
-.block-menu .choice.is-danger .name {
-  color: var(--coral);
-}
-
-html:not(.is-vivid) .block-menu .choice.is-danger .name {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+/* A step that takes something away is set apart by a line above it, not by a colour or an underline. */
+.block-menu .choice.is-danger {
+  margin-top: var(--gap-1);
+  border-top: 1px solid var(--panel-line);
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
 }
 
 .table-menu .choice {

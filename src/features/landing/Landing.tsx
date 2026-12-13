@@ -107,13 +107,9 @@ export function Landing({ who = null }: { who?: { name: string; guest: boolean }
 
       <div className={styles.footRoom}>
         <PageFoot>
-          {member ? (
+          {member && (
             <Link href="/" className="link-quiet">
               Your surfaces
-            </Link>
-          ) : (
-            <Link href="/sign-in" className="link-quiet">
-              Sign in
             </Link>
           )}
         </PageFoot>

@@ -21,7 +21,7 @@ test('make an account, make a surface, sign out, sign back in', async ({ page })
   const secret = password();
   await page.goto('/sign-in');
   await page.getByRole('link', { name: 'Make an account' }).click();
-  await expect(page.getByRole('heading', { name: 'Make your account' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Make an account' })).toBeVisible();
   await page.getByLabel('Name').fill('Олена Тест');
   await page.getByLabel('Email').fill(address);
   await page.getByLabel(/^Password/).fill(secret);

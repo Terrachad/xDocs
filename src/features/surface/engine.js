@@ -192,7 +192,7 @@ const ICONS = {
   'back-to': '<path d="M14.5 6l-6 6 6 6"/>',
   open: '<path d="M13.5 4.5h6v6M19.5 4.5l-8 8M10 5.5H5.5v13h13V14"/>',
   style: '<circle cx="12" cy="12" r="7"/>',
-  more: '<path d="M5 11h2.5v2.5H5zM10.75 11h2.5v2.5h-2.5zM16.5 11H19v2.5h-2.5z"/>',
+  more: '<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/>',
   undo: '<path d="M9 7 4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 0 10h-3"/>',
   redo: '<path d="M15 7l4.5 4.5L15 16M19 11.5h-9a5 5 0 0 0 0 10h3"/>',
   page: '<path d="M5.5 3.5h8.2a4.8 4.8 0 0 1 4.8 4.8v12.2h-13z"/><path d="M9 10h6M9 14h4"/>',
@@ -2386,7 +2386,7 @@ function buildToolbar(set) {
   toolbar.setAttribute('aria-label', set === PAGE_TOOLS ? 'Page tools' : 'Board tools');
   const first = set === PAGE_TOOLS ? PHONE_FIRST.page : set === SPACE_TOOLS || set === ROOT_TOOLS ? PHONE_FIRST.board : null;
   // A phone, or any window too short for two rows of controls (a phone held sideways), gets the compact dock.
-  const docked = Boolean(layout && (layout.kind === 'phone' || layout.vh < BOARD.shortPx) && first);
+  const docked = Boolean(layout && (layout.kind === 'phone' || layout.kind === 'tablet' || layout.vh < BOARD.shortPx) && first);
   root.classList.toggle('has-dock', docked);
   if (docked) {
     buildDock(set);
@@ -2526,7 +2526,9 @@ function dockRoom() {
   const stack = toolbar.parentElement;
   const width = stack && stack.clientWidth ? stack.clientWidth : layout.vw - 2 * frameInsets().edge;
   const box = getComputedStyle(toolbar);
-  return width - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight) - parseFloat(box.borderLeftWidth) - parseFloat(box.borderRightWidth);
+  // Zoom shares the line where it shows (a tablet, a phone held sideways): the dock leaves it room.
+  const zoom = zoomControl && !zoomControl.hidden && getComputedStyle(zoomControl).display !== 'none' ? zoomControl.offsetWidth + 8 : 0;
+  return width - zoom - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight) - parseFloat(box.borderLeftWidth) - parseFloat(box.borderRightWidth);
 }
 
 /** Which tools stand in the row, which wait behind More, and whether undo and redo stand in it. */
@@ -3655,7 +3657,7 @@ function barGroup(...buttons) {
 
 // On a phone the pick's actions take the dock's place: one row, each mark with its name under it. Its styles
 // and the rarer actions open in a sheet above that row only when asked for, so nothing covers the board.
-const pickDocked = () => Boolean(layout && layout.kind === 'phone');
+const pickDocked = () => Boolean(layout && (layout.kind === 'phone' || layout.vh < BOARD.shortPx));
 let pickSheet = null;
 let pickSheetFor = '';
 
