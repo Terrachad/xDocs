@@ -195,11 +195,11 @@ async function run(browser, size, options, look, report) {
     await page.getByLabel('Email').fill(`screens-${look}-${size}-${Date.now()}@example.test`);
     await page.getByLabel(/^Password/).fill('pw-' + Math.random().toString(36).slice(2, 12));
     await page.keyboard.press('Enter');
-    await page.waitForURL(APP + '/', { timeout: 30000 });
+    await page.waitForURL(APP + '/surfaces', { timeout: 30000 });
     await shot('05-yours-empty', { full: true });
-    await page.goto(APP + '/about');
-    await shot('05b-about-member', { full: true });
     await page.goto(APP + '/');
+    await shot('05b-landing-member', { full: true });
+    await page.goto(APP + '/surfaces');
     await page.getByRole('button', { name: 'New surface' }).click();
     await shot('05c-templates');
     await page.locator('[data-template="plan"]').first().click();
@@ -237,7 +237,7 @@ async function run(browser, size, options, look, report) {
     await page.locator('.page-menu-button').click().catch(() => {});
     await shot('11-page-menu');
     await page.keyboard.press('Escape');
-    await page.goto(APP + '/');
+    await page.goto(APP + '/surfaces');
     await page.waitForTimeout(1200);
     await shot('12-yours', { full: true });
     await page.goto(APP + '/settings');

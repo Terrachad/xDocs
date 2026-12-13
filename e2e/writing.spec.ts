@@ -7,7 +7,7 @@ async function signUp(page: Page) {
   await page.getByLabel('Email').fill(`writing-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.test`);
   await page.getByLabel(/^Password/).fill(`pw-${Math.random().toString(36).slice(2, 12)}`);
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/surfaces');
 }
 
 const ready = (page: Page) =>

@@ -19,26 +19,26 @@ export async function rename(surfaceId: string, title: string): Promise<string |
   const viewer = await getViewer();
   if (!viewer || viewer.isGuest) return null;
   const name = await renameSurface(surfaceId, viewer.id, title);
-  if (name) revalidatePath('/');
+  if (name) revalidatePath('/surfaces');
   return name;
 }
 
 export async function setPinned(surfaceId: string, pinned: boolean) {
   const viewer = await requireMember('/');
   await pinSurface(surfaceId, viewer.id, pinned);
-  revalidatePath('/');
+  revalidatePath('/surfaces');
 }
 
 export async function leave(surfaceId: string) {
   const viewer = await requireMember('/');
-  if (await leaveSurface(surfaceId, viewer.id)) revalidatePath('/');
+  if (await leaveSurface(surfaceId, viewer.id)) revalidatePath('/surfaces');
 }
 
 /** The new surface's id; the surface page then copies the original's content into it. */
 export async function duplicate(surfaceId: string): Promise<string | null> {
   const viewer = await requireMember('/');
   const id = await copySurface(surfaceId, viewer.id);
-  if (id) revalidatePath('/');
+  if (id) revalidatePath('/surfaces');
   return id;
 }
 
@@ -47,5 +47,5 @@ export async function removeSurface(surfaceId: string) {
   if (!(await deleteSurface(surfaceId, viewer.id))) return;
   // The room holds the surface's content; without the surface nobody can reach it, so it goes too.
   await deleteRoom(surfaceId);
-  revalidatePath('/');
+  revalidatePath('/surfaces');
 }

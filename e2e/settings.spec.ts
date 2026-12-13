@@ -9,7 +9,7 @@ test('the account page renames you, changes the password and deletes the account
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill(first);
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/surfaces');
 
   await page.getByRole('link', { name: 'Ada' }).click();
   await expect(page).toHaveURL('/settings');
@@ -26,14 +26,14 @@ test('the account page renames you, changes the password and deletes the account
   await page.getByRole('button', { name: 'Change password' }).click();
   await expect(page.getByText('Changed. Other sessions are signed out.')).toBeVisible();
 
-  await page.goto('/');
+  await page.goto('/surfaces');
   await expect(page.getByRole('link', { name: 'Ada Lovelace' })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/sign-in/);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill(second);
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/surfaces');
 
   await page.goto('/settings');
   await page.getByLabel('Your password, to confirm').fill(second);
@@ -55,28 +55,28 @@ test('signing out everywhere else ends the other session, and signing in there a
   await a.getByLabel('Email').fill(email);
   await a.getByLabel(/^Password/).fill(password);
   await a.keyboard.press('Enter');
-  await expect(a).toHaveURL('/');
+  await expect(a).toHaveURL('/surfaces');
 
   const b = await (await browser.newContext()).newPage();
   await b.goto('/sign-in');
   await b.getByLabel('Email').fill(email);
   await b.getByLabel(/^Password/).fill(password);
   await b.keyboard.press('Enter');
-  await expect(b).toHaveURL('/');
+  await expect(b).toHaveURL('/surfaces');
   await b.goto('/settings');
   await b.getByRole('button', { name: 'Sign out everywhere else' }).click();
   await expect(b.getByText('Done. Only this browser is signed in.')).toBeVisible();
 
-  // The first browser still holds a cookie for the session that ended: it is signed out, so the front door
-  // is the landing page.
+  // The first browser still holds a cookie for the session that ended: it is signed out, so its surfaces send
+  // it to sign in.
   await a.reload();
-  await expect(a.getByRole('heading', { name: 'Pages and boards on one live surface.', level: 1 })).toBeVisible();
+  await expect(a).toHaveURL(/\/sign-in/);
   await a.goto('/sign-in');
   await a.getByLabel('Email').fill(email);
   await a.getByLabel(/^Password/).fill(password);
   await a.keyboard.press('Enter');
-  await expect(a).toHaveURL('/');
+  await expect(a).toHaveURL('/surfaces');
   await a.waitForTimeout(1500);
-  await expect(a).toHaveURL('/');
+  await expect(a).toHaveURL('/surfaces');
   await expect(a.getByRole('button', { name: 'New surface' })).toBeVisible();
 });

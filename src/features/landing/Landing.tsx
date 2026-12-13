@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { TEMPLATE_HINTS, TEMPLATE_NAMES, type Template } from '@/lib/templates';
+import { TEMPLATE_HINTS, TEMPLATE_NAMES, TEMPLATE_ORDER, type Template } from '@/lib/templates';
 import { newSurface } from '@/server/surface-actions';
 import { Band } from '@/ui/Band';
 import { PageFoot } from '@/ui/PageFoot';
@@ -8,7 +8,6 @@ import { HeroArt } from './HeroArt';
 import styles from './Landing.module.css';
 
 const MAKE_ACCOUNT = '/sign-in?mode=create';
-const TEMPLATE_ORDER: Template[] = ['notes', 'plan', 'retro', 'sample'];
 
 const BEATS = [
   {
@@ -44,7 +43,7 @@ export function Landing({ who = null }: { who?: { name: string; guest: boolean }
           <p className={styles.sub}>Write the plan on a page, draw the path on the board, and work on both with everyone at once.</p>
           <div className={styles.start}>
             {member ? (
-              <Link href="/" className={styles.new}>
+              <Link href="/surfaces" className={styles.new}>
                 Your surfaces
               </Link>
             ) : (
@@ -100,7 +99,7 @@ export function Landing({ who = null }: { who?: { name: string; guest: boolean }
 
       <section className={styles.closing}>
         <p className={styles.closingLine}>{member ? 'Back to your work.' : 'Open your first surface.'}</p>
-        <Link href={member ? '/' : MAKE_ACCOUNT} className={styles.new}>
+        <Link href={member ? '/surfaces' : MAKE_ACCOUNT} className={styles.new}>
           {member ? 'Your surfaces' : 'Make an account'}
         </Link>
       </section>
@@ -108,7 +107,7 @@ export function Landing({ who = null }: { who?: { name: string; guest: boolean }
       <div className={styles.footRoom}>
         <PageFoot>
           {member && (
-            <Link href="/" className="link-quiet">
+            <Link href="/surfaces" className="link-quiet">
               Your surfaces
             </Link>
           )}

@@ -27,7 +27,7 @@ test('make an account, make a surface, sign out, sign back in', async ({ page })
   await page.getByLabel(/^Password/).fill(secret);
   await page.keyboard.press('Enter');
 
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/surfaces');
   await expect(page.getByRole('heading', { name: 'Your surfaces', exact: true })).toBeVisible();
   await expect(page.getByText('Олена Тест')).toBeVisible();
 
@@ -35,7 +35,7 @@ test('make an account, make a surface, sign out, sign back in', async ({ page })
 
   await page.getByRole('button', { name: 'Blank surface' }).click();
   await expect(page).toHaveURL(/\/s\/[0-9a-zA-Z]{14}$/);
-  await page.goto('/');
+  await page.goto('/surfaces');
   await expect(page.locator('a[href^="/s/"]')).toHaveCount(1);
 
   await page.getByRole('button', { name: 'Sign out' }).click();
@@ -48,7 +48,7 @@ test('make an account, make a surface, sign out, sign back in', async ({ page })
 
   await page.getByLabel(/^Password/).fill(secret);
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/surfaces');
   await expect(page.locator('a[href^="/s/"]')).toHaveCount(1);
 });
 
@@ -69,7 +69,7 @@ test('nobody else can open your surface', async ({ browser, page }) => {
   await other.getByLabel('Email').fill(email('other'));
   await other.getByLabel(/^Password/).fill(password());
   await other.keyboard.press('Enter');
-  await expect(other).toHaveURL('/');
+  await expect(other).toHaveURL('/surfaces');
   const response = await other.goto(surface);
   expect(response?.status()).toBe(404);
 });

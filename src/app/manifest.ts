@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'xDocs',
     short_name: 'xDocs',
     description: 'Pages and boards on one live surface.',
-    start_url: '/',
+    start_url: '/surfaces',
     scope: '/',
     display: 'standalone',
     background_color: '#000000',

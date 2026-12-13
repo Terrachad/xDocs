@@ -27,13 +27,13 @@ async function appSession() {
   await page.getByLabel('Email').fill(`checks-${Date.now()}@example.test`);
   await page.getByLabel(/^Password/).fill(`pw-${Math.random().toString(36).slice(2, 12)}`);
   await page.keyboard.press('Enter');
-  await page.waitForURL(`${APP}/`);
+  await page.waitForURL(`${APP}/surfaces`);
   const storageState = path.join(outDir('app'), 'session.json');
   await page.context().storageState({ path: storageState });
   const newSample = async () => {
-    await page.goto(`${APP}/`);
+    await page.goto(`${APP}/surfaces`);
     await page.getByRole('button', { name: 'New surface' }).click();
-    await page.getByRole('button', { name: /^Portfolio/ }).click();
+    await page.getByRole('button', { name: /^Studio portfolio/ }).click();
     await page.waitForURL(/\/s\/\w+$/);
     return page.url();
   };

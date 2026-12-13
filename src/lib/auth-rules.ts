@@ -2,7 +2,7 @@ export const MIN_PASSWORD_LENGTH = 8;
 
 /** Only same-site paths, so a crafted link can't send someone elsewhere after they sign in. */
 export function safeReturnPath(value: string | undefined | null): string {
-  if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return '/';
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return '/surfaces';
   return value;
 }
 

@@ -17,7 +17,7 @@ function Lines({ x, y, widths, gap = 12 }: { x: number; y: number; widths: numbe
   );
 }
 
-/** Each template drawn from what it holds: the agenda and its notes, the plan's path, the retro's three columns, a fan of case pages. */
+/** Each template drawn from what it holds: its pages as sheets, its board's stickies, sections and links as they lie. */
 export function TemplateArt({ template }: { template: Template }) {
   return (
     <svg viewBox="0 0 240 150" className={styles.templateSvg} aria-hidden="true">
@@ -87,6 +87,116 @@ export function TemplateArt({ template }: { template: Template }) {
                 </g>
               )),
             )}
+          </g>
+        </>
+      )}
+      {template === 'launch' && (
+        <>
+          <g className={styles.artBack}>
+            <path d={sheet(18, 30, 70, 104, 20)} className={styles.sheet} />
+            <path d={sheet(30, 18, 70, 104, 20)} className={styles.sheet} />
+            <rect x="42" y="32" width="40" height="7" rx="3.5" className={styles.sheetInk} />
+            <Lines x={42} y={48} widths={[44, 36, 40, 30]} gap={10} />
+          </g>
+          <g className={styles.artFront}>
+            {[
+              [118, 'sky', [36, 76]],
+              [158, 'lemon', [36, 76, 116]],
+              [198, 'mint', [36, 76]],
+            ].map(([x, tone, ys]) => (
+              <g key={x as number}>
+                <rect x={x as number} y="20" width="34" height="6" rx="3" className={styles.artLabel} />
+                {(ys as number[]).map((y) => (
+                  <rect key={y} x={x as number} y={y} width="34" height="32" rx="3" className={`${styles.sticky} ${styles[tone as 'mint']}`} />
+                ))}
+              </g>
+            ))}
+          </g>
+        </>
+      )}
+      {template === 'brainstorm' && (
+        <g className={styles.artFront}>
+          {[
+            [70, 34],
+            [120, 22],
+            [170, 34],
+            [170, 102],
+            [120, 114],
+            [70, 102],
+          ].map(([x, y]) => (
+            <path key={`${x}-${y}`} d={`M120 75L${x} ${y}`} className={styles.artLink} />
+          ))}
+          {[
+            [70, 34, 'mint'],
+            [120, 22, 'sky'],
+            [170, 34, 'lemon'],
+            [170, 102, 'coral'],
+            [120, 114, 'lemon'],
+            [70, 102, 'sky'],
+          ].map(([x, y, tone]) => (
+            <rect key={`s-${x}-${y}`} x={(x as number) - 15} y={(y as number) - 14} width="30" height="28" rx="3" className={`${styles.sticky} ${styles[tone as 'mint']}`} />
+          ))}
+          <rect x="100" y="56" width="40" height="38" rx="4" className={styles.sheetInk} />
+        </g>
+      )}
+      {template === 'research' && (
+        <>
+          <g className={styles.artBack}>
+            <path d={sheet(16, 22, 74, 116, 22)} className={styles.sheet} />
+            <rect x="28" y="36" width="40" height="7" rx="3.5" className={styles.sheetInk} />
+            {[54, 78, 102].map((y) => (
+              <g key={y}>
+                <rect x="28" y={y} width="3" height="14" rx="1.5" className={styles.sheetInk} />
+                <rect x="36" y={y + 1} width="40" height="5" rx="2.5" className={styles.sheetLine} />
+                <rect x="36" y={y + 9} width="30" height="5" rx="2.5" className={styles.sheetLine} />
+              </g>
+            ))}
+          </g>
+          <g className={styles.artFront}>
+            {[
+              [108, 'sky'],
+              [152, 'mint'],
+              [196, 'coral'],
+            ].map(([x, tone]) => (
+              <g key={x as number}>
+                <rect x={x as number} y="22" width="36" height="6" rx="3" className={styles.artLabel} />
+                {[38, 76].map((y, k) => (
+                  <g key={y} transform={`rotate(${k ? -3 : 3} ${(x as number) + 18} ${y + 16})`}>
+                    <rect x={x as number} y={y} width="36" height="32" rx="3" className={`${styles.sticky} ${styles[tone as 'mint']}`} />
+                    <rect x={(x as number) + 6} y={y + 9} width="20" height="4" rx="2" className={styles.stickyLine} />
+                  </g>
+                ))}
+              </g>
+            ))}
+          </g>
+        </>
+      )}
+      {template === 'trip' && (
+        <>
+          <g className={styles.artBack}>
+            <path d={sheet(18, 18, 96, 132, 26)} className={styles.sheet} />
+            <rect x="32" y="34" width="52" height="8" rx="4" className={styles.sheetInk} />
+            <rect x="32" y="52" width="68" height="48" rx="4" className={styles.sheetTable} />
+            <path d="M32 64h68M32 76h68M32 88h68M56 52v48" className={styles.sheetRule} />
+            {[110, 122].map((y, k) => (
+              <g key={y}>
+                <rect x="32" y={y} width="9" height="9" rx="2.5" className={k ? styles.sheetBox : styles.sheetTick} />
+                <rect x="47" y={y + 2} width={k ? 34 : 44} height="5" rx="2.5" className={styles.sheetLine} />
+              </g>
+            ))}
+          </g>
+          <g className={styles.artFront}>
+            {[
+              [136, 40, 'coral'],
+              [176, 30, 'sky'],
+              [150, 88, 'lemon'],
+              [196, 82, 'coral'],
+            ].map(([x, y, tone], k) => (
+              <g key={k} transform={`rotate(${k % 2 ? -5 : 4} ${(x as number) + 18} ${(y as number) + 16})`}>
+                <rect x={x as number} y={y as number} width="36" height="34" rx="3" className={`${styles.sticky} ${styles[tone as 'mint']}`} />
+                <rect x={(x as number) + 6} y={(y as number) + 9} width="22" height="4" rx="2" className={styles.stickyLine} />
+              </g>
+            ))}
           </g>
         </>
       )}

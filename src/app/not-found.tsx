@@ -10,7 +10,7 @@ export default async function NotFound() {
       who={viewer ? { name: viewer.name, guest: viewer.isGuest } : null}
       title="Nothing here"
       text="This address leads nowhere, or to a surface that was not shared with you. Ask its owner for a link."
-      action={member || viewer?.isGuest ? { href: '/', label: 'Your surfaces' } : { href: '/about', label: 'About xDocs' }}
+      action={member || viewer?.isGuest ? { href: '/surfaces', label: 'Your surfaces' } : { href: '/', label: 'About xDocs' }}
     />
   );
 }

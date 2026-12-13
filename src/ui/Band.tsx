@@ -18,7 +18,7 @@ export function Band({ who, where }: { who: Who; where: Where }) {
       <nav className="topbar-end" aria-label="Account">
         {!who &&
           (where === 'sign-in' || where === 'make-account' ? (
-            <Link href="/about" className="link-quiet">
+            <Link href="/" className="link-quiet">
               About
             </Link>
           ) : (
@@ -37,11 +37,11 @@ export function Band({ who, where }: { who: Who; where: Where }) {
         {who && !who.guest && (
           <>
             {where !== 'surfaces' && (
-              <Link href="/" className="link-quiet">
+              <Link href="/surfaces" className="link-quiet">
                 Your surfaces
               </Link>
             )}
-            <Link href="/about" className="link-quiet band-wide" {...here('about')}>
+            <Link href="/" className="link-quiet band-wide" {...here('about')}>
               About
             </Link>
             <span className="topbar-rule band-wide" aria-hidden="true" />

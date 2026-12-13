@@ -16,7 +16,7 @@ export function surfaceMarkup(options: { title: string; intro?: string; canShare
   // (the Colour switch and the rest).
   return `<header class="chrome">
   <div class="chrome-start">
-    <a class="wordmark" href="/" aria-label="xDocs, all surfaces" title="All surfaces"><img src="/media/xdocs-wordmark.png" alt="" width="954" height="156"></a>
+    <a class="wordmark" href="/surfaces" aria-label="xDocs, all surfaces" title="All surfaces"><img src="/media/xdocs-wordmark.png" alt="" width="954" height="156"></a>
     <button class="back is-home" type="button" aria-label="All surfaces" title="All surfaces"><svg class="back-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg><span class="back-label">Surfaces</span></button>
   </div>
   <h1 class="place" data-name>${title}</h1>

@@ -1,12 +1,11 @@
 'use client';
 
 import { useRef } from 'react';
-import { TEMPLATE_HINTS, TEMPLATE_NAMES, type Template } from '@/lib/templates';
+import { TEMPLATE_HINTS, TEMPLATE_NAMES, TEMPLATE_ORDER } from '@/lib/templates';
 import { newSurface } from '@/server/surface-actions';
 import { TemplateArt } from './TemplateArt';
 import styles from './Home.module.css';
 
-const TEMPLATE_ORDER: Template[] = ['notes', 'plan', 'retro', 'sample'];
 
 /**
  * The one way to make a surface: New opens a sheet with a blank surface first, then the templates, each pictured by

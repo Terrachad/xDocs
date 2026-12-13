@@ -12,7 +12,7 @@ async function account(browser: Browser, name: string) {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill(`pw-${Math.random().toString(36).slice(2, 12)}`);
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/surfaces');
   return { page, email };
 }
 

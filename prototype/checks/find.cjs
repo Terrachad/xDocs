@@ -27,7 +27,7 @@ const check = (name, ok, detail) => results.push(`${ok ? 'PASS' : 'FAIL'}  ${nam
   await page.waitForTimeout(100);
   const hits = await page.evaluate(() => [...document.querySelectorAll('.search-results .result-label')].map((x) => x.textContent));
   const toolBefore = await page.evaluate(() => document.querySelector('.toolbar [aria-pressed="true"]').dataset.tool);
-  check('Ctrl+F opens search; typing does not switch tools; it finds the pages that mention Google Maps', open && toolBefore === 'select' && hits.includes('Magica Italia') && hits.includes('EdilTouch'), { open, hits, toolBefore });
+  check('Ctrl+F opens search; typing does not switch tools; it finds the pages that mention Google Maps', open && toolBefore === 'select' && hits.includes('Bread Map') && hits.includes('Yardline'), { open, hits, toolBefore });
   const cam0 = await page.evaluate(() => document.querySelector('.world').style.transform);
   await page.keyboard.press('Enter');
   await page.waitForTimeout(600);

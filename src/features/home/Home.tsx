@@ -44,7 +44,7 @@ export function Home({ name, surfaces }: { name: string; surfaces: SurfaceSummar
         )}
 
         <PageFoot>
-          <Link href="/about" className="link-quiet">
+          <Link href="/" className="link-quiet">
             About xDocs
           </Link>
         </PageFoot>

@@ -5,9 +5,9 @@ describe('safeReturnPath', () => {
     expect(safeReturnPath('/s/abc')).toBe('/s/abc');
   });
 
-  it('sends anything else home', () => {
+  it('sends anything else to your surfaces', () => {
     for (const value of [undefined, null, '', 'https://elsewhere.example', '//elsewhere.example', '/\\elsewhere.example']) {
-      expect(safeReturnPath(value)).toBe('/');
+      expect(safeReturnPath(value)).toBe('/surfaces');
     }
   });
 });

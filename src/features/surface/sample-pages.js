@@ -1,204 +1,77 @@
-// The sample surface's pages: five case studies, as written for the portfolio.
+// The studio portfolio's pages: five case studies of a small design studio, each its own page on the board.
+// (The slugs are the pages' ids on the board and in its links; they stay as they were laid out.)
 export const SAMPLE_PAGES = [
   {
-    "slug": "meetsphere",
-    "title": "MeetSphere",
-    "meta": "2025 · Web, Systems, Brand",
-    "blocks": [
-      {
-        "h": "The brief"
-      },
-      {
-        "p": "A video-meeting product built end-to-end as proof of full-spectrum craft: naming, wordmark, interface system, and the realtime engine underneath — all from one chair."
-      },
-      {
-        "h": "The cut"
-      },
-      {
-        "p": "Identity first — the wordmark’s blue point is the only color allowed into the product chrome. Then the surfaces: home, scheduling, recordings, personal rooms. Then the engine: WebRTC calls running directly in the browser."
-      },
-      {
-        "h": "The structure"
-      },
-      {
-        "p": "Realtime signalling, room state, and recording pipeline behind a UI deliberately calm enough to disappear during a call."
-      },
-      {
-        "h": "The readings"
-      },
-      {
-        "rows": [
-          [
-            "WebRTC",
-            "Calls"
-          ],
-          [
-            "None",
-            "Install"
-          ],
-          [
-            "1 person",
-            "Design + code"
-          ]
-        ]
-      }
-    ]
+    slug: 'meetsphere',
+    title: 'Tidewater',
+    meta: '2025 · Web, Systems, Brand',
+    blocks: [
+      { h: 'The brief' },
+      { p: 'A booking app for a ferry line that runs eleven crossings a day: tickets, timetables and live delays in one place, built from the name up.' },
+      { h: 'The cut' },
+      { p: 'The timetable leads. Fares, cabins and the way back fold under the crossing you picked, so a booking fits on one phone screen.' },
+      { h: 'The structure' },
+      { p: 'Positions from the ships feed the delays. The ticket on the phone works with no signal at the gangway, and the crew sees the same list as the passengers.' },
+      { h: 'The readings' },
+      { rows: [['11', 'Crossings a day'], ['Offline', 'Tickets at the gangway'], ['3 people', 'Design and code']] },
+    ],
   },
   {
-    "slug": "fauna-milanese-7",
-    "title": "Fauna Milanese 7",
-    "meta": "2024 · Graphics, Brand",
-    "blocks": [
-      {
-        "h": "The brief"
-      },
-      {
-        "p": "Fauna Milanese 7, the photographic exhibition presented by Dolce Paranoia at Modernista. The published poster and HARDSHOT lettering are shown as two original works."
-      },
-      {
-        "h": "The cut"
-      },
-      {
-        "p": "Photography and lettering share the stage. These are the original published images, preserved in full; close inspection reveals the smaller exhibition information and the texture of the lettering."
-      }
-    ]
+    slug: 'fauna-milanese-7',
+    title: 'Orto Botanico',
+    meta: '2024 · Graphics, Brand',
+    blocks: [
+      { h: 'The brief' },
+      { p: 'Posters and lettering for a botanical garden’s spring season: six weekends, one plant each, all over the city.' },
+      { h: 'The cut' },
+      { p: 'Each poster shows its plant at life size, cropped by the sheet. The letters are cut from the same shapes as the leaves, so the name and the picture read as one.' },
+    ],
   },
   {
-    "slug": "magica-italia",
-    "title": "Magica Italia",
-    "meta": "2021 · Web, Brand, Systems",
-    "blocks": [
-      {
-        "h": "The brief"
-      },
-      {
-        "p": "A print guide to Italy's hemp trade, made searchable. Magica Italia turns Dolce Vita's annual guide into a directory readers search by name, kind or place, kept current by a pipeline that fills in each place's hours and location from Google Maps."
-      },
-      {
-        "h": "The cut"
-      },
-      {
-        "p": "A guide that holds shops, associations, pharmacies, events and the magazine's articles can bury its own search. Research, wireframes and prototypes split it into two paths. Search, categories and regions lead to places; the Speciali pages lead to subjects. Italian landmarks and hemp, in green and white, set the look."
-      },
-      {
-        "h": "The structure"
-      },
-      {
-        "p": "The first printed guide, in 2004, listed just over 100 shops; the site lists 845 places today. Records arrive as a CSV file. A small service updates each one and asks Google Maps for its opening hours and coordinates, so every listing shows its week and whether it is open right now, with nobody typing the hours in by hand."
-      },
-      {
-        "h": "The motion"
-      },
-      {
-        "p": "Many readers arrive on a phone, so there the menu folds away and the search comes first. The site was handed over to the publisher, whose staff run it today, and the 2025 print guide now reads page by page on the site."
-      },
-      {
-        "h": "The readings"
-      },
-      {
-        "rows": [
-          [
-            "845",
-            "Places listed today"
-          ],
-          [
-            "100+",
-            "Shops in the 2004 guide"
-          ],
-          [
-            "20",
-            "Regions, all of Italy"
-          ]
-        ]
-      }
-    ]
+    slug: 'magica-italia',
+    title: 'Bread Map',
+    meta: '2021 · Web, Brand, Systems',
+    blocks: [
+      { h: 'The brief' },
+      { p: 'A city guide to its bakeries, made searchable: readers find bread by neighbourhood, by what is baked, or by what is open now.' },
+      { h: 'The cut' },
+      { p: 'A guide this full buries its own search, so search comes first: by name, by kind, by street, with every result on Google Maps.' },
+      { h: 'The structure' },
+      { p: 'Bakers keep their own hours up to date from a short form. Every night each address is checked against Google Maps, and any that moved are flagged.' },
+      { h: 'The motion' },
+      { p: 'Most readers arrive on a phone, on their way somewhere, so the map opens where they stand and the list follows it.' },
+      { h: 'The readings' },
+      { rows: [['312', 'Bakeries listed'], ['9', 'Neighbourhoods'], ['Nightly', 'Address check']] },
+    ],
   },
   {
-    "slug": "ediltouch",
-    "title": "EdilTouch",
-    "meta": "2020 · Web",
-    "blocks": [
-      {
-        "h": "The brief"
-      },
-      {
-        "p": "Digitalize a traditionally offline industry: connect companies, professionals and consumers in one marketplace — and make complex B2B workflows feel simple to non-technical users."
-      },
-      {
-        "h": "The cut"
-      },
-      {
-        "p": "B2B density tamed: dynamic filters, intelligent categorization, geolocated exploration on an interactive map. Profiles, reviews and verification designed as trust instruments."
-      },
-      {
-        "h": "The structure"
-      },
-      {
-        "p": "Multi-tier marketplace architecture; advanced search engine with geolocation and Google Maps integration; e-commerce with payment processing; documented REST APIs built for a future mobile app — and an engine for automated onboarding of hundreds of companies."
-      },
-      {
-        "h": "The readings"
-      },
-      {
-        "rows": [
-          [
-            "Construction",
-            "Sector"
-          ],
-          [
-            "Automated",
-            "Onboarding"
-          ],
-          [
-            "REST",
-            "Documented APIs"
-          ]
-        ]
-      }
-    ]
+    slug: 'ediltouch',
+    title: 'Yardline',
+    meta: '2020 · Web',
+    blocks: [
+      { h: 'The brief' },
+      { p: 'A marketplace for building work: firms, trades and homeowners in one place, and quotes that used to take a week of phone calls.' },
+      { h: 'The cut' },
+      { p: 'Dense by nature, calm by design: filters that remember, trades grouped the way builders talk about them, and every firm on a map.' },
+      { h: 'The structure' },
+      { p: 'Search by trade and distance with Google Maps; quotes, documents and payments in one thread for each job; every profile checked before it goes live.' },
+      { h: 'The readings' },
+      { rows: [['Building', 'Sector'], ['Checked', 'Every profile'], ['One thread', 'For each job']] },
+    ],
   },
   {
-    "slug": "bohostore",
-    "title": "BohoStore",
-    "meta": "2019 · Web, Brand",
-    "blocks": [
-      {
-        "h": "The brief"
-      },
-      {
-        "p": "Launch a brand from zero into a crowded retail niche — and make one person’s shop operate like a staffed company."
-      },
-      {
-        "h": "The cut"
-      },
-      {
-        "p": "Identity built first: logo, visual guidelines, strategic positioning. Then a mobile-first shopping experience tuned for conversion, end to end."
-      },
-      {
-        "h": "The structure"
-      },
-      {
-        "p": "E-commerce platform with CRM, inventory management and reporting; automated order and stock tracking in real time; Stripe payments with fully automated checkout; marketing automation for campaigns and retention. SEO strategy that took the brand to first position on its target keywords."
-      },
-      {
-        "h": "The readings"
-      },
-      {
-        "rows": [
-          [
-            "#1",
-            "Seo position"
-          ],
-          [
-            "STRIPE",
-            "Automated checkout"
-          ],
-          [
-            "EMAIL AUTO",
-            "Retention"
-          ]
-        ]
-      }
-    ]
-  }
+    slug: 'bohostore',
+    title: 'Loom & Co',
+    meta: '2019 · Web, Brand',
+    blocks: [
+      { h: 'The brief' },
+      { p: 'A shop for a one-person textile studio that needed to run like a team of five.' },
+      { h: 'The cut' },
+      { p: 'The brand first: the name, the mark, a palette taken from the studio’s own yarns. Then a shop that sells on a phone in three taps.' },
+      { h: 'The structure' },
+      { p: 'Orders, stock and the newsletter talk to each other: a sold-out throw takes itself off the shelf, and tells its waiting list when it is back.' },
+      { h: 'The readings' },
+      { rows: [['3 taps', 'To check out'], ['Automatic', 'Stock and restock mail'], ['1 person', 'Runs the shop']] },
+    ],
+  },
 ];

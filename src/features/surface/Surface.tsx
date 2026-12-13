@@ -99,7 +99,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
     };
     const goHome = async () => {
       await Promise.race([sendPreview(), new Promise((resolve) => window.setTimeout(resolve, PREVIEW_WAIT_MS))]);
-      router.push('/');
+      router.push('/surfaces');
     };
     window.addEventListener('pagehide', sendPreview);
 
@@ -207,7 +207,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
   if (failed) {
     return (
       <p className="surface-failed" role="alert">
-        {FAILURES[failed]} <Link href="/">Back to your surfaces</Link>
+        {FAILURES[failed]} <Link href="/surfaces">Back to your surfaces</Link>
       </p>
     );
   }

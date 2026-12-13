@@ -21,12 +21,12 @@ export default async function JoinPage({ params }: Props) {
         who={viewer ? { name: viewer.name, guest: viewer.isGuest } : null}
         title="This link no longer opens anything"
         text="Its owner turned it off, or the surface is gone. Ask them for a new one."
-        action={member || viewer?.isGuest ? { href: '/', label: 'Your surfaces' } : { href: '/about', label: 'About xDocs' }}
+        action={member || viewer?.isGuest ? { href: '/surfaces', label: 'Your surfaces' } : { href: '/', label: 'About xDocs' }}
       />
     );
   }
   if (!viewer) redirect(`/sign-in?${new URLSearchParams({ next: `/join/${token}`, guest: '1' })}`);
   const surfaceId = await join(token, viewer.id);
   if (surfaceId) redirect(`/s/${surfaceId}`);
-  redirect('/');
+  redirect('/surfaces');
 }

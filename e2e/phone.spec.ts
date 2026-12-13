@@ -18,7 +18,7 @@ test('a finger picks, moves, resizes and deletes on the board, and holding a pag
   await page.getByLabel('Email').fill(`touch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.test`);
   await page.getByLabel(/^Password/).fill(`pw-${Math.random().toString(36).slice(2, 12)}`);
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/surfaces');
   await page.getByRole('button', { name: 'New surface' }).click();
   await page.locator('[data-template="plan"]').click();
   await expect(page).toHaveURL(/\/s\//);

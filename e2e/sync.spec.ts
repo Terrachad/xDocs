@@ -14,7 +14,7 @@ async function account(browser: Browser, name: string) {
   await page.getByLabel('Email').fill(unique(name.toLowerCase()));
   await page.getByLabel(/^Password/).fill(`pw-${Math.random().toString(36).slice(2, 12)}`);
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/surfaces');
   return page;
 }
 
@@ -47,7 +47,7 @@ test('an image placed by one person shows for the other, served with the surface
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(64);
 
   // A copy of the surface has its own copy of the image, at its own address.
-  await owner.goto('/');
+  await owner.goto('/surfaces');
   await owner.getByRole('button', { name: /^Options for Untitled surface/ }).click();
   await owner.getByRole('menuitem', { name: 'Duplicate' }).click();
   await expect(owner).toHaveURL(/\/s\/\w+$/);
