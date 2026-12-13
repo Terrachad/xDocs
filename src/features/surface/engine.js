@@ -73,6 +73,10 @@ const MOTION = {
   outlineScroll: cubicBezier(0.6, 0, 0.18, 1),
   clipUnrollPower: 2.2,
   dragThresholdPx: 5,
+  // A fingertip wanders a little on a tap: past this it is a drag.
+  touchSlopPx: 10,
+  // Held this long without moving, a finger picks without opening or writing.
+  pressMs: 480,
   hoverLiftPx: -8,
   spyLinePx: 160,
   remoteSyncMs: 60,
@@ -184,6 +188,9 @@ const PAGE_TOOLS = [
 ];
 
 const ICONS = {
+  done: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  open: '<path d="M13.5 4.5h6v6M19.5 4.5l-8 8M10 5.5H5.5v13h13V14"/>',
+  style: '<circle cx="12" cy="12" r="7"/>',
   more: '<path d="M5 11h2.5v2.5H5zM10.75 11h2.5v2.5h-2.5zM16.5 11H19v2.5h-2.5z"/>',
   undo: '<path d="M9 7 4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 0 10h-3"/>',
   redo: '<path d="M15 7l4.5 4.5L15 16M19 11.5h-9a5 5 0 0 0 0 10h3"/>',
@@ -1478,6 +1485,8 @@ function renderItem(spaceId, item) {
     p.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
     p.el.style.width = `${item.size}px`;
     p.el.style.height = `${item.size}px`;
+    // An ink sticky takes light words, or they would vanish into it.
+    p.el.classList.toggle('is-ink', item.color === 'ink');
     setEditableText(p.el.firstChild, item.text);
   } else if (item.type === 'shape') {
     const d = shapePath(item);
@@ -2957,17 +2966,22 @@ function capture(g) {
   }
 }
 
-// A finger draws when a drawing tool is chosen; with Select it moves the board, and two fingers pinch.
-// With Select a finger also edits: it moves what is already selected and takes the resize and connect handles.
-// A tap selects (see touchend); a tap on what is already selected starts writing in it.
+// A finger draws when a drawing tool is chosen; with Select it moves what it lands on, the way a hand moves
+// paper on a desk, and the bare board under it moves the board; two fingers pan and pinch. It takes the resize
+// and connect handles too. A tap picks (a page or a board's picture opens), a tap on what is already picked
+// writes in it, and a finger held still picks without opening anything.
 let drawingPointer = null;
 let fingerEditing = false;
 const fingerDraws = (event) => event.pointerType === 'touch' && tool !== 'select' && (!viewOnly || (canComment && tool === 'comment'));
 const fingerEdits = (event) => {
   if (event.pointerType !== 'touch' || tool !== 'select' || mode !== 'board' || viewOnly) return false;
   if (event.target.closest('.resize-handle, .connect-dot, .link-handle')) return true;
+  if (activeId === ROOT && event.target.closest('.card')) return true;
   const node = event.target.closest('[data-item]');
-  return Boolean(node && node.dataset.space === activeId && isSelected(activeId, node.dataset.item));
+  if (!node || node.dataset.space !== activeId) return false;
+  const item = findItem(activeId, node.dataset.item);
+  // A line is thin: one that is not picked lets the board move under the finger.
+  return Boolean(item && (item.type !== 'link' || isSelected(activeId, item.id)));
 };
 const ownPointer = (event) => event.pointerType !== 'touch' || event.pointerId === drawingPointer;
 
@@ -3041,17 +3055,32 @@ function onPointerDown(event) {
         select(activeId, id, { add: true });
         return;
       }
-      if (!isSelected(activeId, id)) select(activeId, id);
+      const wasSelected = isSelected(activeId, id);
+      // A finger picks once it is clear what it means: on lifting (a tap), on moving (a drag) or on holding.
+      // Picking at once would swap the dock for actions under a tap that is about to open a page.
+      const later = event.pointerType === 'touch' && !wasSelected;
+      if (!wasSelected && !later) select(activeId, id);
       if (item && item.type === 'link') return;
       gesture = {
         type: 'group',
         start,
-        entries: groupEntries(),
+        entries: later ? [] : groupEntries(),
+        pick: later ? id : null,
+        wasSelected,
         card: cardEl ? Number(cardEl.dataset.index) : -1,
         item,
         onThumb: Boolean(event.target.closest('.thumb')),
         moved: false,
       };
+      if (event.pointerType === 'touch') {
+        const g = gesture;
+        g.pressTimer = setTimeout(() => {
+          if (gesture !== g || g.moved) return;
+          pickNow(g);
+          g.pressed = true;
+          if (navigator.vibrate) navigator.vibrate(12);
+        }, MOTION.pressMs);
+      }
     } else {
       gesture = { type: 'marquee', start, from: at, additive: event.shiftKey, moved: false };
       if (!event.shiftKey) clearSelection();
@@ -3073,6 +3102,31 @@ function onPointerDown(event) {
   }
 }
 
+/** A finger's pick that waited for its meaning: made now, and the drag takes what it picked. */
+function pickNow(g) {
+  if (!g.pick) return;
+  select(activeId, g.pick);
+  g.entries = groupEntries();
+  g.pick = null;
+}
+
+/** Everything a drag moved goes back where it was: a second finger came down to pinch instead. */
+function undoGroupMove(g) {
+  for (const entry of g.entries) {
+    if (entry.card !== undefined) {
+      cardEls[entry.card].classList.remove('is-dragging');
+      doc.cards[entry.card] = { ...entry.origin };
+      placeCard(entry.card);
+    } else {
+      moveItem(entry.item, entry.origin, 0, 0);
+      renderItem(activeId, entry.item);
+    }
+  }
+  rerenderLinks(activeId);
+  renderHandle(activeId);
+  hideGuides();
+}
+
 function onPointerMove(event) {
   if (mode === 'reading') {
     onPagePointerMove(event);
@@ -3081,8 +3135,13 @@ function onPointerMove(event) {
   if (!gesture || !ownPointer(event)) return;
   const dx = event.clientX - gesture.start.x;
   const dy = event.clientY - gesture.start.y;
-  if (!gesture.moved && Math.hypot(dx, dy) < MOTION.dragThresholdPx) return;
+  const slop = event.pointerType === 'touch' ? MOTION.touchSlopPx : MOTION.dragThresholdPx;
+  if (!gesture.moved && Math.hypot(dx, dy) < slop) return;
   if (!gesture.moved) capture(gesture);
+  if (!gesture.moved && gesture.type === 'group') {
+    clearTimeout(gesture.pressTimer);
+    pickNow(gesture);
+  }
   gesture.moved = true;
   const rt = runtime(activeId);
   let wx = dx / rt.camera.z;
@@ -3162,16 +3221,21 @@ function onPointerUp(event) {
     if (!g.moved && g.card >= 0) requestOpenPage(g.card);
     else if (!g.moved && g.board) requestOpenBoard(g.board);
   } else if (g.type === 'group') {
+    clearTimeout(g.pressTimer);
     cardEls.forEach((card) => card.classList.remove('is-dragging'));
     if (g.moved) {
       commit();
       for (const entry of g.entries) if (entry.item && entry.item.type === 'board') refreshThumb(entry.item.space);
+    } else if (g.pressed) {
+      // Held: picked, and nothing opens.
     } else if (g.card >= 0) {
       requestOpenPage(g.card);
     } else if (g.item && g.item.type === 'board' && g.onThumb) {
       requestOpenBoard(g.item);
-    } else if (byFinger && g.item && g.item.type !== 'ink' && g.item.type !== 'image') {
-      // A finger has no double-click: a tap on what is already selected writes in it.
+    } else if (g.pick) {
+      select(activeId, g.pick);
+    } else if (byFinger && g.wasSelected && g.item && g.item.type !== 'ink' && g.item.type !== 'image') {
+      // A finger has no double-click: a tap on what is already picked writes in it.
       editItem(activeId, g.item);
     }
   } else if (g.type === 'resize') {
@@ -3391,6 +3455,27 @@ function barGroup(...buttons) {
   return group;
 }
 
+// On a phone the pick's actions take the dock's place: one row, each mark with its name under it. Its styles
+// and the rarer actions open in a sheet above that row only when asked for, so nothing covers the board.
+const pickDocked = () => Boolean(layout && layout.kind === 'phone');
+let pickSheet = null;
+let pickSheetFor = '';
+
+function rowButton(action, icon, label, extra) {
+  const button = barButton(action, icon, label);
+  button.classList.add('bar-action');
+  button.insertAdjacentHTML('beforeend', `<span>${label}</span>`);
+  if (extra) extra(button);
+  return button;
+}
+
+function sheetToggle(name, icon, label, colour) {
+  return rowButton(`sheet:${name}`, icon, label, (button) => {
+    button.setAttribute('aria-expanded', String(pickSheet === name));
+    if (colour) button.style.setProperty('--c', colour);
+  });
+}
+
 function buildSelectionBar() {
   const items = mode === 'board' && !viewOnly && selection && selection.space === activeId ? selectedItems() : [];
   const cards = mode === 'board' ? selectedCards() : [];
@@ -3406,23 +3491,32 @@ function buildSelectionBar() {
   const movable = items.filter((it) => it.type !== 'link').length + cards.length;
   const same = (list, key, value) => list.length > 0 && list.every((it) => (it[key] || '') === value);
   const signature = JSON.stringify([selection.ids, shapes.map((it) => it.shape), links.map((it) => [it.style, it.heads]), texts.map((it) => it.fs), colourables.map((it) => it.color), vivid]);
-  if (selectionBar.dataset.signature === signature && !selectionBar.hidden) {
+  const docked = pickDocked();
+  const ids = JSON.stringify(selection.ids);
+  if (ids !== pickSheetFor) {
+    pickSheetFor = ids;
+    pickSheet = null;
+  }
+  const full = JSON.stringify([signature, docked, pickSheet]);
+  if (selectionBar.dataset.signature === full && !selectionBar.hidden) {
     positionSelectionBar();
     return;
   }
-  selectionBar.dataset.signature = signature;
+  selectionBar.dataset.signature = full;
   selectionBar.replaceChildren();
+  selectionBar.classList.toggle('is-docked', docked);
+  const styles = [];
   const names = { rect: 'Rectangle', rounded: 'Rounded rectangle', ellipse: 'Ellipse', diamond: 'Diamond', triangle: 'Triangle', slant: 'Slanted' };
-  if (shapes.length) selectionBar.append(barGroup(...SHAPE_KINDS.map((kind) => barButton(`shape:${kind}`, `shape-${kind}`, names[kind], same(shapes, 'shape', kind)))));
+  if (shapes.length) styles.push(barGroup(...SHAPE_KINDS.map((kind) => barButton(`shape:${kind}`, `shape-${kind}`, names[kind], same(shapes, 'shape', kind)))));
   if (links.length) {
     const styleNames = { elbow: 'Elbow line', curve: 'Curved line', straight: 'Straight line' };
     const headNames = { end: 'Arrow at the end', both: 'Arrows at both ends', none: 'No arrows' };
-    selectionBar.append(barGroup(...CONNECTOR_STYLES.map((style) => barButton(`style:${style}`, `connector-${style}`, styleNames[style], links.every((it) => (it.style || 'straight') === style)))));
-    selectionBar.append(barGroup(...HEAD_KINDS.map((heads) => barButton(`heads:${heads}`, `heads-${heads}`, headNames[heads], links.every((it) => (it.heads || 'end') === heads)))));
+    styles.push(barGroup(...CONNECTOR_STYLES.map((style) => barButton(`style:${style}`, `connector-${style}`, styleNames[style], links.every((it) => (it.style || 'straight') === style)))));
+    styles.push(barGroup(...HEAD_KINDS.map((heads) => barButton(`heads:${heads}`, `heads-${heads}`, headNames[heads], links.every((it) => (it.heads || 'end') === heads)))));
   }
   if (texts.length) {
     const sizeNames = { s: 'Small text', m: 'Medium text', l: 'Large text' };
-    selectionBar.append(barGroup(...Object.entries(BOARD.textSizes).map(([key, value]) => barButton(`text:${key}`, `text-${key}`, sizeNames[key], texts.every((it) => (it.fs || 1) === value)))));
+    styles.push(barGroup(...Object.entries(BOARD.textSizes).map(([key, value]) => barButton(`text:${key}`, `text-${key}`, sizeNames[key], texts.every((it) => (it.fs || 1) === value)))));
   }
   if (colourables.length) {
     const swatches = element('div', 'bar-group swatches');
@@ -3436,12 +3530,16 @@ function buildSelectionBar() {
       swatch.setAttribute('aria-pressed', String(colourables.every((it) => it.color === key)));
       swatches.append(swatch);
     }
-    selectionBar.append(swatches);
+    styles.push(swatches);
   }
-  if (movable >= 2) {
-    const alignNames = { left: 'Align left', centre: 'Align centres', right: 'Align right', top: 'Align tops', middle: 'Align middles', bottom: 'Align bottoms' };
-    selectionBar.append(barGroup(...Object.keys(alignNames).map((dir) => barButton(`align:${dir}`, `align-${dir}`, alignNames[dir]))));
+  const alignNames = { left: 'Align left', centre: 'Align centres', right: 'Align right', top: 'Align tops', middle: 'Align middles', bottom: 'Align bottoms' };
+  const align = movable >= 2 ? barGroup(...Object.keys(alignNames).map((dir) => barButton(`align:${dir}`, `align-${dir}`, alignNames[dir]))) : null;
+  if (docked) {
+    buildDockedPick({ items, cards, styles, align, colourables, shapes, links, texts });
+    return;
   }
+  selectionBar.append(...styles);
+  if (align) selectionBar.append(align);
   if (cards.length === 1 && !items.length && !viewOnly) selectionBar.append(barGroup(barButton('rename', 'rename', 'Rename (F2)')));
   if (cards.length && !items.length && !viewOnly) {
     selectionBar.append(barGroup(
@@ -3469,6 +3567,47 @@ function buildSelectionBar() {
   requestAnimationFrame(keepPickedInView);
 }
 
+/** The phone's row: Done, then what the pick is for, then a sheet above for its styles or the rest. */
+function buildDockedPick({ items, cards, styles, align, colourables, shapes, links, texts }) {
+  const row = element('div', 'bar-row');
+  row.append(rowButton('done', 'done', 'Done'));
+  if (styles.length) {
+    const onlyColour = !shapes.length && !links.length && !texts.length;
+    const first = colourables[0];
+    row.append(sheetToggle('style', 'style', onlyColour ? 'Colour' : 'Style', first ? colourValue(first.color) : ''));
+  }
+  const more = [];
+  if (items.length) {
+    if (activeId === ROOT && items.some((it) => it.type === 'sticky')) row.append(rowButton('write-up', 'write-up', 'Write up'));
+    row.append(rowButton('duplicate', 'duplicate', 'Duplicate'), rowButton('remove', 'remove', 'Delete'));
+    const front = barButton('front', 'front', 'Bring to front');
+    const back = barButton('back', 'back', 'Send to back');
+    for (const [button, words] of [[front, 'To front'], [back, 'To back']]) {
+      button.classList.add('has-words');
+      button.insertAdjacentHTML('beforeend', `<span>${words}</span>`);
+    }
+    more.push(barGroup(front, back));
+  } else if (cards.length && !viewOnly) {
+    if (cards.length === 1) row.append(rowButton('open', 'open', 'Open'), rowButton('rename', 'rename', 'Rename'));
+    row.append(rowButton('duplicate', 'duplicate', 'Duplicate'), rowButton('remove', 'remove', 'Delete'));
+  }
+  if (align) more.push(align);
+  if (more.length) row.append(sheetToggle('more', 'more', 'More'));
+  const sheetParts = pickSheet === 'style' ? styles : pickSheet === 'more' ? more : [];
+  if (sheetParts.length) {
+    const sheet = element('div', 'bar-sheet');
+    sheet.append(...sheetParts);
+    selectionBar.append(sheet);
+  } else {
+    pickSheet = null;
+  }
+  selectionBar.append(row);
+  selectionBar.hidden = false;
+  closeToolSheet();
+  positionSelectionBar();
+  requestAnimationFrame(keepPickedInView);
+}
+
 // On a phone the picked thing's actions sit above the dock; if they would cover it, the board slides up
 // until it clears them.
 function keepPickedInView() {
@@ -3478,7 +3617,7 @@ function keepPickedInView() {
   const c = runtime(activeId).camera;
   const bottom = (rect.y + rect.h) * c.z + c.y;
   const top = rect.y * c.z + c.y;
-  const clear = selectionBar.getBoundingClientRect().top - BOARD.barGapPx;
+  const clear = selectionBar.getBoundingClientRect().top - BOARD.fitGapPx;
   const lift = bottom - clear;
   if (lift <= 0) return;
   // Never past the header: a tall pick keeps its top in view rather than its bottom.
@@ -3490,7 +3629,7 @@ function positionSelectionBar() {
   if (selectionBar.hidden) return;
   const rect = selectionRect();
   // On a phone the bar is docked: it stays while the board moves under it.
-  if (layout.kind === 'phone' && rect && (mode === 'board' || mode === 'travel')) {
+  if (pickDocked() && rect && (mode === 'board' || mode === 'travel')) {
     selectionBar.style.transform = '';
     return;
   }
@@ -3583,11 +3722,35 @@ function applyToSelected(type, change) {
   buildSelectionBar();
 }
 
-selectionBar.addEventListener('pointerdown', (event) => event.stopPropagation());
+// A tap that picked something can end over the bar that just appeared: only a press that began on the bar
+// counts (a key's click has no press, and counts too).
+let barPressed = false;
+selectionBar.addEventListener('pointerdown', (event) => {
+  event.stopPropagation();
+  barPressed = true;
+});
+listen(window, 'pointerdown', (event) => {
+  if (!selectionBar.contains(event.target)) barPressed = false;
+}, true);
 selectionBar.addEventListener('click', (event) => {
   const button = event.target.closest('[data-action]');
-  if (!button) return;
+  if (!button || (!barPressed && event.detail !== 0)) return;
+  barPressed = false;
   const [action, value] = button.dataset.action.split(':');
+  if (action === 'done') {
+    clearSelection();
+    return;
+  }
+  if (action === 'open') {
+    const [i] = selectedCards();
+    if (i !== undefined) requestOpenPage(i);
+    return;
+  }
+  if (action === 'sheet') {
+    pickSheet = pickSheet === value ? null : value;
+    buildSelectionBar();
+    return;
+  }
   if (action === 'shape') applyToSelected('shape', (it) => { it.shape = value; });
   else if (action === 'style') applyToSelected('link', (it) => { it.style = value; });
   else if (action === 'heads') applyToSelected('link', (it) => { it.heads = value; });
@@ -4354,6 +4517,37 @@ boardTitle.addEventListener('blur', async () => {
   updateChrome();
 });
 document.fonts?.ready.then(fitBoardTitle);
+
+// A finger on the title is usually on its way across the board: the first tap only shows that the name can be
+// changed, and a second tap opens it for typing (and the keyboard with it). A mouse or a pen types at once.
+let titleRenames = false;
+let titleArmed = false;
+const armTitle = (on) => {
+  titleArmed = on;
+  boardTitle.parentElement.classList.toggle('is-armed', on);
+};
+boardTitle.addEventListener('pointerdown', (event) => {
+  if (!titleRenames || document.activeElement === boardTitle) return;
+  boardTitle.contentEditable = event.pointerType === 'touch' ? 'false' : 'plaintext-only';
+});
+boardTitle.addEventListener('click', (event) => {
+  if (!titleRenames || event.pointerType !== 'touch' || document.activeElement === boardTitle) return;
+  if (!titleArmed) {
+    armTitle(true);
+    return;
+  }
+  armTitle(false);
+  boardTitle.contentEditable = 'plaintext-only';
+  boardTitle.focus();
+  const range = document.createRange();
+  range.selectNodeContents(boardTitle);
+  range.collapse(false);
+  getSelection().removeAllRanges();
+  getSelection().addRange(range);
+});
+listen(window, 'pointerdown', (event) => {
+  if (titleArmed && event.target !== boardTitle) armTitle(false);
+}, true);
 
 listen(window, 'pointermove', onPointerMove);
 listen(window, 'pointerup', onPointerUp);
@@ -7920,6 +8114,10 @@ listen(window,
       return;
     }
     if (event.touches.length === 2 && drawingPointer !== null) {
+      if (gesture && gesture.type === 'group') {
+        clearTimeout(gesture.pressTimer);
+        if (gesture.moved) undoGroupMove(gesture);
+      }
       gesture = null;
       if (mode === 'board') for (const id of ['preview-link', 'preview-ink', 'preview-draw', 'preview-marquee']) clearPreview(id);
       drawingPointer = null;
@@ -8175,6 +8373,7 @@ async function start() {
   root.classList.toggle('can-comment', canComment);
   host.surfaceDoc = () => recordsDoc(doc);
   if (canRename && !viewOnly) {
+    titleRenames = true;
     boardTitle.contentEditable = 'plaintext-only';
     boardTitle.spellcheck = false;
     boardTitle.title = 'Type to rename this surface';

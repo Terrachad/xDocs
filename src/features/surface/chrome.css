@@ -494,8 +494,8 @@ html.has-dock:not(.kind-phone) .dock-stack {
   align-items: flex-start;
 }
 
-/* A phone: the stack spans the edges, the dock spreads its tools over that width, and a pick's actions sit
-   on a grid of seven: a row of colours, then the actions, on the same columns. */
+/* A phone: the stack spans the edges and the dock spreads its tools over that width. A pick's actions take
+   the dock's place (see below). */
 html.kind-phone .dock-stack {
   align-items: stretch;
 }
@@ -510,29 +510,95 @@ html.has-dock .history {
   display: none;
 }
 
-html.kind-phone .selection-bar {
+/* A phone's pick: its actions take the dock's place, at the dock's height, so the board keeps all the room it
+   had and nothing rises under a finger. Done gives the tools back. The styles and the rarer actions open in a
+   sheet above the row, on the same panel. */
+html.kind-phone .dock-stack:has(.selection-bar:not([hidden])) .toolbar,
+html.kind-phone:has(.selection-bar:not([hidden])) .tool-tray {
+  display: none;
+}
+
+.selection-bar.is-docked {
   position: static;
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  justify-items: center;
-  row-gap: var(--gap-1);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--gap-1);
   transform: none;
 }
 
-html.kind-phone .selection-bar .bar-group {
-  display: contents;
+.selection-bar .bar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
-html.kind-phone .selection-bar .bar-group > :first-child {
-  grid-column-start: 1;
+.selection-bar button.bar-action:not(.swatch) {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-rows: 20px auto;
+  place-items: center;
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+  width: auto;
+  height: var(--tool);
+  padding: 0 2px;
+  font: 500 11px/1 var(--text);
+  letter-spacing: 0.01em;
 }
 
-html.kind-phone .selection-bar button.has-words:not(.swatch) {
-  grid-column-end: span 3;
+.selection-bar .bar-action svg {
+  width: 20px;
+  height: 20px;
 }
 
-html.kind-phone:has(.selection-bar:not([hidden])) .tool-tray {
-  display: none;
+.selection-bar .bar-action span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selection-bar .bar-action[aria-expanded="true"] {
+  background: var(--panel-raise);
+}
+
+/* Style shows the pick's colour in its mark. */
+.selection-bar .bar-action[data-action="sheet:style"] circle {
+  fill: var(--c, transparent);
+}
+
+.selection-bar .bar-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-1);
+  padding-bottom: var(--gap-1);
+  border-bottom: 1px solid var(--panel-line);
+  animation: sheet-up 200ms var(--hover-curve);
+}
+
+.selection-bar .bar-sheet .bar-group,
+.selection-bar .bar-sheet .swatches {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--gap-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.selection-bar .bar-sheet .bar-group + .bar-group,
+.selection-bar .bar-sheet .bar-group + .swatches,
+.selection-bar .bar-sheet .swatches + .bar-group {
+  padding-top: var(--gap-1);
+  border-top: 1px solid var(--panel-line);
+}
+
+.selection-bar .bar-sheet button.has-words:not(.swatch) {
+  flex: 1 1 0;
+  justify-content: center;
 }
 
 /* A narrow frame (a call on a phone): tools a little smaller, so the dock keeps its row. */

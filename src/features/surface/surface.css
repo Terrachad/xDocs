@@ -1028,6 +1028,14 @@ html.is-vivid .sticky-text:empty::before {
   color: rgba(20, 20, 20, 0.5);
 }
 
+html.is-vivid .sticky.is-ink {
+  color: var(--board-bg);
+}
+
+html.is-vivid .sticky.is-ink .sticky-text:empty::before {
+  color: color-mix(in srgb, var(--board-bg) 60%, transparent);
+}
+
 html.is-vivid .marks .shape .outline {
   fill: color-mix(in srgb, var(--c, var(--sky)) 42%, var(--board-bg));
 }
@@ -1125,8 +1133,8 @@ html.is-vivid .page-sticky-text:empty::before {
 }
 
 .card.is-selected .sheet {
-  outline: calc(2.5px / var(--z)) solid var(--board-fg);
-  outline-offset: calc(8px / var(--z));
+  outline: calc(2px / var(--z)) solid var(--board-fg);
+  outline-offset: calc(4px / var(--z));
 }
 
 .marks .marquee {
@@ -1400,15 +1408,38 @@ html.is-formatting .history {
   }
 }
 
-/* A fingertip is bigger than a cursor: handles take touches well past their drawn edge. */
+/* A fingertip is bigger than a cursor: handles are drawn larger and take touches well past their edge. */
 @media (pointer: coarse) {
+  .resize-handle {
+    width: calc(18px / var(--z));
+    height: calc(18px / var(--z));
+    margin: calc(-9px / var(--z)) 0 0 calc(-9px / var(--z));
+    border-width: calc(2px / var(--z));
+    border-radius: 50%;
+  }
+
   .resize-handle::after,
   .connect-dot::after,
   .link-handle::after {
     content: '';
     position: absolute;
     inset: calc(-14px / var(--z));
+    border-radius: 50%;
   }
+}
+
+/* The board's name after one tap on a phone: ringed, with the second tap's promise under it. */
+.board-title.is-armed h1[contenteditable] {
+  outline: calc(var(--page-w) * 0.006) dashed var(--board-fg);
+  outline-offset: calc(var(--page-w) * 0.012);
+}
+
+.board-title.is-armed::after {
+  content: 'Tap again to rename';
+  display: block;
+  margin-top: calc(var(--page-w) * 0.03);
+  color: var(--board-muted);
+  font: 500 calc(var(--page-w) * 0.045) / 1.3 var(--text);
 }
 .zoom-control .zoom-level {
   min-width: 52px;
