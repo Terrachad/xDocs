@@ -1,10 +1,9 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import styles from './Home.module.css';
 
-// The same switch the surfaces carry, and the same setting: black and white is xDocs' own look, and Colour
-// turns on the light board in colour.
+// One setting for every screen: black and white is xDocs' own look, and Colour turns on the light board. A surface
+// reads the same setting (its engine listens for the same event).
 const MODE_KEY = 'xdocs-colour';
 const CHANGED = 'xdocs-colour';
 
@@ -18,7 +17,7 @@ const subscribe = (change: () => void) => {
 };
 const vividNow = () => document.documentElement.classList.contains('is-vivid');
 
-export function ModeSwitch() {
+export function ColourSwitch() {
   const vivid = useSyncExternalStore(subscribe, vividNow, () => false);
   const toggle = () => {
     const next = !vividNow();
@@ -27,22 +26,15 @@ export function ModeSwitch() {
     try {
       localStorage.setItem(MODE_KEY, next ? 'on' : 'off');
     } catch {
-      // Without storage the mode lasts until the page is left.
+      // Without storage the choice lasts until the page is left.
     }
     window.dispatchEvent(new Event(CHANGED));
   };
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={vivid}
-      className={styles.mode}
-      title={vivid ? 'Colour is on: the light board' : 'Colour: show the board in colour'}
-      onClick={toggle}
-    >
-      <span className={styles.modeLabel}>Colour</span>
-      <span className={styles.modeTrack} aria-hidden="true">
-        <span className={styles.modeKnob} />
+    <button type="button" role="switch" aria-checked={vivid} className="switch" onClick={toggle}>
+      Colour
+      <span className="switch-track" aria-hidden="true">
+        <span className="switch-knob" />
       </span>
     </button>
   );

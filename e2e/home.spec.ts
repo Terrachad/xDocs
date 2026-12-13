@@ -50,6 +50,7 @@ test('home shows a miniature of each surface, and the owner renames and deletes 
 
 test('templates start surfaces; home finds, pins, renames and copies them', async ({ page }) => {
   await signUp(page);
+  await page.getByRole('button', { name: 'From a template' }).click();
   await page.getByRole('button', { name: /^Meeting notes/ }).click();
   await expect(page).toHaveURL(/\/s\//);
   await ready(page);
@@ -62,6 +63,7 @@ test('templates start surfaces; home finds, pins, renames and copies them', asyn
   await expect(page.locator('.card.is-open .li.is-todo')).toHaveText('Who does what, by when');
 
   await page.goto('/');
+  await page.getByRole('button', { name: 'From a template' }).click();
   await page.getByRole('button', { name: /^Project plan/ }).click();
   await ready(page);
   await page.locator('.card').click();

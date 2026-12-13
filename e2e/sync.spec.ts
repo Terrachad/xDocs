@@ -143,6 +143,7 @@ test('an access note that ends while someone works is replaced without them noti
 
 test('deleting rows and pages, and undoing it, shows the same for the other person', async ({ browser }) => {
   const owner = await account(browser, 'Ada');
+  await owner.getByRole('button', { name: 'From a template' }).click();
   await owner.getByRole('button', { name: /^Project plan/ }).click();
   await ready(owner);
   const link = await shareLink(owner, 'Can edit');

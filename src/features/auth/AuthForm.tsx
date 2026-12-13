@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { Wordmark } from '@/components/Wordmark';
 import { authClient } from '@/lib/auth-client';
 import { authErrorMessage, MIN_PASSWORD_LENGTH } from '@/lib/auth-rules';
+import { Band } from '@/ui/Band';
+import { PageFoot } from '@/ui/PageFoot';
 import styles from './AuthForm.module.css';
 
 type Mode = 'sign-in' | 'create' | 'guest';
@@ -75,84 +76,91 @@ export function AuthForm({ mode, returnTo, providers, guestAllowed = false }: Au
   };
 
   return (
-    <main className={styles.board}>
-      <header className="topbar">
-        <Wordmark />
-      </header>
-      <form className={styles.page} onSubmit={submit}>
-        <h1 className={styles.title}>{text.title}</h1>
-        <p className={styles.lede}>{text.lede}</p>
+    <>
+      <Band who={null} where={mode === 'sign-in' ? 'sign-in' : 'make-account'} />
+      <main className="page">
+        <form className={`page-column ${styles.form}`} onSubmit={submit}>
+          <h1 className="page-title">{text.title}</h1>
+          <p className="page-sub">{text.lede}</p>
 
-        <div className={styles.fields}>
-          {(creating || guest) && (
-            <label className={styles.field}>
-              <span>Name</span>
-              <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required maxLength={60} />
-            </label>
-          )}
-          {!guest && (
-            <>
-              <label className={styles.field}>
-                <span>Email</span>
-                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+          <div className="fields page-section">
+            {(creating || guest) && (
+              <label className="field">
+                <span className="field-label">Name</span>
+                <input className="field-input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required maxLength={60} />
               </label>
-              <label className={styles.field}>
-                <span>Password{creating ? `, at least ${MIN_PASSWORD_LENGTH} characters` : ''}</span>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete={creating ? 'new-password' : 'current-password'}
-                  minLength={MIN_PASSWORD_LENGTH}
-                  required
-                />
-              </label>
-            </>
-          )}
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        </div>
+            )}
+            {!guest && (
+              <>
+                <label className="field">
+                  <span className="field-label">Email</span>
+                  <input className="field-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+                </label>
+                <label className="field">
+                  <span className="field-label">Password{creating ? `, at least ${MIN_PASSWORD_LENGTH} characters` : ''}</span>
+                  <input
+                    className="field-input"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete={creating ? 'new-password' : 'current-password'}
+                    minLength={MIN_PASSWORD_LENGTH}
+                    required
+                  />
+                </label>
+              </>
+            )}
+            <p className="field-error" role="alert">
+              {error}
+            </p>
+          </div>
 
-        <div className={styles.foot}>
-          <button type="submit" className={styles.submit} disabled={busy}>
-            <span>{text.submit}</span>
-            <kbd>Enter</kbd>
+          <button type="submit" className={`btn btn-primary btn-lg ${styles.submit}`} disabled={busy}>
+            {text.submit}
           </button>
           <p className={styles.switch}>
             {mode === 'sign-in' ? (
               <>
-                New here? <Link href={modeLink('create', returnTo, guestAllowed)}>Make an account</Link>
+                New here?{' '}
+                <Link className="link-inline" href={modeLink('create', returnTo, guestAllowed)}>
+                  Make an account
+                </Link>
                 {guestAllowed && (
                   <>
                     {' or '}
-                    <Link href={modeLink('guest', returnTo, true)}>join as a guest</Link>
+                    <Link className="link-inline" href={modeLink('guest', returnTo, true)}>
+                      join as a guest
+                    </Link>
                   </>
                 )}
               </>
             ) : (
               <>
-                Have an account? <Link href={modeLink('sign-in', returnTo, guestAllowed)}>Sign in</Link>
+                Have an account?{' '}
+                <Link className="link-inline" href={modeLink('sign-in', returnTo, guestAllowed)}>
+                  Sign in
+                </Link>
               </>
             )}
           </p>
-        </div>
 
-        {providers.length > 0 && !guest && (
-          <div className={styles.providers}>
-            {providers.map((provider) => (
-              <button
-                key={provider}
-                type="button"
-                className={styles.provider}
-                onClick={() => void authClient.signIn.social({ provider, callbackURL: returnTo })}
-              >
-                Continue with {PROVIDER_NAMES[provider]}
-              </button>
-            ))}
-          </div>
-        )}
-      </form>
-    </main>
+          {providers.length > 0 && !guest && (
+            <div className={`row-wrap ${styles.providers}`}>
+              {providers.map((provider) => (
+                <button
+                  key={provider}
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => void authClient.signIn.social({ provider, callbackURL: returnTo })}
+                >
+                  Continue with {PROVIDER_NAMES[provider]}
+                </button>
+              ))}
+            </div>
+          )}
+        </form>
+        <PageFoot />
+      </main>
+    </>
   );
 }

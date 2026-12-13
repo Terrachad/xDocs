@@ -1,173 +1,34 @@
-/* The form is a page on the board: the same white sheet the surface opens into. */
-
-.board {
-  min-height: 100dvh;
-  display: grid;
-  place-items: center;
-  padding: calc(var(--band-top) + var(--control-h) + var(--gap-12)) var(--edge) var(--gap-12);
-}
-
-.page {
-  box-sizing: border-box;
-  width: min(560px, 100%);
-  padding: clamp(28px, 4vw, 48px);
-  border-radius: var(--radius-card);
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: var(--page-edge);
-}
-
-.title {
-  margin: 0;
-  font-family: var(--display);
-  font-weight: 500;
-  font-size: clamp(30px, 3.4vw, 42px);
-  line-height: 1.05;
-  letter-spacing: -0.02em;
-}
-
-.lede {
-  margin: 14px 0 0;
-  max-width: 40ch;
-  font-size: 16px;
-  line-height: 1.5;
-  color: var(--muted-on-paper);
-}
-
-.fields {
-  margin-top: 36px;
-  display: grid;
-  gap: 22px;
-}
-
-.field {
-  display: grid;
-  gap: 6px;
-}
-
-.field span {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--muted-on-paper);
-}
-
-.field input {
-  width: 100%;
-  padding: 8px 0 10px;
-  border: 0;
-  border-bottom: var(--stroke) solid var(--rule-on-paper);
-  background: transparent;
-  font-size: 18px;
-  outline: none;
-  transition: border-color var(--hover-ms) var(--hover-curve);
-}
-
-.field input:focus {
-  border-bottom-color: var(--ink);
-}
-
-.error {
-  min-height: 1.4em;
-  margin: 0;
-  font-size: 14px;
-  color: #c0182f;
-}
-
-.foot {
-  margin-top: 8px;
+/* Signing in, making an account, joining as a guest: the page's lines from src/ui, the one primary under the
+   fields, and the way to the other form under it. */
+.form {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.form > * {
+  width: 100%;
 }
 
 .submit {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 20px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--ink);
-  color: var(--paper);
-  font-weight: 600;
-  font-size: 16px;
-  cursor: pointer;
-  transition: transform var(--hover-ms) var(--hover-curve);
-}
-
-.submit:disabled {
-  opacity: 0.5;
-  cursor: progress;
-}
-
-@media (hover: hover) {
-  .submit:not(:disabled):hover {
-    transform: translateY(-2px);
-  }
-}
-
-/* A touchscreen has no Enter key to point at. */
-@media (hover: none) and (pointer: coarse) {
-  .submit kbd {
-    display: none;
-  }
+  width: auto;
+  margin-top: var(--gap-6);
 }
 
 .switch {
-  margin: 0;
-  font-size: 15px;
-  color: var(--muted-on-paper);
-}
-
-.switch a {
-  display: inline-block;
-  padding: 10px 0;
-  margin: -10px 0;
-  color: var(--ink);
-  font-weight: 500;
-  text-underline-offset: 3px;
+  margin: var(--field-gap) 0 0;
+  color: var(--board-muted);
+  font: 400 var(--t-control) / 1.5 var(--text);
 }
 
 .providers {
-  margin-top: 28px;
-  padding-top: 22px;
-  border-top: 1.5px solid var(--rule-on-paper);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  margin-top: var(--section-gap);
+  padding-top: var(--gap-6);
+  border-top: 1px solid var(--panel-line);
 }
 
-.provider {
-  padding: 11px 16px;
-  border: var(--stroke) solid var(--ink);
-  border-radius: 999px;
-  background: transparent;
-  font-weight: 500;
-  font-size: 15px;
-  cursor: pointer;
-  transition: background-color var(--hover-ms) var(--hover-curve), color var(--hover-ms) var(--hover-curve);
-}
-
-@media (hover: hover) {
-  .provider:hover {
-    background: var(--ink);
-    color: var(--paper);
-  }
-}
-
-/* On a phone the sheet runs edge to edge from under the top row, its words on the same line as the wordmark. */
 @media (max-width: 640px) {
-  .board {
-    place-items: start stretch;
-    padding: calc(var(--band-top) + var(--control-h) + var(--gap-6)) 0 0;
-  }
-
-  .page {
+  .submit {
     width: 100%;
-    min-height: calc(100dvh - var(--band-top) - var(--control-h) - var(--gap-6));
-    padding: var(--gap-8) var(--edge) var(--gap-12);
-    border-radius: var(--radius-card) var(--radius-card) 0 0;
   }
 }

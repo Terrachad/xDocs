@@ -84,6 +84,19 @@ export async function setRole(surfaceId: string, ownerId: string, userId: string
   else await db.delete(member).where(where);
 }
 
+/** Whether a link still opens anything, before anyone is asked for a name: the surface's title, or null. */
+export async function peekLink(token: string): Promise<{ title: string } | null> {
+  if (!/^[0-9a-zA-Z]{10,40}$/.test(token)) return null;
+  const db = await getDb();
+  const [link] = await db
+    .select({ title: surface.title })
+    .from(shareLink)
+    .innerJoin(surface, eq(surface.id, shareLink.surfaceId))
+    .where(eq(shareLink.token, token))
+    .limit(1);
+  return link ?? null;
+}
+
 /** Opens a link: the person joins with the link's role, or keeps a stronger one they already had. */
 export async function join(token: string, userId: string): Promise<string | null> {
   const db = await getDb();

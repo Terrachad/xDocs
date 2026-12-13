@@ -1,19 +1,20 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { Wordmark } from '@/components/Wordmark';
 import { authClient } from '@/lib/auth-client';
 import { confirmAction } from '@/lib/confirm';
 import { authErrorMessage, MIN_PASSWORD_LENGTH } from '@/lib/auth-rules';
-import sheet from '@/features/auth/AuthForm.module.css';
+import { Band } from '@/ui/Band';
+import { PageFoot } from '@/ui/PageFoot';
+import { SignOutLink } from '@/ui/SignOutLink';
 import styles from './Settings.module.css';
 
 type Status = { tone: 'done' | 'error'; text: string } | null;
 
-/** One part of the settings: a form with its own button and its own line saying how it went. */
-function Part({ title, lede, action, danger = false, onSubmit, children }: { title: string; lede?: string; action: string; danger?: boolean; onSubmit: () => Promise<Status>; children?: ReactNode }) {
+/** One part of the account: a form with its own button and its own line saying how it went. No part is the
+ * page's one thing, so every button is a plain one, Delete included: it asks before it does anything. */
+function Part({ title, lede, action, onSubmit, children, extra }: { title: string; lede?: string; action: string; onSubmit: () => Promise<Status>; children?: ReactNode; extra?: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(null);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -24,18 +25,19 @@ function Part({ title, lede, action, danger = false, onSubmit, children }: { tit
     setBusy(false);
   };
   return (
-    <form className={styles.part} onSubmit={submit}>
-      <h2 className={styles.partTitle}>{title}</h2>
-      {lede && <p className={styles.partLede}>{lede}</p>}
-      {children && <div className={sheet.fields}>{children}</div>}
-      <div className={styles.partFoot}>
-        <button type="submit" className={danger ? styles.danger : sheet.submit} disabled={busy}>
+    <form className="page-section page-column" onSubmit={submit}>
+      <h2 className="page-section-title">{title}</h2>
+      {lede && <p className="page-section-text">{lede}</p>}
+      {children && <div className="fields">{children}</div>}
+      <div className={`row-wrap ${styles.actions}`}>
+        <button type="submit" className="btn btn-secondary" disabled={busy}>
           {action}
         </button>
-        <p className={status?.tone === 'error' ? sheet.error : styles.done} role="status">
-          {status?.text}
-        </p>
+        {extra}
       </div>
+      <p className="field-error" role="status">
+        {status?.text}
+      </p>
     </form>
   );
 }
@@ -48,16 +50,11 @@ export function Settings({ name, email, hasPassword }: { name: string; email: st
   const [confirm, setConfirm] = useState('');
 
   return (
-    <main className={sheet.board}>
-      <header className="topbar">
-        <Wordmark />
-      </header>
-      <div className={`${sheet.page} ${styles.page}`}>
-        <Link href="/" className={styles.back}>
-          Surfaces
-        </Link>
-        <h1 className={sheet.title}>Your account</h1>
-        <p className={sheet.lede}>Signed in as {email}.</p>
+    <>
+      <Band who={{ name, guest: false }} where="account" />
+      <main className="page">
+        <h1 className="page-title">Your account</h1>
+        <p className={`page-sub ${styles.email}`}>Signed in as {email}.</p>
 
         <Part
           title="Name"
@@ -72,9 +69,9 @@ export function Settings({ name, email, hasPassword }: { name: string; email: st
             return { tone: 'done', text: 'Saved.' };
           }}
         >
-          <label className={sheet.field}>
-            <span>Name</span>
-            <input value={newName} onChange={(e) => setNewName(e.target.value)} autoComplete="name" required maxLength={60} />
+          <label className="field">
+            <span className="field-label">Name</span>
+            <input className="field-input" value={newName} onChange={(e) => setNewName(e.target.value)} autoComplete="name" required maxLength={60} />
           </label>
         </Part>
 
@@ -91,21 +88,22 @@ export function Settings({ name, email, hasPassword }: { name: string; email: st
               return { tone: 'done', text: 'Changed. Other sessions are signed out.' };
             }}
           >
-            <label className={sheet.field}>
-              <span>Current password</span>
-              <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
+            <label className="field">
+              <span className="field-label">Current password</span>
+              <input className="field-input" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
             </label>
-            <label className={sheet.field}>
-              <span>New password, at least {MIN_PASSWORD_LENGTH} characters</span>
-              <input type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} required />
+            <label className="field">
+              <span className="field-label">New password, at least {MIN_PASSWORD_LENGTH} characters</span>
+              <input className="field-input" type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} required />
             </label>
           </Part>
         )}
 
         <Part
-          title="Other sessions"
+          title="Signed in"
           lede="Signed in on another computer or a phone you no longer use? Sign out there from here."
           action="Sign out everywhere else"
+          extra={<SignOutLink className="btn btn-secondary" label="Sign out here" />}
           onSubmit={async () => {
             const { error } = await authClient.revokeOtherSessions();
             return error ? { tone: 'error', text: authErrorMessage(error) } : { tone: 'done', text: 'Done. Only this browser is signed in.' };
@@ -116,7 +114,6 @@ export function Settings({ name, email, hasPassword }: { name: string; email: st
           title="Delete the account"
           lede="Surfaces you own go with it, for everyone they are shared with. Surfaces others shared with you stay with them. This cannot be undone."
           action="Delete my account"
-          danger
           onSubmit={async () => {
             if (!(await confirmAction({ title: 'Delete your account?', body: 'Every surface you own goes with it, for everyone it is shared with. This cannot be undone.', confirm: 'Delete my account' }))) return null;
             const { error } = await authClient.deleteUser(hasPassword ? { password: confirm } : {});
@@ -127,13 +124,14 @@ export function Settings({ name, email, hasPassword }: { name: string; email: st
           }}
         >
           {hasPassword && (
-            <label className={sheet.field}>
-              <span>Your password, to confirm</span>
-              <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="current-password" required />
+            <label className="field">
+              <span className="field-label">Your password, to confirm</span>
+              <input className="field-input" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="current-password" required />
             </label>
           )}
         </Part>
-      </div>
-    </main>
+        <PageFoot />
+      </main>
+    </>
   );
 }

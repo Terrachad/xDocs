@@ -2,21 +2,21 @@
 
 import { useRouter } from 'next/navigation';
 import { authClient } from '@/lib/auth-client';
-import styles from './Home.module.css';
 
-export function SignOut() {
+/** Sign out, as a quiet link in the top row or a plain button on the account page. */
+export function SignOutLink({ className = 'link-quiet', label = 'Sign out' }: { className?: string; label?: string }) {
   const router = useRouter();
   return (
     <button
       type="button"
-      className={styles.signOut}
+      className={className}
       onClick={async () => {
         await authClient.signOut();
-        router.replace('/sign-in');
+        router.replace('/');
         router.refresh();
       }}
     >
-      Sign out
+      {label}
     </button>
   );
 }

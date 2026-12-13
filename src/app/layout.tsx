@@ -2,6 +2,10 @@ import type { Metadata, Viewport } from 'next';
 import { Onest, Unbounded } from 'next/font/google';
 import type { ReactNode } from 'react';
 import './globals.css';
+import '@/ui/tokens.css';
+import '@/ui/controls.css';
+import '@/ui/panels.css';
+import '@/ui/page.css';
 
 // Both families carry Cyrillic, so Ukrainian and Russian text keeps the same voice.
 const unbounded = Unbounded({ subsets: ['latin', 'latin-ext', 'cyrillic', 'cyrillic-ext'], weight: ['400', '500'], variable: '--font-unbounded' });

@@ -1,94 +1,56 @@
+import Link from 'next/link';
 import type { SurfaceSummary } from '@/server/surfaces';
 import { newSurface } from '@/server/surface-actions';
-import { Wordmark } from '@/components/Wordmark';
-import { TEMPLATE_HINTS, TEMPLATE_NAMES, type Template } from '@/lib/templates';
-import { ModeSwitch } from './ModeSwitch';
-import { SignOut } from './SignOut';
+import { Band } from '@/ui/Band';
+import { PageFoot } from '@/ui/PageFoot';
 import { SurfaceList } from './SurfaceList';
-import { TemplateArt } from './TemplateArt';
+import { TemplateChooser } from './TemplateChooser';
 import styles from './Home.module.css';
 
-const TEMPLATE_ORDER: Template[] = ['notes', 'plan', 'retro', 'sample'];
+/** What a member has, in a line: how many surfaces, and how many of those others shared with them. */
+function summary(surfaces: SurfaceSummary[]) {
+  const shared = surfaces.filter((item) => item.access !== 'owner').length;
+  if (!surfaces.length) return 'Nothing here yet. Start a surface: a blank one, or one from a template.';
+  const all = `${surfaces.length} ${surfaces.length === 1 ? 'surface' : 'surfaces'}`;
+  return shared ? `${all}, ${shared} shared with you.` : `${all}.`;
+}
 
+/**
+ * Your surfaces: the member's own place. Their work first, the one way to start beside it, nothing to read
+ * past on the way; what xDocs is lives one step away, at About xDocs.
+ */
 export function Home({ name, surfaces }: { name: string; surfaces: SurfaceSummary[] }) {
-  const first = name.trim().split(/\s+/)[0] || name;
-  const count = surfaces.length;
   return (
-    <main className={styles.home}>
-      <header className="topbar">
-        <Wordmark />
-        <nav className="topbar-end" aria-label="Account">
-          <ModeSwitch />
-          <a href="/settings" className={styles.account} aria-label={name} title="Your account">
-            <span className={styles.avatar} aria-hidden="true">
-              {first.slice(0, 1).toUpperCase()}
-            </span>
-            <span className={styles.accountName} aria-hidden="true">
-              {name}
-            </span>
-          </a>
-          <SignOut />
-        </nav>
-      </header>
+    <>
+      <Band who={{ name, guest: false }} where="surfaces" />
+      <main className={`page ${styles.home}`}>
+        <h1 className="page-title">Your surfaces</h1>
+        <p className="page-sub">{summary(surfaces)}</p>
 
-      <header className={styles.head}>
-        <h1 className={styles.title}>Surfaces</h1>
-        <div className={styles.headSide}>
-          <p className={styles.lede}>Pages and boards on one live surface. Open a card to step inside it; pull back to come home.</p>
+        <div className={`page-section row-wrap ${styles.start}`}>
           <form action={newSurface}>
-            <button type="submit" className={styles.new}>
-              <span className={styles.plus} aria-hidden="true" />
-              <span>New surface</span>
+            <button type="submit" className="btn btn-primary btn-lg">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              New surface
             </button>
           </form>
+          <TemplateChooser />
         </div>
-      </header>
 
-      <section className={styles.part} aria-labelledby="templates-title">
-        <h2 className={styles.partTitle} id="templates-title">
-          Start from
-        </h2>
-        <ul className={styles.templates}>
-          {TEMPLATE_ORDER.map((template, k) => (
-            <li key={template} className={styles.rise} style={{ '--i': k } as React.CSSProperties}>
-              <form action={newSurface}>
-                <input type="hidden" name="template" value={template} />
-                <button type="submit" className={styles.template} data-template={template}>
-                  <span className={styles.templateArt}>
-                    <TemplateArt template={template} />
-                  </span>
-                  <span className={styles.templateText}>
-                    <span className={styles.templateName}>{TEMPLATE_NAMES[template]}</span>
-                    <span className={styles.templateHint}>{TEMPLATE_HINTS[template]}</span>
-                  </span>
-                </button>
-              </form>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className={styles.part} aria-labelledby="yours-title">
-        <h2 className={styles.partTitle} id="yours-title">
-          Yours and shared
-          {count > 0 && <span className={styles.count}>{count}</span>}
-        </h2>
-        {count > 0 ? (
-          <SurfaceList surfaces={surfaces} />
-        ) : (
-          <div className={styles.empty}>
-            <p className={styles.emptyTitle}>Nothing here yet.</p>
-            <p className={styles.emptyText}>
-              Start a blank surface or one of the templates above. Each holds its pages, its boards and everyone working on them.
-            </p>
-          </div>
+        {surfaces.length > 0 && (
+          <section className="page-section" aria-label="Your surfaces">
+            <SurfaceList surfaces={surfaces} />
+          </section>
         )}
-      </section>
 
-      <footer className={styles.foot}>
-        <span>xDocs</span>
-        <a href="/about">About xDocs</a>
-      </footer>
-    </main>
+        <PageFoot>
+          <Link href="/about" className="link-quiet">
+            About xDocs
+          </Link>
+        </PageFoot>
+      </main>
+    </>
   );
 }

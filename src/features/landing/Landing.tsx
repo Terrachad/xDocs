@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { Wordmark } from '@/components/Wordmark';
 import { TEMPLATE_HINTS, TEMPLATE_NAMES, type Template } from '@/lib/templates';
 import { newSurface } from '@/server/surface-actions';
-import { ModeSwitch } from '@/features/home/ModeSwitch';
+import { Band } from '@/ui/Band';
+import { PageFoot } from '@/ui/PageFoot';
 import { TemplateArt } from '@/features/home/TemplateArt';
 import { HeroArt } from './HeroArt';
 import styles from './Landing.module.css';
@@ -30,29 +30,16 @@ const BEATS = [
  * step away (About xDocs, at /about), with the way back to their surfaces where the sign-in was, and the
  * templates making a surface straight away.
  */
-export function Landing({ member = false }: { member?: boolean }) {
+export function Landing({ who = null }: { who?: { name: string; guest: boolean } | null }) {
+  const member = Boolean(who && !who.guest);
   return (
     <main className={styles.lander}>
-      <header className="topbar">
-        <Wordmark />
-        <nav className="topbar-end" aria-label="Account">
-          <ModeSwitch />
-          {member ? (
-            <Link href="/" className={styles.signIn}>
-              Your surfaces
-            </Link>
-          ) : (
-            <Link href="/sign-in" className={styles.signIn}>
-              Sign in
-            </Link>
-          )}
-        </nav>
-      </header>
+      <Band who={who} where="about" />
 
       <section className={styles.hero}>
         <div className={styles.heroText}>
           <h1 className={styles.lede}>
-            Pages and boards on <span className={styles.marked}>one live surface</span>.
+            Pages and boards on one live surface.
           </h1>
           <p className={styles.sub}>Write the plan on a page, draw the path on the board, and work on both with everyone at once.</p>
           <div className={styles.start}>
@@ -118,11 +105,19 @@ export function Landing({ member = false }: { member?: boolean }) {
         </Link>
       </section>
 
-      <footer className={styles.foot}>
-        <span>xDocs</span>
-        <span>Pages and boards on one live surface</span>
-        {member ? <Link href="/">Your surfaces</Link> : <Link href="/sign-in">Sign in</Link>}
-      </footer>
+      <div className={styles.footRoom}>
+        <PageFoot>
+          {member ? (
+            <Link href="/" className="link-quiet">
+              Your surfaces
+            </Link>
+          ) : (
+            <Link href="/sign-in" className="link-quiet">
+              Sign in
+            </Link>
+          )}
+        </PageFoot>
+      </div>
     </main>
   );
 }

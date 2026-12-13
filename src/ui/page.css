@@ -1,0 +1,135 @@
+/* A page that is not a surface (your surfaces, the account, signing in, a notice): the top row, then the page on
+   the family's lines. The first line sits at --page-top, the sub line --sub-gap under it, every section
+   --section-gap under the last, the foot --page-bottom from the end. */
+
+/* The top row: the wordmark on the left, the page's links on the right, centred on the band's line. */
+.topbar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-4);
+  box-sizing: content-box;
+  height: var(--control-h);
+  padding: var(--band-top) var(--edge) 0;
+}
+
+.topbar-end {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  min-width: 0;
+}
+
+/* The name, set off from the links by a hairline. */
+.topbar-rule {
+  width: 1px;
+  height: 16px;
+  background: var(--panel-line);
+}
+
+@media (max-width: 640px) {
+  .topbar-end {
+    gap: 14px;
+  }
+}
+
+/* The person's name: theirs, so it may end in an ellipsis. */
+.band-name {
+  min-width: 0;
+}
+
+.band-name span {
+  max-width: 16em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* On a phone the name and Sign out give way to Account; on the narrowest, About moves to the foot. */
+.topbar {
+  container: band / inline-size;
+}
+
+.band-narrow {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .band-wide {
+    display: none;
+  }
+
+  .band-narrow {
+    display: inline-flex;
+  }
+}
+
+@container band (max-width: 300px) {
+  .band-about {
+    display: none;
+  }
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: var(--page-top) var(--edge) var(--page-bottom);
+}
+
+.page-title {
+  margin: 0;
+  font: 500 var(--t-h1) / 1.05 var(--display);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.page-sub {
+  max-width: 34em;
+  margin: var(--sub-gap) 0 0;
+  color: var(--board-muted);
+  font: 400 var(--t-sub) / 1.45 var(--text);
+}
+
+.page-section {
+  margin-top: var(--section-gap);
+}
+
+.page-section-title {
+  margin: 0 0 var(--gap-3);
+  font: 500 var(--t-h2) / 1.2 var(--display);
+  letter-spacing: -0.01em;
+}
+
+.page-section-text {
+  max-width: 34em;
+  margin: 0 0 var(--gap-4);
+  color: var(--board-muted);
+  font: 400 var(--t-body) / 1.5 var(--text);
+}
+
+/* The foot: a hairline, then the page's quiet links and the Colour switch, one row. */
+.page-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-2) var(--gap-6);
+  margin-top: auto;
+  padding-top: var(--gap-6);
+  border-top: 1px solid var(--panel-line);
+}
+
+.page-foot-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--gap-6);
+}
+
+/* What the page's main column holds, never wider than a field. */
+.page-column {
+  max-width: var(--field-max);
+}

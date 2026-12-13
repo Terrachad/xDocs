@@ -1,4 +1,4 @@
-// A question before a step that cannot easily be taken back, in the app's own look: what is about to happen,
+// A question before a step that cannot easily be taken back, on the app's one dialog (src/ui/panels.css): what is about to happen,
 // what follows from it, and two answers. Escape, a click outside or Cancel keep things as they are; the safe
 // answer has focus. Plain DOM, so the board engine and the React screens share it.
 
@@ -16,30 +16,32 @@ export function confirmAction({ title, body, confirm, cancel = 'Cancel' }: Confi
   return new Promise((resolve) => {
     opened += 1;
     const dialog = document.createElement('dialog');
-    dialog.className = 'confirm';
+    dialog.className = 'dialog confirm';
     const box = document.createElement('div');
     box.className = 'confirm-box';
     const heading = document.createElement('h2');
+    heading.className = 'dialog-title';
     heading.id = `confirm-title-${opened}`;
     heading.textContent = title;
     dialog.setAttribute('aria-labelledby', heading.id);
     box.append(heading);
     if (body) {
       const text = document.createElement('p');
+      text.className = 'dialog-text';
       text.id = `confirm-body-${opened}`;
       text.textContent = body;
       dialog.setAttribute('aria-describedby', text.id);
       box.append(text);
     }
     const actions = document.createElement('div');
-    actions.className = 'confirm-actions';
+    actions.className = 'row-wrap dialog-actions';
     const keep = document.createElement('button');
     keep.type = 'button';
-    keep.className = 'confirm-cancel';
+    keep.className = 'btn btn-secondary';
     keep.textContent = cancel;
     const go = document.createElement('button');
     go.type = 'button';
-    go.className = 'confirm-go';
+    go.className = 'btn btn-primary';
     go.textContent = confirm;
     actions.append(keep, go);
     box.append(actions);

@@ -1,0 +1,60 @@
+/* The values every screen is built from, shared with MeetSphere where the two apps meet (the edge, the top row's
+   line, a page's lines). A screen takes its spacing, sizes, corners and type from here and nowhere else. */
+:root {
+  /* The family's lines. The edge is the distance from the window's sides to everything on it; the band is the
+     top row's inset, so its middle sits 57 px down (36 on a phone), where MeetSphere's does. A page's first line
+     is at --page-top, its sub line --sub-gap under it, its sections --section-gap apart. */
+  --edge: 48px;
+  --band-top: 37px;
+  --page-top: 172px;
+  --page-bottom: 56px;
+  --sub-gap: 30px;
+  --section-gap: 44px;
+
+  /* Controls: one height, one corner. A bar's corner is its controls' corner plus its padding, a panel's is its
+     rows' corner plus its inset, so the two curves always run parallel. */
+  --control-h: 40px;
+  --control-lg: 48px;
+  --radius-control: 10px;
+  --panel-pad: 4px;
+  --panel-inset: 6px;
+  --radius-bar: calc(var(--radius-control) + var(--panel-pad));
+  --radius-menu: calc(var(--radius-control) + var(--panel-inset));
+  --radius-card: 16px;
+
+  /* Type: one scale. */
+  --t-meta: 13px;
+  --t-control: 14px;
+  --t-body: 16px;
+  --t-sub: 20px;
+  --t-h2: 22px;
+  --t-h1: 56px;
+  --field-text: 22px;
+  --label-text: 14px;
+  --field-gap: 22px;
+  --field-max: 560px;
+  --field-line: rgba(255, 255, 255, 0.28);
+
+  /* Motion. */
+  --t-swap: 160ms;
+  --t-menu: 160ms;
+  --t-sheet: 260ms;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --edge: 20px;
+    --band-top: 16px;
+    --page-top: 120px;
+    --page-bottom: 40px;
+    --sub-gap: 22px;
+    --t-sub: 17px;
+    --t-h1: 32px;
+  }
+}
+
+html.is-vivid {
+  /* Muted words on the light board read at 4.5 to 1 or better. */
+  --board-muted: rgba(20, 20, 20, 0.66);
+  --field-line: rgba(20, 20, 20, 0.28);
+}

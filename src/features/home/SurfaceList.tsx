@@ -11,7 +11,7 @@ import styles from './Home.module.css';
 
 const ACCESS_LABELS = { owner: 'Yours', edit: 'Can edit', comment: 'Can comment', view: 'Can view' } as const;
 const SORTS = { changed: 'Last changed', name: 'Name', created: 'Created' } as const;
-const FILTERS = { all: 'All', mine: 'Yours', shared: 'Shared with you' } as const;
+const FILTERS = { all: 'All surfaces', mine: 'Yours', shared: 'Shared with you' } as const;
 type Sort = keyof typeof SORTS;
 type Filter = keyof typeof FILTERS;
 
@@ -99,32 +99,17 @@ export function SurfaceList({ surfaces, children }: { surfaces: SurfaceSummary[]
       {surfaces.length > 0 && (
         <div className={styles.tools} role="search">
           <input
-            className={styles.find}
+            className={`field-input is-compact ${styles.find}`}
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Find a surface"
             aria-label="Find a surface by name"
           />
-          {shared && (
-            <div className={styles.filters} role="radiogroup" aria-label="Show">
-              {(Object.keys(FILTERS) as Filter[]).map((key) => (
-                <button key={key} type="button" role="radio" aria-checked={filter === key} className={styles.filter} onClick={() => setFilter(key)}>
-                  {FILTERS[key]}
-                </button>
-              ))}
-            </div>
-          )}
-          <label className={styles.sort}>
-            <span>Sort by</span>
-            <select value={sort} onChange={(event) => setSort(event.target.value as Sort)}>
-              {(Object.keys(SORTS) as Sort[]).map((key) => (
-                <option key={key} value={key}>
-                  {SORTS[key]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className={styles.pickers}>
+            {shared && <Picker label="Show" value={filter} options={FILTERS} onChange={(value) => setFilter(value as Filter)} />}
+            <Picker label="Sort by" value={sort} options={SORTS} onChange={(value) => setSort(value as Sort)} />
+          </div>
         </div>
       )}
       <ul className={styles.grid}>
@@ -135,6 +120,24 @@ export function SurfaceList({ surfaces, children }: { surfaces: SurfaceSummary[]
       </ul>
       {surfaces.length > 0 && !shown.length && <p className={styles.none}>No surface by that name.</p>}
     </>
+  );
+}
+
+/** A choice from a short list: the phone's own picker opens it, and it reads as one of the page's controls. */
+function Picker({ label, value, options, onChange }: { label: string; value: string; options: Record<string, string>; onChange: (value: string) => void }) {
+  return (
+    <span className={styles.select}>
+      <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+        {Object.entries(options).map(([key, words]) => (
+          <option key={key} value={key}>
+            {words}
+          </option>
+        ))}
+      </select>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M7 10l5 5 5-5" />
+      </svg>
+    </span>
   );
 }
 
@@ -173,7 +176,9 @@ function SurfaceCard({ item, index }: { item: SurfaceSummary; index: number }) {
       <Link href={`/s/${item.id}`} className={styles.card} aria-label={item.title} tabIndex={renaming ? -1 : undefined} onClick={stepIn}>
         {item.preview ? <Miniature preview={item.preview} /> : <span className={styles.blank}>Nothing here yet</span>}
         <span className={styles.cardText}>
-          <span className={styles.cardTitle}>{renaming ? ' ' : item.title}</span>
+          <span className={styles.cardName} data-name>
+            {renaming ? ' ' : item.title}
+          </span>
           <span className={styles.meta}>
             {item.pinned && <span className={styles.pin}>Pinned · </span>}
             {ACCESS_LABELS[item.access]} · {changed.format(item.updatedAt)}
@@ -184,6 +189,7 @@ function SurfaceCard({ item, index }: { item: SurfaceSummary; index: number }) {
         <input
           ref={field}
           className={styles.renameField}
+          data-layer
           defaultValue={item.title}
           maxLength={120}
           aria-label="Surface name"
@@ -195,7 +201,8 @@ function SurfaceCard({ item, index }: { item: SurfaceSummary; index: number }) {
       )}
       <button
         type="button"
-        className={styles.more}
+        className={`btn btn-icon btn-quiet ${styles.more}`}
+        data-layer
         aria-label={`Options for ${item.title}`}
         aria-haspopup="menu"
         aria-expanded={menu}
@@ -208,23 +215,24 @@ function SurfaceCard({ item, index }: { item: SurfaceSummary; index: number }) {
       </button>
       {menu && (
         <div
-          className={styles.menu}
+          className={`panel menu ${styles.cardMenu}`}
           role="menu"
           aria-label={`Options for ${item.title}`}
           onKeyDown={(event) => event.key === 'Escape' && setMenu(false)}
           onBlur={(event) => !event.currentTarget.contains(event.relatedTarget as Node) && setMenu(false)}
         >
           {owner && (
-            <button type="button" role="menuitem" autoFocus onClick={() => (setMenu(false), setRenaming(true))}>
+            <button type="button" className="menu-item" role="menuitem" autoFocus onClick={() => (setMenu(false), setRenaming(true))}>
               Rename
             </button>
           )}
-          <button type="button" role="menuitem" autoFocus={!owner} onClick={() => act(() => setPinned(item.id, !item.pinned))}>
+          <button type="button" className="menu-item" role="menuitem" autoFocus={!owner} onClick={() => act(() => setPinned(item.id, !item.pinned))}>
             {item.pinned ? 'Unpin' : 'Pin to the top'}
           </button>
           {canCopy && (
             <button
               type="button"
+              className="menu-item"
               role="menuitem"
               onClick={() =>
                 act(async () => {
@@ -239,8 +247,8 @@ function SurfaceCard({ item, index }: { item: SurfaceSummary; index: number }) {
           {owner ? (
             <button
               type="button"
+              className="menu-item"
               role="menuitem"
-              className={styles.danger}
               onClick={async () => {
                 setMenu(false);
                 if (await confirmAction({ title: `Delete “${item.title}”?`, body: 'Its pages and boards go for everyone it is shared with. This cannot be undone.', confirm: 'Delete surface' })) act(() => removeSurface(item.id));
@@ -251,8 +259,8 @@ function SurfaceCard({ item, index }: { item: SurfaceSummary; index: number }) {
           ) : (
             <button
               type="button"
+              className="menu-item"
               role="menuitem"
-              className={styles.danger}
               onClick={async () => {
                 setMenu(false);
                 if (await confirmAction({ title: `Leave “${item.title}”?`, body: 'It goes from your list until someone shares it with you again.', confirm: 'Leave surface' })) act(() => leave(item.id));

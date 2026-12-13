@@ -1,0 +1,176 @@
+/* Panels: menus, sheets and dialogs, one family. A panel is the board's own colour raised a step, with a hairline
+   and, in Colour only, a soft shadow; never a white slab (white is for pages). Its rows are a control's height. */
+
+.panel {
+  border: 1px solid var(--panel-line);
+  border-radius: var(--radius-menu);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
+  color: var(--board-fg);
+}
+
+/* A menu: a panel of rows, each one line, an icon beside its words. */
+.menu {
+  display: grid;
+  min-width: 220px;
+  max-width: min(320px, calc(100vw - 2 * var(--edge)));
+  padding: var(--panel-inset);
+  gap: 0;
+}
+
+.menu-head {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--panel-line);
+  margin-bottom: var(--panel-inset);
+  color: var(--board-muted);
+  font: 400 var(--t-meta) / 1.3 var(--text);
+}
+
+.menu-head strong {
+  overflow: hidden;
+  color: var(--board-fg);
+  font: 500 var(--t-body) / 1.3 var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-3);
+  width: 100%;
+  height: var(--control-h);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--board-fg);
+  font: 500 var(--t-control) / 1 var(--text);
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menu-item svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.menu-item .menu-key {
+  margin-left: auto;
+  color: var(--board-muted);
+  font-size: var(--t-meta);
+}
+
+.menu-rule {
+  height: 1px;
+  margin: var(--panel-inset) 0;
+  border: 0;
+  background: var(--panel-line);
+}
+
+@media (hover: hover) {
+  .menu-item:hover {
+    background: var(--panel-raise);
+  }
+}
+
+/* A dialog: a panel in the middle of a wide screen; on a phone, a sheet from the bottom, edge to edge. */
+.dialog {
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 2 * var(--edge)));
+  max-width: none;
+  max-height: calc(100dvh - 2 * var(--edge));
+  padding: var(--gap-6) var(--gap-6) var(--gap-6);
+  overflow: auto;
+  border: 1px solid var(--panel-line);
+  border-radius: var(--radius-card);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
+  color: var(--board-fg);
+  font: 400 var(--t-body) / 1.5 var(--text);
+}
+
+.dialog::backdrop {
+  background: color-mix(in srgb, var(--board-bg) 70%, transparent);
+}
+
+.dialog[open] {
+  animation: dialog-in var(--t-sheet) var(--hover-curve);
+}
+
+.dialog-title {
+  margin: 0;
+  font: 500 var(--t-h2) / 1.2 var(--display);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.dialog-text {
+  margin: var(--gap-3) 0 0;
+  color: var(--board-muted);
+}
+
+.dialog-actions {
+  justify-content: flex-end;
+  margin-top: var(--gap-6);
+}
+
+@media (max-width: 640px) {
+  .dialog {
+    width: 100%;
+    max-height: calc(100dvh - var(--band-top) - var(--control-h) - var(--gap-3));
+    margin: auto 0 0;
+    padding: var(--gap-6) var(--edge) calc(var(--gap-6) + env(safe-area-inset-bottom, 0px));
+    border-width: 1px 0 0;
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+  }
+
+  .dialog-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog[open] {
+    animation: none;
+  }
+}
+
+/* The question before a step that cannot easily be taken back (src/lib/confirm.ts): a dialog whose box takes the
+   padding, so a click on the dimmed page around it is a click on the dialog itself. */
+.dialog.confirm {
+  width: min(440px, calc(100vw - 2 * var(--edge)));
+  padding: 0;
+}
+
+.confirm-box {
+  padding: var(--gap-6);
+}
+
+@media (max-width: 640px) {
+  .dialog.confirm {
+    width: 100%;
+  }
+
+  .confirm-box {
+    padding: var(--gap-6) var(--edge) calc(var(--gap-6) + env(safe-area-inset-bottom, 0px));
+  }
+}

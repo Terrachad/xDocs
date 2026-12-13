@@ -104,7 +104,7 @@ function findingsInPage() {
     for (let j = i + 1; j < boxes.length; j += 1) {
       const [a, ra] = boxes[i];
       const [b, rb] = boxes[j];
-      if (a.contains(b) || b.contains(a) || a.closest('label') === b.closest('label') && a.closest('label')) continue;
+      if (a.contains(b) || b.contains(a) || (a.closest('label') === b.closest('label') && a.closest('label')) || a.closest('[data-layer]') || b.closest('[data-layer]')) continue;
       if (hits(ra, rb)) f.over.push(`${label(a)} / ${label(b)}`);
     }
 
@@ -177,6 +177,8 @@ async function run(browser, size, options, look, report) {
     await page.goto(APP + '/about');
     await shot('05b-about-member', { full: true });
     await page.goto(APP + '/');
+    await page.getByRole('button', { name: 'From a template' }).click();
+    await shot('05c-templates');
     await page.locator('[data-template="plan"]').first().click();
     await page.waitForURL(/\/s\//, { timeout: 30000 });
     await ready();
