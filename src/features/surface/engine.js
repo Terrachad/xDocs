@@ -2367,7 +2367,28 @@ function markToolbarEdges() {
 }
 toolbar.addEventListener('scroll', markToolbarEdges, { passive: true });
 
+/** Zoom's width, for the bottom stack to stop short of it wherever the two share the line. */
+function measureZoom() {
+  const shown = zoomControl && !zoomControl.hidden && getComputedStyle(zoomControl).display !== 'none';
+  setRootVar('--zoom-w', `${shown ? zoomControl.offsetWidth : 0}px`);
+}
+
+// Zoom settles its width late (its type loading, the page closing): the dock is fitted again when it does.
+if (typeof ResizeObserver !== 'undefined' && zoomControl) {
+  const zoomWatch = new ResizeObserver(() => {
+    const before = root.style.getPropertyValue('--zoom-w');
+    measureZoom();
+    if (layout && root.style.getPropertyValue('--zoom-w') !== before) {
+      toolbar.dataset.signature = '';
+      buildToolbar(currentTools());
+    }
+  });
+  zoomWatch.observe(zoomControl);
+  cleanups.push(() => zoomWatch.disconnect());
+}
+
 function buildToolbar(set) {
+  measureZoom();
   requestAnimationFrame(() => {
     markToolbarEdges();
     const chosen = toolbar.querySelector('button[aria-pressed="true"]');
@@ -2526,19 +2547,21 @@ function dockRoom() {
   const stack = toolbar.parentElement;
   const width = stack && stack.clientWidth ? stack.clientWidth : layout.vw - 2 * frameInsets().edge;
   const box = getComputedStyle(toolbar);
-  // Zoom shares the line where it shows (a tablet, a phone held sideways): the dock leaves it room.
-  const zoom = zoomControl && !zoomControl.hidden && getComputedStyle(zoomControl).display !== 'none' ? zoomControl.offsetWidth + 8 : 0;
-  return width - zoom - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight) - parseFloat(box.borderLeftWidth) - parseFloat(box.borderRightWidth);
+  // The stack already stops short of zoom (--zoom-w, set as the tools are built).
+  return width - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight) - parseFloat(box.borderLeftWidth) - parseFloat(box.borderRightWidth);
 }
 
 /** Which tools stand in the row, which wait behind More, and whether undo and redo stand in it. */
 function fitDock(set, room) {
-  const cell = parseFloat(getComputedStyle(root).getPropertyValue('--tool')) || 40;
-  const pair = 2 * cell + 9;
+  // Each tool costs its cell and the gap after it (the last has none); undo and redo cost two, and the rule
+  // between them and the tools.
+  const gap = parseFloat(getComputedStyle(toolbar).columnGap) || 0;
+  const cell = (parseFloat(getComputedStyle(root).getPropertyValue('--tool')) || 40) + gap;
+  const pair = 2 * cell + 9 + gap;
   const priority = mode === 'reading' ? DOCK_PRIORITY.page : DOCK_PRIORITY.board;
   const order = [...priority, ...set.map((entry) => entry.tool).filter((name) => !priority.includes(name) && name !== 'select')];
   const keep = new Set(['select']);
-  let left = room - 2 * cell;
+  let left = room + gap - 2 * cell;
   let history = false;
   for (const name of order) {
     if (name === 'history') {

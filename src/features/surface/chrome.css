@@ -462,9 +462,10 @@ html:not(.is-vivid) :is(.selection-bar, .toolbar, .tool-tray) .swatch[aria-press
   pointer-events: none;
 }
 
-/* A window too short for two rows (a phone held sideways): the compact dock holds the left edge and zoom the
-   right, on one line. */
+/* A tablet or a phone held sideways: the fitted dock holds the left edge and zoom the right, on one line; the
+   stack stops short of zoom, so nothing in it can run under it. */
 html.has-dock:not(.kind-phone) .dock-stack {
+  right: calc(var(--edge) + var(--zoom-w, 0px) + var(--gap-2));
   align-items: flex-start;
 }
 
@@ -696,7 +697,7 @@ html.in-call:not(.is-vivid) {
    comments take the board's bottom, and the tools and zoom step aside until they close. */
 @media (min-width: 1200px) {
   html:has(.comment-panel:not([hidden])) .dock-stack {
-    right: calc(var(--edge) + min(380px, 100vw - 2 * var(--edge)) + var(--gap-4));
+    right: calc(var(--edge) + min(380px, 100vw - 2 * var(--edge)) + var(--gap-4) + var(--zoom-w, 0px) + var(--gap-2));
   }
 
   html:has(.comment-panel:not([hidden])) .zoom-control {

@@ -92,8 +92,29 @@ function findingsInPage() {
   }
 
   // Nothing laid over anything: words (where the letters really are) against controls, and controls against each other.
-  const words = [...scope.querySelectorAll('h1, h2, h3, p, label, li > span')].filter((el) => shown(el) && !onBoard(el)).map((el) => [el, textRects(el).flat()]);
-  const boxes = controls.map((el) => [el, el.getBoundingClientRect()]);
+  // Words count where they show: an element that hides its overflow (a name ending in an ellipsis) clips them.
+  const clipped = (el, rects) => {
+    const cs = getComputedStyle(el);
+    if (!/(hidden|clip)/.test(cs.overflowX + cs.overflowY)) return rects;
+    const box = el.getBoundingClientRect();
+    return rects
+      .map((r) => ({ left: Math.max(r.left, box.left), right: Math.min(r.right, box.right), top: Math.max(r.top, box.top), bottom: Math.min(r.bottom, box.bottom) }))
+      .filter((r) => r.right > r.left && r.bottom > r.top);
+  };
+  const words = [...scope.querySelectorAll('h1, h2, h3, p, label, li > span')].filter((el) => shown(el) && !onBoard(el)).map((el) => [el, clipped(el, textRects(el).flat())]);
+  // A control counts where it shows: a row that scrolls or clips shows only what is inside it.
+  const visible = (el) => {
+    let r = el.getBoundingClientRect();
+    r = { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+    for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (!/(auto|scroll|hidden|clip)/.test(cs.overflowX + cs.overflowY)) continue;
+      const b = n.getBoundingClientRect();
+      r = { ...r, left: Math.max(r.left, b.left), right: Math.min(r.right, b.right), top: Math.max(r.top, b.top), bottom: Math.min(r.bottom, b.bottom) };
+    }
+    return r;
+  };
+  const boxes = controls.map((el) => [el, visible(el)]).filter(([, r]) => r.right > r.left + 1 && r.bottom > r.top + 1);
   const hits = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4;
   for (const [el, rects] of words)
     for (const [c, rc] of boxes) {
@@ -110,9 +131,10 @@ function findingsInPage() {
     }
 
   // Big enough for a finger: 40 tall and 36 wide (a link inside a sentence is part of its text, not a target).
-  for (const [el, r] of boxes) {
+  for (const [el] of boxes) {
     if (el.matches('a') && getComputedStyle(el).display === 'inline' && el.closest('p')) continue;
-    const box = el.matches('input[type=checkbox], input[type=radio]') && el.closest('label') ? el.closest('label').getBoundingClientRect() : r;
+    // Its whole size, even when a row has scrolled part of it out of view.
+    const box = el.matches('input[type=checkbox], input[type=radio]') && el.closest('label') ? el.closest('label').getBoundingClientRect() : el.getBoundingClientRect();
     if (box.height < 39.5 || box.width < 35.5) f.small.push(`${label(el)} ${Math.round(box.width)}x${Math.round(box.height)}`);
   }
 

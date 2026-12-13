@@ -748,3 +748,18 @@ button.template {
 .footRoom > footer {
   flex: 1;
 }
+
+/* The narrowest phones: a template's row gives its picture's room to its words, so they read whole. */
+@media (max-width: 340px) {
+  .template {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .templateArt {
+    display: none;
+  }
+
+  .templateText {
+    border-left: 0;
+  }
+}
