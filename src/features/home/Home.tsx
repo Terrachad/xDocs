@@ -87,7 +87,7 @@ export function Home({ name, surfaces }: { name: string; surfaces: SurfaceSummar
 
       <footer className={styles.foot}>
         <span>xDocs</span>
-        <span>Pages and boards on one live surface</span>
+        <a href="/about">About xDocs</a>
       </footer>
     </main>
   );

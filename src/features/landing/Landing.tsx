@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Wordmark } from '@/components/Wordmark';
 import { TEMPLATE_HINTS, TEMPLATE_NAMES, type Template } from '@/lib/templates';
+import { newSurface } from '@/server/surface-actions';
 import { ModeSwitch } from '@/features/home/ModeSwitch';
 import { TemplateArt } from '@/features/home/TemplateArt';
 import { HeroArt } from './HeroArt';
@@ -24,17 +25,27 @@ const BEATS = [
   },
 ];
 
-/** The front door for someone not signed in: what xDocs is, shown rather than listed, and the way in. */
-export function Landing() {
+/**
+ * What xDocs is, shown rather than listed. The front door for someone not signed in; for a member it stays one
+ * step away (About xDocs, at /about), with the way back to their surfaces where the sign-in was, and the
+ * templates making a surface straight away.
+ */
+export function Landing({ member = false }: { member?: boolean }) {
   return (
     <main className={styles.lander}>
       <header className="topbar">
         <Wordmark />
         <nav className="topbar-end" aria-label="Account">
           <ModeSwitch />
-          <Link href="/sign-in" className={styles.signIn}>
-            Sign in
-          </Link>
+          {member ? (
+            <Link href="/" className={styles.signIn}>
+              Your surfaces
+            </Link>
+          ) : (
+            <Link href="/sign-in" className={styles.signIn}>
+              Sign in
+            </Link>
+          )}
         </nav>
       </header>
 
@@ -45,12 +56,20 @@ export function Landing() {
           </h1>
           <p className={styles.sub}>Write the plan on a page, draw the path on the board, and work on both with everyone at once.</p>
           <div className={styles.start}>
-            <Link href={MAKE_ACCOUNT} className={styles.new}>
-              Make an account
-            </Link>
-            <Link href="/sign-in" className={styles.quiet}>
-              I have one: sign in
-            </Link>
+            {member ? (
+              <Link href="/" className={styles.new}>
+                Your surfaces
+              </Link>
+            ) : (
+              <>
+                <Link href={MAKE_ACCOUNT} className={styles.new}>
+                  Make an account
+                </Link>
+                <Link href="/sign-in" className={styles.quiet}>
+                  I have one: sign in
+                </Link>
+              </>
+            )}
           </div>
         </div>
         <HeroArt />
@@ -75,32 +94,49 @@ export function Landing() {
         <ul className={styles.templates}>
           {TEMPLATE_ORDER.map((template) => (
             <li key={template}>
-              <Link href={MAKE_ACCOUNT} className={styles.template} data-template={template}>
-                <span className={styles.templateArt}>
-                  <TemplateArt template={template} />
-                </span>
-                <span className={styles.templateText}>
-                  <span className={styles.templateName}>{TEMPLATE_NAMES[template]}</span>
-                  <span className={styles.templateHint}>{TEMPLATE_HINTS[template]}</span>
-                </span>
-              </Link>
+              {member ? (
+                <form action={newSurface}>
+                  <input type="hidden" name="template" value={template} />
+                  <button type="submit" className={styles.template} data-template={template}>
+                    <TemplateCard template={template} />
+                  </button>
+                </form>
+              ) : (
+                <Link href={MAKE_ACCOUNT} className={styles.template} data-template={template}>
+                  <TemplateCard template={template} />
+                </Link>
+              )}
             </li>
           ))}
         </ul>
       </section>
 
       <section className={styles.closing}>
-        <p className={styles.closingLine}>Open your first surface.</p>
-        <Link href={MAKE_ACCOUNT} className={styles.new}>
-          Make an account
+        <p className={styles.closingLine}>{member ? 'Back to your work.' : 'Open your first surface.'}</p>
+        <Link href={member ? '/' : MAKE_ACCOUNT} className={styles.new}>
+          {member ? 'Your surfaces' : 'Make an account'}
         </Link>
       </section>
 
       <footer className={styles.foot}>
         <span>xDocs</span>
         <span>Pages and boards on one live surface</span>
-        <Link href="/sign-in">Sign in</Link>
+        {member ? <Link href="/">Your surfaces</Link> : <Link href="/sign-in">Sign in</Link>}
       </footer>
     </main>
+  );
+}
+
+function TemplateCard({ template }: { template: Template }) {
+  return (
+    <>
+      <span className={styles.templateArt}>
+        <TemplateArt template={template} />
+      </span>
+      <span className={styles.templateText}>
+        <span className={styles.templateName}>{TEMPLATE_NAMES[template]}</span>
+        <span className={styles.templateHint}>{TEMPLATE_HINTS[template]}</span>
+      </span>
+    </>
   );
 }

@@ -326,7 +326,10 @@
 }
 
 .templateHint {
+  overflow: hidden;
   color: var(--board-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font: 400 13px/1.35 var(--text);
 }
 
@@ -805,6 +808,17 @@
   font: 500 13px/1.4 var(--display);
 }
 
+.foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h);
+  margin: calc((var(--control-h) - 1.4em) / -2) 0;
+  color: var(--board-fg);
+  text-decoration: underline;
+  text-decoration-color: var(--panel-line);
+  text-underline-offset: 4px;
+}
+
 @keyframes rise {
   from {
     opacity: 0;
@@ -883,7 +897,8 @@
   .templates {
     grid-template-columns: none;
     grid-auto-flow: column;
-    grid-auto-columns: 64%;
+    /* Wide enough that each template's line reads whole on the narrowest phone. */
+    grid-auto-columns: min(78%, 300px);
     gap: 12px;
     margin: 0 calc(var(--edge) * -1);
     padding: 0 var(--edge) 8px;

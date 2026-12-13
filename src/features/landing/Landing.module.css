@@ -424,6 +424,19 @@
     border-radius 500ms var(--ease-out);
 }
 
+/* For a member a template is a button that makes the surface: the same card. */
+button.template {
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.templates form {
+  height: 100%;
+}
+
 .template[data-template='plan'] {
   --tint: var(--sky);
 }
@@ -462,7 +475,10 @@
 }
 
 .templateHint {
+  overflow: hidden;
   color: var(--board-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font: 400 13px/1.35 var(--text);
 }
 
@@ -694,7 +710,8 @@
   .templates {
     grid-template-columns: none;
     grid-auto-flow: column;
-    grid-auto-columns: 64%;
+    /* Wide enough that each template's line reads whole on the narrowest phone. */
+    grid-auto-columns: min(78%, 300px);
     gap: 12px;
     margin: 0 calc(var(--edge) * -1);
     padding: 0 var(--edge) 8px;
