@@ -319,27 +319,6 @@ html:not(.is-vivid) :is(.selection-bar, .toolbar, .tool-tray) .swatch[aria-press
   box-shadow: none;
 }
 
-/* Reading a page on a wide screen: the tools stand in a column at the left edge, under the header. */
-html.is-reading-page.kind-desktop .dock-stack {
-  left: var(--edge);
-  right: auto;
-  top: calc(var(--band-top) + var(--control-h) + var(--gap-8));
-  bottom: auto;
-  align-items: flex-start;
-}
-
-html.is-reading-page.kind-desktop .toolbar {
-  flex-direction: column;
-}
-
-html.is-reading-page.kind-desktop .toolbar .swatches {
-  flex-direction: column;
-  padding: var(--gap-1) 0 0;
-  margin: var(--gap-1) 0 0;
-  border-top: 1px solid var(--panel-line);
-  border-left: 0;
-}
-
 /* Colours or stickers for the chosen tool, when the tool bar has no room for them. */
 .tool-tray {
   display: flex;

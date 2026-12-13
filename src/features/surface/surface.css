@@ -825,8 +825,10 @@ html.is-header-away .chrome * {
 
 .outline button {
   position: relative;
-  display: block;
-  padding: 7px 0 7px 16px;
+  display: flex;
+  align-items: center;
+  min-height: var(--control-h);
+  padding: 0 0 0 16px;
   border: 0;
   background: none;
   color: var(--board-muted);
@@ -3225,10 +3227,11 @@ html:not(.is-vivid) ::highlight(xdocs-comment) {
   max-height: min(520px, calc(100vh - 16px));
   padding: 14px 16px 16px;
   overflow-y: auto;
-  border-radius: 14px;
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 18px 48px rgba(0, 0, 0, 0.2);
+  border-radius: var(--radius-card);
+  background: var(--panel-bg);
+  color: var(--board-fg);
+  border: 1px solid var(--panel-line);
+  box-shadow: var(--panel-shadow);
   font: 400 14px/1.45 var(--text);
 }
 
@@ -3247,7 +3250,7 @@ html:not(.is-vivid) ::highlight(xdocs-comment) {
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  color: var(--muted-on-paper);
+  color: var(--board-muted);
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3257,19 +3260,19 @@ html:not(.is-vivid) ::highlight(xdocs-comment) {
 .thread-send,
 .thread-actions button,
 .thread-edit button {
-  height: 30px;
+  height: var(--control-h);
   padding: 0 12px;
   border: 0;
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.06);
-  color: var(--ink);
+  background: var(--panel-raise);
+  color: var(--board-fg);
   font: 500 13px/1 var(--text);
   cursor: pointer;
 }
 
 .thread-send {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--board-fg);
+  color: var(--board-bg);
 }
 
 .thread-send:disabled {
@@ -3302,7 +3305,7 @@ html:not(.is-vivid) ::highlight(xdocs-comment) {
   .thread-resolve:hover,
   .thread-actions button:hover,
   .thread-close:hover {
-    background: rgba(0, 0, 0, 0.1);
+    background: var(--panel-raise);
   }
 }
 
@@ -3310,7 +3313,7 @@ html:not(.is-vivid) ::highlight(xdocs-comment) {
   margin: 0;
   padding: 2px 0 2px 12px;
   border-left: 3px solid var(--lemon);
-  color: var(--muted-on-paper);
+  color: var(--board-muted);
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
@@ -3318,13 +3321,13 @@ html:not(.is-vivid) ::highlight(xdocs-comment) {
 }
 
 html:not(.is-vivid) .thread-quote {
-  border-left-color: var(--ink);
+  border-left-color: var(--board-fg);
 }
 
 .thread-gone {
   margin: 0;
   font-size: 13px;
-  color: var(--muted-on-paper);
+  color: var(--board-muted);
 }
 
 .thread-comments {
@@ -3359,7 +3362,7 @@ html:not(.is-vivid) .thread-quote {
 }
 
 .thread-meta time {
-  color: var(--muted-on-paper);
+  color: var(--board-muted);
   font-size: 12px;
 }
 
@@ -3379,7 +3382,7 @@ html:not(.is-vivid) .thread-quote {
   height: 26px;
   padding: 0 10px;
   background: transparent;
-  color: var(--muted-on-paper);
+  color: var(--board-muted);
 }
 
 .thread-reply,
@@ -3393,7 +3396,7 @@ html:not(.is-vivid) .thread-quote {
   width: 100%;
   min-height: 40px;
   padding: 9px 11px;
-  border: 1.5px solid var(--rule-on-paper);
+  border: 1.5px solid var(--panel-line);
   border-radius: 10px;
   background: transparent;
   color: inherit;
@@ -3404,7 +3407,7 @@ html:not(.is-vivid) .thread-quote {
 
 .thread-reply textarea:focus,
 .thread-edit textarea:focus {
-  border-color: var(--ink);
+  border-color: var(--board-fg);
 }
 
 .thread-row {
@@ -3416,7 +3419,7 @@ html:not(.is-vivid) .thread-quote {
 
 .thread-hint {
   margin-right: auto;
-  color: var(--muted-on-paper);
+  color: var(--board-muted);
   font: 400 12px/1 var(--mono);
 }
 
@@ -3435,9 +3438,10 @@ html.kind-phone .thread-hint {
   flex-direction: column;
   width: min(380px, calc(100vw - 2 * var(--edge)));
   border-radius: var(--radius-card);
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 18px 48px rgba(0, 0, 0, 0.18);
+  background: var(--panel-bg);
+  color: var(--board-fg);
+  border: 1px solid var(--panel-line);
+  box-shadow: var(--panel-shadow);
   font: 400 14px/1.45 var(--text);
 }
 
@@ -3450,7 +3454,7 @@ html.kind-phone .thread-hint {
   align-items: center;
   gap: var(--gap-2);
   padding: var(--gap-2) var(--gap-2) var(--gap-2) var(--gap-4);
-  border-bottom: 1px solid var(--rule-on-paper);
+  border-bottom: 1px solid var(--panel-line);
 }
 
 .panel-head h2 {
@@ -3465,7 +3469,7 @@ html.kind-phone .thread-hint {
   gap: var(--gap-2);
   min-height: var(--control-h);
   padding: 0 var(--gap-2);
-  color: var(--muted-on-paper);
+  color: var(--board-muted);
   font-size: 13px;
   white-space: nowrap;
   cursor: pointer;
@@ -3475,13 +3479,13 @@ html.kind-phone .thread-hint {
   width: 18px;
   height: 18px;
   margin: 0;
-  accent-color: var(--ink);
+  accent-color: var(--board-fg);
 }
 
 .panel-empty {
   margin: 0;
   padding: 18px;
-  color: var(--muted-on-paper);
+  color: var(--board-muted);
 }
 
 .panel-list {
@@ -3507,12 +3511,12 @@ html.kind-phone .thread-hint {
 }
 
 .panel-thread.is-open {
-  background: rgba(0, 0, 0, 0.06);
+  background: var(--panel-raise);
 }
 
 @media (hover: hover) {
   .panel-thread:hover {
-    background: rgba(0, 0, 0, 0.05);
+    background: var(--panel-raise);
   }
 }
 
@@ -3522,21 +3526,21 @@ html.kind-phone .thread-hint {
 
 .panel-where,
 .panel-meta {
-  color: var(--muted-on-paper);
+  color: var(--board-muted);
   font-size: 12px;
 }
 
 .panel-quote {
   padding-left: 10px;
   border-left: 3px solid var(--lemon);
-  color: var(--muted-on-paper);
+  color: var(--board-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 html:not(.is-vivid) .panel-quote {
-  border-left-color: var(--ink);
+  border-left-color: var(--board-fg);
 }
 
 .panel-first {
@@ -3619,8 +3623,8 @@ html.kind-phone .format-bar [data-bar="comment"] span {
   margin: 0;
   padding: 10px 16px;
   border-radius: 999px;
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--board-fg);
+  color: var(--board-bg);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
   font: 500 14px/1.35 var(--text);
   transform: translateX(-50%);

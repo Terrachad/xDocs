@@ -147,7 +147,7 @@ const LAYOUTS = {
     buttonHeight: 40, toolSize: 44,
   },
   phone: {
-    pageWidth: 0, side: 16, pageTop: 68, pageBottom: 88, cardRatio: 1.18,
+    pageWidth: 0, side: 16, pageTop: 68, pageBottom: 112, cardRatio: 1.18,
     pad: [48, 20, 64], type: [32, 21, 17], fit: [76, 20, 92, 20], outlineGap: 0, outlineRoom: Infinity,
     buttonHeight: 40, toolSize: 40,
   },
@@ -7668,7 +7668,17 @@ function renderPanel() {
   }
   const empty = shown.length
     ? []
-    : [element('p', 'panel-empty', canComment ? 'No comments yet. Select words on a page and choose Comment, or press C on a board and click where it belongs.' : 'No comments yet.')];
+    : [
+        element(
+          'p',
+          'panel-empty',
+          !canComment
+            ? 'No comments yet.'
+            : matchMedia('(hover: hover) and (pointer: fine)').matches
+              ? 'No comments yet. Select words on a page and choose Comment, or press C on a board and click where it belongs.'
+              : 'No comments yet. Select words on a page and choose Comment, or pick Comment in the tools and tap where it belongs.',
+        ),
+      ];
   commentPanel.replaceChildren(head, ...empty, list);
 }
 

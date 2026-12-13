@@ -98,6 +98,7 @@ function findingsInPage() {
   for (const [el, rects] of words)
     for (const [c, rc] of boxes) {
       if (el.contains(c) || c.contains(el) || el.closest('button, a, label') === c.closest('button, a, label')) continue;
+      if (el.closest('[role="menu"], [data-layer]') || c.closest('[role="menu"], [data-layer]')) continue;
       if (rects.some((r) => hits(r, rc))) f.over.push(`${label(el)} / ${label(c)}`);
     }
   for (let i = 0; i < boxes.length; i += 1)

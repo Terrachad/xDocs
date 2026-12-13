@@ -92,11 +92,19 @@
 .share-field {
   flex: 1;
   min-width: 0;
-  padding: 0 var(--gap-3);
+  padding: 0;
+  border-width: 0 0 1px;
+  border-color: var(--field-line);
+  border-radius: 0;
+  background: transparent;
 }
 
-.share-field:focus,
-.share-select:focus {
+.share-field:focus {
+  border-bottom-color: var(--board-fg);
+  outline: none;
+}
+
+.share-select:focus-visible {
   border-color: var(--board-fg);
   outline: none;
 }

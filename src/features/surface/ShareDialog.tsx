@@ -197,7 +197,7 @@ export function ShareDialog({ surfaceId, open, onClose, callStart = null }: Shar
         <h3 id="share-link-title">Anyone with the link</h3>
         <RolePicker value={linkRole} onChange={(role) => void showLink(role)} label="What people with the link can do" />
         <div className="share-link-row">
-          <input className="share-field share-link" readOnly aria-label="Share link" value={link} placeholder="Copy link makes one" />
+          <input className="share-field share-link" readOnly aria-label="Share link" value={link} placeholder="No link yet" />
           <button type="button" className="share-primary" onClick={() => void copyLink()}>
             {copied ? 'Copied' : 'Copy link'}
           </button>
