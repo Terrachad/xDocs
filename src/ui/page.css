@@ -62,14 +62,25 @@
   }
 
   .band-narrow {
-    display: inline-flex;
+    display: inline-grid;
   }
 }
 
-@container band (max-width: 300px) {
-  .band-about {
-    display: none;
-  }
+/* The person's initial on a phone: a circle in a control-sized target. */
+.band-avatar {
+  flex: none;
+  place-items: center;
+  width: var(--control-h);
+  height: var(--control-h);
+  border-radius: 50%;
+  color: var(--board-bg);
+  font: 500 var(--t-body) / 1 var(--display);
+  text-decoration: none;
+  background: radial-gradient(circle, var(--board-fg) 15px, transparent 16px);
+}
+
+.band-avatar[aria-current="page"] {
+  background: radial-gradient(circle, var(--board-fg) 15px, transparent 16px), radial-gradient(circle, transparent 17px, var(--board-fg) 17.5px, transparent 18.5px);
 }
 
 .page {

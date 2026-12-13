@@ -10,7 +10,7 @@ import { Miniature } from './Miniature';
 import styles from './Home.module.css';
 
 const ACCESS_LABELS = { owner: 'Yours', edit: 'Can edit', comment: 'Can comment', view: 'Can view' } as const;
-const SORTS = { changed: 'Last changed', name: 'Name', created: 'Created' } as const;
+const SORTS = { changed: 'Recent', name: 'Name', created: 'Newest' } as const;
 const FILTERS = { all: 'All surfaces', mine: 'Yours', shared: 'Shared with you' } as const;
 type Sort = keyof typeof SORTS;
 /** Find, show and sort appear once there is more than one surface to look through. */
@@ -20,10 +20,24 @@ type Filter = keyof typeof FILTERS;
 // The server and the browser can sit in different time zones: the page first shows UTC, the same on both,
 // then the reader's own time once it runs in their browser.
 const inUtc = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
-const inLocal = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const noChange = () => () => {};
 const useInBrowser = () => useSyncExternalStore(noChange, () => true, () => false);
 const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+const timeOnly = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+const dayOnly = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+const DAY = 86_400_000;
+// The reader's clock when the page loaded: enough to say today, yesterday, this week.
+const LOADED = new Date();
+
+/** When a surface was last touched, in the words a list is grouped by: today, yesterday, this week, earlier. */
+function whenGroup(date: Date, now: Date) {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const t = date.getTime();
+  if (t >= start) return 'Today';
+  if (t >= start - DAY) return 'Yesterday';
+  if (t >= start - 6 * DAY) return 'This week';
+  return 'Earlier';
+}
 
 /** Stepping into a surface: how long its card takes to fill the screen, on what curve, and the hand-over. */
 const STEP_IN_MS = 460;
@@ -95,6 +109,26 @@ export function SurfaceList({ surfaces, children }: { surfaces: SurfaceSummary[]
     return [...list.filter((item) => item.pinned).sort(order), ...list.filter((item) => !item.pinned).sort(order)];
   }, [surfaces, query, sort, filter]);
   const shared = surfaces.some((item) => item.access !== 'owner');
+  const inBrowser = useInBrowser();
+  // Grouped by when they were last touched, pinned ones first, once the page runs in the reader's own clock;
+  // sorted by name or by age, one list.
+  const groups = useMemo(() => {
+    const pinned = shown.filter((item) => item.pinned);
+    const rest = shown.filter((item) => !item.pinned);
+    const out: { title: string | null; items: SurfaceSummary[] }[] = [];
+    if (pinned.length) out.push({ title: 'Pinned', items: pinned });
+    if (!inBrowser || sort !== 'changed') {
+      if (rest.length) out.push({ title: pinned.length ? 'Everything else' : null, items: rest });
+      return out;
+    }
+    for (const item of rest) {
+      const title = whenGroup(item.updatedAt, LOADED);
+      const last = out[out.length - 1];
+      if (last && last.title === title) last.items.push(item);
+      else out.push({ title, items: [item] });
+    }
+    return out;
+  }, [shown, inBrowser, sort]);
 
   return (
     <>
@@ -120,12 +154,17 @@ export function SurfaceList({ surfaces, children }: { surfaces: SurfaceSummary[]
           </div>
         </div>
       )}
-      <ul className={styles.grid}>
-        {children}
-        {shown.map((item, index) => (
-          <SurfaceCard key={item.id} item={item} index={index} />
-        ))}
-      </ul>
+      {children}
+      {groups.map((group, g) => (
+        <div key={group.title ?? 'all'} className={styles.group}>
+          {group.title && <h2 className={styles.groupTitle}>{group.title}</h2>}
+          <ul className={styles.grid}>
+            {group.items.map((item, index) => (
+              <SurfaceCard key={item.id} item={item} index={g * 4 + index} />
+            ))}
+          </ul>
+        </div>
+      ))}
       {surfaces.length > 0 && !shown.length && <p className={styles.none}>No surface by that name.</p>}
     </>
   );
@@ -151,7 +190,9 @@ function Picker({ label, value, options, onChange }: { label: string; value: str
 
 function SurfaceCard({ item, index }: { item: SurfaceSummary; index: number }) {
   const router = useRouter();
-  const changed = useInBrowser() ? inLocal : inUtc;
+  const inBrowser = useInBrowser();
+  // Today's surfaces say when; older ones say which day.
+  const when = !inBrowser ? inUtc.format(item.updatedAt) : whenGroup(item.updatedAt, LOADED) === 'Today' ? timeOnly.format(item.updatedAt) : dayOnly.format(item.updatedAt);
   const [renaming, setRenaming] = useState(false);
   const [menu, setMenu] = useState(false);
   const [pending, start] = useTransition();
@@ -188,8 +229,7 @@ function SurfaceCard({ item, index }: { item: SurfaceSummary; index: number }) {
             {renaming ? ' ' : item.title}
           </span>
           <span className={styles.meta}>
-            {item.pinned && <span className={styles.pin}>Pinned · </span>}
-            {ACCESS_LABELS[item.access]} · {changed.format(item.updatedAt)}
+            {ACCESS_LABELS[item.access]} · {when}
           </span>
         </span>
       </Link>

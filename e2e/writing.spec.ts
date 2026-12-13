@@ -17,6 +17,7 @@ const ready = (page: Page) =>
 async function openNewPage(page: Page) {
   await signUp(page);
   await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
   await ready(page);
   await page.keyboard.press('n');
   await page.locator('.card').click();
@@ -259,6 +260,7 @@ test('dragging the line between two columns trades their widths, and keeps them'
 test('pages written before lists and tables were blocks still show their lists and readings', async ({ page }) => {
   await signUp(page);
   await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
   await ready(page);
   const surface = new URL(page.url()).pathname.split('/')[2]!;
   // An older page: a numbered list and readings kept inside their blocks, as the first sample wrote them.

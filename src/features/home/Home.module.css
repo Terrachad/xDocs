@@ -225,48 +225,108 @@
   }
 }
 
-/* Find, then show and sort: one row. */
-.tools {
+/* The page's one big moment: the word, as large as the page allows, the count raised beside it like a figure;
+   New stands on the word's baseline at the right (on a phone it floats under the thumb). Everything after it
+   is quiet. */
+.head {
   display: flex;
   align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--gap-6);
+}
+
+.headText {
+  min-width: 0;
+}
+
+.display {
+  margin: 0;
+  font: 500 clamp(56px, 16vw, 208px) / 0.84 var(--display);
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+}
+
+.count {
+  position: relative;
+  top: 0.2em;
+  margin-left: var(--gap-2);
+  font: 500 var(--t-sub) / 1 var(--text);
+  letter-spacing: 0;
+  vertical-align: top;
+}
+
+/* Find (a filled field), then show and sort as quiet choices. */
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--row-gap);
-  margin-bottom: var(--block-gap);
+  margin-bottom: var(--gap-6);
 }
 
 .find {
-  flex: 1 1 auto;
-  max-width: 360px;
+  flex: 1 1 260px;
+  max-width: 420px;
+  height: var(--control-h);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--board-fg) 6%, transparent);
+}
+
+.find svg {
+  left: var(--gap-3);
+}
+
+.find :global(.field-input.is-compact) {
+  padding-left: var(--gap-12);
+  border-bottom: 0;
 }
 
 .pickers {
   display: flex;
   flex: none;
-  gap: var(--row-gap);
+  gap: var(--gap-1);
+  margin-left: auto;
 }
 
-/* The cards. */
+.pickers :global(.select select) {
+  background: transparent;
+  color: var(--board-muted);
+}
+
+/* The groups: Pinned, Today, Yesterday, This week, Earlier, each a list on hairlines. */
+.group + .group {
+  margin-top: var(--gap-8);
+}
+
+.groupTitle {
+  margin: 0 0 var(--gap-2);
+  color: var(--board-muted);
+  font: 500 var(--t-meta) / 1.3 var(--text);
+  letter-spacing: 0.02em;
+}
+
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--gap-4);
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
+  border-top: 1px solid var(--panel-line);
   list-style: none;
 }
 
 .item {
   position: relative;
   min-width: 0;
+  border-bottom: 1px solid var(--panel-line);
 }
 
+/* A row: its small framed picture, its name in the display face, who has it and when, its options. */
 .card {
   display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--panel-line);
-  border-radius: var(--cut);
-  background: var(--panel-bg);
-  box-shadow: var(--panel-shadow);
+  align-items: center;
+  gap: var(--gap-4);
+  min-height: 88px;
+  padding: var(--gap-3) var(--control-h) var(--gap-3) 0;
   color: var(--board-fg);
   text-decoration: none;
 }
@@ -274,57 +334,72 @@
 .card .miniature,
 .card .blank {
   flex: none;
-  aspect-ratio: 16 / 10;
+  width: 96px;
+  height: 64px;
+  padding: var(--gap-1) var(--gap-1) 0;
+  overflow: hidden;
+  border: 1px solid var(--panel-line);
+  border-radius: var(--radius-control);
+  transition: transform 600ms var(--ease-out);
+}
+
+.card .blank {
+  font-size: 0;
 }
 
 .cardText {
-  display: grid;
-  gap: 2px;
-  padding: var(--gap-3) calc(var(--control-h) + var(--gap-3)) var(--gap-3) var(--gap-4);
-  border-top: 1px solid var(--panel-line);
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--gap-6);
+  min-width: 0;
 }
 
 .cardName {
   overflow: hidden;
-  font: 500 var(--t-body) / 1.3 var(--display);
-  letter-spacing: -0.01em;
+  font: 500 var(--t-h2) / 1.2 var(--display);
+  letter-spacing: -0.02em;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: transform 600ms var(--ease-out);
 }
 
 .meta {
-  overflow: hidden;
+  flex: none;
   color: var(--board-muted);
   font: 400 var(--t-meta) / 1.4 var(--text);
   white-space: nowrap;
 }
 
-/* A card's options: drawn on the card on purpose, beside its name, never over it. */
 .more {
   position: absolute;
-  right: var(--gap-1);
-  bottom: calc(var(--gap-1) + 2px);
+  top: 50%;
+  right: calc(var(--gap-2) * -1);
+  translate: 0 -50%;
+  color: var(--board-muted);
 }
 
 .renameField {
   position: absolute;
-  right: calc(var(--control-h) + var(--gap-3));
-  bottom: var(--gap-3);
-  left: var(--gap-4);
-  height: 28px;
+  top: 50%;
+  right: var(--control-h);
+  left: calc(96px + var(--gap-4));
+  height: 32px;
   padding: 0;
   border: 0;
   border-bottom: 1px solid var(--board-fg);
-  background: var(--panel-bg);
+  background: var(--board-bg);
   color: var(--board-fg);
-  font: 500 var(--t-body) / 1.3 var(--display);
+  font: 500 var(--t-h2) / 1.2 var(--display);
   outline: none;
+  translate: 0 -50%;
 }
 
 .cardMenu {
   position: absolute;
-  top: calc(100% - var(--gap-2));
-  right: var(--gap-1);
+  top: calc(50% + var(--control-h) / 2);
+  right: 0;
   z-index: 20;
 }
 
@@ -334,25 +409,117 @@
 }
 
 .rise {
-  animation: rise 520ms var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 40ms);
+  animation: rise 420ms var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 12) * 30ms);
 }
 
-/* The template chooser: a dialog of rows, each a picture beside its name and what it holds. */
-.chooser {
-  display: grid;
-  gap: var(--gap-2);
-  margin: var(--gap-4) 0 0;
-  padding: 0;
-  list-style: none;
+@media (hover: hover) {
+  .card:hover .miniature {
+    transform: scale(1.06);
+  }
+
+  .card:hover .cardName {
+    transform: translateX(var(--gap-1));
+  }
 }
 
-.template {
+/* New: a sheet with a blank surface first, then the templates. */
+.newButton svg {
+  stroke-width: 2.2;
+}
+
+.newSheet {
+  width: min(600px, calc(100vw - 2 * var(--edge)));
+}
+
+.sheetHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-4);
+  margin-bottom: var(--gap-4);
+}
+
+.blankOption {
   display: flex;
   align-items: center;
   gap: var(--gap-4);
   width: 100%;
-  padding: var(--gap-2) var(--gap-3) var(--gap-2) var(--gap-2);
+  padding: var(--gap-3);
+  border: 1px solid var(--panel-line);
+  border-radius: var(--radius-menu);
+  background: transparent;
+  color: var(--board-fg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.blankMark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-control);
+  background: var(--board-fg);
+  color: var(--board-bg);
+}
+
+.blankMark svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.optionText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.optionName {
+  font: 500 var(--t-body) / 1.35 var(--text);
+  white-space: nowrap;
+}
+
+.optionHint {
+  overflow: hidden;
+  color: var(--board-muted);
+  font: 400 var(--t-meta) / 1.4 var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheetLabel {
+  margin: var(--gap-6) 0 var(--gap-3);
+  color: var(--board-muted);
+  font: 500 var(--t-meta) / 1.3 var(--text);
+  letter-spacing: 0.02em;
+}
+
+.templates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.templates form {
+  height: 100%;
+}
+
+.template {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
   border: 1px solid var(--panel-line);
   border-radius: var(--radius-menu);
   background: transparent;
@@ -362,99 +529,92 @@
 }
 
 .templateArt {
-  flex: none;
-  width: 88px;
-  padding: var(--gap-2) var(--gap-2) 0;
-  overflow: hidden;
-  border-radius: var(--radius-control);
+  display: block;
+  padding: var(--gap-3) var(--gap-3) 0;
   background: var(--mini);
 }
 
-.templateText {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.templateName {
-  font: 500 var(--t-body) / 1.3 var(--display);
-  white-space: nowrap;
-}
-
-.templateHint {
-  color: var(--board-muted);
-  font: 400 var(--t-meta) / 1.4 var(--text);
-  white-space: nowrap;
+.template .optionText {
+  padding: var(--gap-3);
 }
 
 @media (hover: hover) {
+  .blankOption:hover,
   .template:hover {
-    background: var(--panel-raise);
+    border-color: color-mix(in srgb, var(--board-fg) 28%, transparent);
   }
 }
 
-/* On a phone the surfaces are a list: a small picture of each, its name and when it changed, its options. A
-   page shows many at once, and a thumb reaches every row. */
+/* On a phone: New floats at the bottom corner, under the thumb; a row's meta goes under its name; the New sheet
+   runs edge to edge and its templates are a list. */
 @media (max-width: 640px) {
+  .home {
+    padding-bottom: calc(var(--page-bottom) + var(--gap-16) + var(--gap-4));
+  }
+
+  .newButton {
+    position: fixed;
+    right: var(--edge);
+    bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
+    z-index: 15;
+    height: 56px;
+    padding: 0 var(--gap-6) 0 var(--gap-4);
+    border-radius: var(--radius-card);
+    box-shadow: 0 8px 24px rgba(20, 20, 20, 0.18);
+    font-size: var(--t-body);
+  }
+
+  .newSheet {
+    width: 100%;
+  }
+
   .find {
+    flex-basis: 100%;
     max-width: none;
   }
 
-  .grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-    border-top: 1px solid var(--panel-line);
-  }
-
   .card {
-    flex-direction: row;
-    align-items: center;
     gap: var(--gap-3);
     min-height: 72px;
-    padding: var(--gap-3) 0;
-    border: 0;
-    border-bottom: 1px solid var(--panel-line);
-    border-radius: 0;
-    background: none;
-    box-shadow: none;
   }
 
   .card .miniature,
   .card .blank {
     width: 64px;
-    padding: var(--gap-1) var(--gap-2) 2px;
-    border-radius: var(--radius-control);
-  }
-
-  .card .blank {
-    font-size: 0;
+    height: 44px;
   }
 
   .cardText {
-    flex: 1;
-    min-width: 0;
-    padding: 0 var(--control-h) 0 0;
-    border-top: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
   }
 
-  .more {
-    top: 50%;
-    right: 0;
-    bottom: auto;
-    translate: 0 -50%;
-  }
-
-  .cardMenu {
-    top: calc(50% + var(--control-h) / 2);
-    right: 0;
+  .cardName {
+    font-size: var(--t-body);
+    letter-spacing: -0.01em;
   }
 
   .renameField {
-    right: var(--control-h);
-    bottom: auto;
     left: calc(64px + var(--gap-3));
-    top: 50%;
-    translate: 0 -50%;
+    font-size: var(--t-body);
+  }
+
+  .templates {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-2);
+  }
+
+  .template {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .templateArt {
+    flex: none;
+    width: 88px;
+    align-self: stretch;
+    padding: var(--gap-2) var(--gap-2) 0;
   }
 }
 

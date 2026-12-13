@@ -17,6 +17,7 @@ const stickies = (page: Page) => page.locator('.world > .sticky');
 test('two tabs of one surface follow each other, and the board outlives a reload', async ({ context, page }) => {
   await signUp(page);
   await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
   await expect(page).toHaveURL(/\/s\//);
   await ready(page);
 
@@ -54,6 +55,7 @@ test('two tabs of one surface follow each other, and the board outlives a reload
 test('undo takes back only your own last change', async ({ page }) => {
   await signUp(page);
   await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
   await ready(page);
   for (const [x, text] of [[600, 'Kept'], [1100, 'Undone']] as const) {
     await page.keyboard.press('s');
@@ -75,6 +77,7 @@ test('undo takes back only your own last change', async ({ page }) => {
 test('a new page appears on the board and in the other tab, and deleting it takes it away', async ({ context, page }) => {
   await signUp(page);
   await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
   await expect(page).toHaveURL(/\/s\//);
   await ready(page);
   const other = await context.newPage();
@@ -118,6 +121,7 @@ test('a new page appears on the board and in the other tab, and deleting it take
 test('two tabs write on one page together: titles, new paragraphs and words in the same paragraph', async ({ context, page }) => {
   await signUp(page);
   await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
   await expect(page).toHaveURL(/\/s\//);
   await ready(page);
   await page.keyboard.press('n');

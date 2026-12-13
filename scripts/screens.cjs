@@ -200,7 +200,7 @@ async function run(browser, size, options, look, report) {
     await page.goto(APP + '/about');
     await shot('05b-about-member', { full: true });
     await page.goto(APP + '/');
-    await page.getByRole('button', { name: 'From a template' }).click();
+    await page.getByRole('button', { name: 'New surface' }).click();
     await shot('05c-templates');
     await page.locator('[data-template="plan"]').first().click();
     await page.waitForURL(/\/s\//, { timeout: 30000 });

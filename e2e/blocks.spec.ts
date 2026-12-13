@@ -32,6 +32,7 @@ async function pick(page: Page, words: string, shift = false) {
 test('blocks on a page are picked by their handle, moved, deleted, brought back and duplicated', async ({ page }) => {
   await signUp(page);
   await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
   await ready(page);
   await page.keyboard.press('n');
   await page.locator('.card').click();
@@ -75,6 +76,7 @@ test('blocks on a page are picked by their handle, moved, deleted, brought back 
 test('a right click picks a page card without opening it, and the bar deletes it after asking', async ({ page }) => {
   await signUp(page);
   await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
   await ready(page);
   await page.keyboard.press('n');
   await page.waitForTimeout(600);

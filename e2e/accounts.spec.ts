@@ -32,6 +32,8 @@ test('make an account, make a surface, sign out, sign back in', async ({ page })
   await expect(page.getByText('Олена Тест')).toBeVisible();
 
   await page.getByRole('button', { name: 'New surface' }).click();
+
+  await page.getByRole('button', { name: 'Blank surface' }).click();
   await expect(page).toHaveURL(/\/s\/[0-9a-zA-Z]{14}$/);
   await page.goto('/');
   await expect(page.locator('a[href^="/s/"]')).toHaveCount(1);
@@ -57,6 +59,7 @@ test('nobody else can open your surface', async ({ browser, page }) => {
   await page.getByLabel(/^Password/).fill(password());
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
   await expect(page).toHaveURL(/\/s\//);
   const surface = new URL(page.url()).pathname;
 

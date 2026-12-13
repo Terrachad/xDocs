@@ -19,7 +19,7 @@ test('a finger picks, moves, resizes and deletes on the board, and holding a pag
   await page.getByLabel(/^Password/).fill(`pw-${Math.random().toString(36).slice(2, 12)}`);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/');
-  await page.getByRole('button', { name: 'From a template' }).click();
+  await page.getByRole('button', { name: 'New surface' }).click();
   await page.locator('[data-template="plan"]').click();
   await expect(page).toHaveURL(/\/s\//);
   await page.waitForFunction(() => !document.documentElement.classList.contains('is-loading') && document.querySelector('.toolbar button'));

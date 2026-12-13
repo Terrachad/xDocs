@@ -19,6 +19,7 @@ async function account(browser: Browser, name: string) {
 /** A surface with one page that says something, open on that page. */
 async function pageWithWords(page: Page) {
   await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
   await ready(page);
   await page.keyboard.press('n');
   await page.locator('.card').click();
@@ -103,6 +104,7 @@ test('a comment on words: posted, replied to, resolved, and kept after a reload'
 test('a pin on a board: the comment tool drops it, and it opens its thread', async ({ browser }) => {
   const page = await account(browser, 'Grace');
   await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
   await ready(page);
   await page.keyboard.press('c');
   await page.mouse.click(900, 500);
@@ -122,6 +124,7 @@ test('a pin on a board: the comment tool drops it, and it opens its thread', asy
 test('someone who can comment comments but cannot write; a viewer can do neither', async ({ browser }) => {
   const owner = await account(browser, 'Owner');
   await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: 'Blank surface' }).click();
   await ready(owner);
   const commentLink = await linkFor(owner, 'Can comment');
   const viewLink = await linkFor(owner, 'Can view', commentLink);

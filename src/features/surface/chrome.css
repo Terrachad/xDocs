@@ -26,7 +26,6 @@ html.in-call {
 }
 
 /* A panel: the header's buttons, the tools, zoom, undo and redo, the pick's actions, the sheets. */
-.chrome :is(.back, .share-button, .comments-button, .page-menu-button),
 .toolbar,
 .tool-tray,
 .tool-sheet,
@@ -38,6 +37,17 @@ html.in-call {
   background: var(--panel-bg);
   box-shadow: var(--panel-shadow);
   color: var(--board-fg);
+}
+
+/* The header's band: the board's own colour behind the whole row, fading out at its foot, so the row's buttons
+   are plain marks on it rather than tiles of their own. */
+.chrome::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 calc(var(--gap-2) * -1);
+  z-index: -1;
+  background: linear-gradient(var(--board-bg) 78%, transparent);
+  pointer-events: none;
 }
 
 /* The header: one row. The way back and the wordmark, the name of where you are (the surface, a board inside it,
@@ -98,6 +108,10 @@ html.in-call {
 }
 
 .chrome :is(.back, .share-button, .comments-button, .page-menu-button) {
+  box-sizing: border-box;
+  border: 0;
+  background: transparent;
+  color: var(--board-fg);
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -119,9 +133,14 @@ html.in-call {
 }
 
 .chrome .share-button {
-  border-color: var(--board-fg);
   background: var(--board-fg);
   color: var(--board-bg);
+}
+
+@media (hover: hover) {
+  .chrome :is(.back, .comments-button, .page-menu-button):hover {
+    background: color-mix(in srgb, var(--board-fg) 8%, transparent);
+  }
 }
 
 .chrome .page-menu-button {
@@ -689,8 +708,13 @@ html.in-call:not(.is-vivid) {
 
 /* An open panel shows its button pressed: Comments while the comments are open, ⋯ while its menu is. */
 .chrome :is(.comments-button, .page-menu-button)[aria-expanded="true"] {
-  background: var(--panel-raise);
-  box-shadow: inset 0 0 0 1px var(--board-fg);
+  background: color-mix(in srgb, var(--board-fg) 12%, transparent);
+  color: var(--board-fg);
+}
+
+.chrome .comments-button[aria-expanded="true"] .count {
+  background: var(--board-fg);
+  color: var(--board-bg);
 }
 
 /* The comments beside the board on a wide screen: the tools and zoom make room for them. Narrower, the

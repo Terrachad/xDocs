@@ -18,6 +18,7 @@ async function account(browser: Browser, name: string) {
 
 async function ownSurface(page: Page) {
   await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
   await expect(page).toHaveURL(/\/s\//);
   await ready(page);
   return new URL(page.url()).pathname;

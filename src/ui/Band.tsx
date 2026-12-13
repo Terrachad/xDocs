@@ -36,10 +36,12 @@ export function Band({ who, where }: { who: Who; where: Where }) {
         )}
         {who && !who.guest && (
           <>
-            <Link href="/" className="link-quiet" {...here('surfaces')}>
-              Your surfaces
-            </Link>
-            <Link href="/about" className="link-quiet band-about" {...here('about')}>
+            {where !== 'surfaces' && (
+              <Link href="/" className="link-quiet">
+                Your surfaces
+              </Link>
+            )}
+            <Link href="/about" className="link-quiet band-wide" {...here('about')}>
               About
             </Link>
             <span className="topbar-rule band-wide" aria-hidden="true" />
@@ -49,8 +51,9 @@ export function Band({ who, where }: { who: Who; where: Where }) {
             <span className="band-wide">
               <SignOutLink />
             </span>
-            <Link href="/settings" className="link-quiet band-narrow" {...here('account')}>
-              Account
+            {/* A phone: the person's initial, for their account (signing out and About live there and in the foot). */}
+            <Link href="/settings" className="band-avatar band-narrow" aria-label="Your account" title="Your account" {...here('account')}>
+              {(who.name.trim()[0] ?? '?').toUpperCase()}
             </Link>
           </>
         )}

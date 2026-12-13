@@ -18,6 +18,7 @@ const onBoard = (page: Page) => page.waitForFunction(() => !document.documentEle
 test('a page is named from its card, undo brings the old name back, and the tab says where you are', async ({ page }) => {
   await signUp(page);
   await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
   await ready(page);
   await expect(page).toHaveTitle('Untitled surface · xDocs');
   await expect(page.locator('.chrome .place')).toHaveClass(/is-untitled/);
@@ -45,6 +46,7 @@ test('a page is named from its card, undo brings the old name back, and the tab 
 test('the page menu counts words, exports Markdown, copies the page and deletes it', async ({ page }) => {
   await signUp(page);
   await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
   await ready(page);
   await page.keyboard.press('n');
   await page.locator('.card').click();

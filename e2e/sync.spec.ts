@@ -31,6 +31,7 @@ async function shareLink(page: Page, role: 'Can comment' | 'Can edit') {
 test('an image placed by one person shows for the other, served with the surface, and goes with a copy', async ({ browser }) => {
   const owner = await account(browser, 'Ada');
   await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: 'Blank surface' }).click();
   await ready(owner);
   const link = await shareLink(owner, 'Can edit');
   const guest = await account(browser, 'Bea');
@@ -60,6 +61,7 @@ test('an image placed by one person shows for the other, served with the surface
 test('someone who can only comment comments on page words, and the owner sees it arrive', async ({ browser }) => {
   const owner = await account(browser, 'Owner');
   await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: 'Blank surface' }).click();
   await ready(owner);
   await owner.keyboard.press('n');
   await owner.locator('.card').click();
@@ -103,6 +105,7 @@ test('an access note that ends while someone works is replaced without them noti
   const { signToken } = await import('../src/lib/sync-token');
   const owner = await account(browser, 'Ada');
   await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: 'Blank surface' }).click();
   await ready(owner);
   const surface = owner.url();
   const link = await shareLink(owner, 'Can edit');
@@ -143,7 +146,7 @@ test('an access note that ends while someone works is replaced without them noti
 
 test('deleting rows and pages, and undoing it, shows the same for the other person', async ({ browser }) => {
   const owner = await account(browser, 'Ada');
-  await owner.getByRole('button', { name: 'From a template' }).click();
+  await owner.getByRole('button', { name: 'New surface' }).click();
   await owner.getByRole('button', { name: /^Project plan/ }).click();
   await ready(owner);
   const link = await shareLink(owner, 'Can edit');
@@ -193,6 +196,7 @@ test('an open surface nobody touches sends only pings, keeps its connection, and
     socket.on('framesent', ({ payload }) => sent.push(typeof payload === 'string' ? payload : 'yjs'));
   });
   await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: 'Blank surface' }).click();
   await ready(owner);
   const link = await shareLink(owner, 'Can edit');
   await owner.mouse.move(1, 1);
@@ -229,6 +233,7 @@ test('a connection that stops answering is made again, and both people still see
   test.setTimeout(150_000);
   const owner = await account(browser, 'Ada');
   await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: 'Blank surface' }).click();
   await ready(owner);
   const link = await shareLink(owner, 'Can edit');
   await owner.mouse.move(1, 1);
@@ -277,5 +282,6 @@ test('a tab still running code from before the sync version is turned away and a
   const owner = await account(browser, 'Ada');
   await owner.routeWebSocket(/\/rooms\//, (socket) => socket.close({ code: 4426, reason: 'outdated' }));
   await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: 'Blank surface' }).click();
   await expect(owner.locator('.surface-failed')).toContainText('xDocs has been updated. Reload the page to keep working.');
 });

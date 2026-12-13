@@ -1,42 +1,40 @@
 import Link from 'next/link';
 import type { SurfaceSummary } from '@/server/surfaces';
-import { newSurface } from '@/server/surface-actions';
 import { Band } from '@/ui/Band';
 import { PageFoot } from '@/ui/PageFoot';
+import { NewSurface } from './NewSurface';
 import { SurfaceList } from './SurfaceList';
-import { TemplateChooser } from './TemplateChooser';
 import styles from './Home.module.css';
 
-/** What a member has, in a line: how many surfaces, and how many of those others shared with them. */
+/** The line under the word: what to do when there is nothing yet, or how many others shared with you. */
 function summary(surfaces: SurfaceSummary[]) {
   const shared = surfaces.filter((item) => item.access !== 'owner').length;
-  if (!surfaces.length) return 'Nothing here yet. Start a blank surface, or one from a template.';
-  const all = `${surfaces.length} ${surfaces.length === 1 ? 'surface' : 'surfaces'}`;
-  return shared ? `${all} · ${shared} shared with you` : all;
+  if (!surfaces.length) return 'Nothing here yet. Start with a blank surface, or one of the templates.';
+  return shared ? `${shared} shared with you` : null;
 }
 
 /**
- * Your surfaces: the member's own place. Their work first, the one way to start beside it, nothing to read
- * past on the way; what xDocs is lives one step away, at About xDocs.
+ * Your surfaces: the member's own place. The title and what they have, the one way to make a new one, then
+ * their work, found by name and grouped by when it was last touched. What xDocs is lives one step away.
  */
 export function Home({ name, surfaces }: { name: string; surfaces: SurfaceSummary[] }) {
   return (
     <>
       <Band who={{ name, guest: false }} where="surfaces" />
       <main className={`page ${styles.home}`}>
-        <h1 className="page-title">Your surfaces</h1>
-        <p className="page-sub">{summary(surfaces)}</p>
-
-        <div className={`page-section row-wrap ${styles.start}`}>
-          <form action={newSurface}>
-            <button type="submit" className="btn btn-primary">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              New surface
-            </button>
-          </form>
-          <TemplateChooser />
+        <div className={styles.head}>
+          <div className={styles.headText}>
+            <h1 className={styles.display} aria-label="Your surfaces">
+              Surfaces
+              {surfaces.length > 0 && (
+                <sup className={styles.count} aria-hidden="true">
+                  {surfaces.length}
+                </sup>
+              )}
+            </h1>
+            {summary(surfaces) && <p className="page-sub">{summary(surfaces)}</p>}
+          </div>
+          <NewSurface />
         </div>
 
         {surfaces.length > 0 && (

@@ -15,6 +15,7 @@ async function signUp(page: Page) {
 test('home shows a miniature of each surface, and the owner renames and deletes them', async ({ page }) => {
   await signUp(page);
   await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
   await expect(page).toHaveURL(/\/s\//);
   await ready(page);
   const surface = new URL(page.url()).pathname;
@@ -50,7 +51,7 @@ test('home shows a miniature of each surface, and the owner renames and deletes 
 
 test('templates start surfaces; home finds, pins, renames and copies them', async ({ page }) => {
   await signUp(page);
-  await page.getByRole('button', { name: 'From a template' }).click();
+  await page.getByRole('button', { name: 'New surface' }).click();
   await page.getByRole('button', { name: /^Meeting notes/ }).click();
   await expect(page).toHaveURL(/\/s\//);
   await ready(page);
@@ -63,7 +64,7 @@ test('templates start surfaces; home finds, pins, renames and copies them', asyn
   await expect(page.locator('.card.is-open .li.is-todo')).toHaveText('Who does what, by when');
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'From a template' }).click();
+  await page.getByRole('button', { name: 'New surface' }).click();
   await page.getByRole('button', { name: /^Project plan/ }).click();
   await ready(page);
   await page.locator('.card').click();
@@ -82,7 +83,7 @@ test('templates start surfaces; home finds, pins, renames and copies them', asyn
   await page.getByRole('button', { name: 'Options for Meeting notes' }).click();
   await page.getByRole('menuitem', { name: 'Pin to the top' }).click();
   await expect(titles.first()).toContainText('Meeting notes');
-  await expect(titles.first()).toContainText('Pinned');
+  await expect(page.getByRole('heading', { name: 'Pinned', level: 2 })).toBeVisible();
 
   await page.getByRole('button', { name: 'Options for Meeting notes' }).click();
   await page.getByRole('menuitem', { name: 'Rename' }).click();
