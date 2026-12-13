@@ -2378,7 +2378,7 @@ function buildToolbar(set) {
   });
   const target = swatchTarget();
   const trayHost = layout && layout.kind === 'phone' ? toolTray : toolbar;
-  const signature = set.map((t) => t.tool).join(',') + `|${shapeKind}|${connectorStyle}|${tool}|${target ? target.colour : '-'}|${stickerKind}|${vivid}|${layout ? layout.vw : 0}`;
+  const signature = set.map((t) => t.tool).join(',') + `|${shapeKind}|${connectorStyle}|${tool}|${target ? target.colour : '-'}|${stickerKind}|${vivid}|${layout ? layout.vw : 0}|${dockStrip}`;
   if (toolbar.dataset.signature === signature) return;
   toolbar.dataset.signature = signature;
   toolbar.replaceChildren();
@@ -2388,6 +2388,11 @@ function buildToolbar(set) {
   // A phone, or any window too short for two rows of controls (a phone held sideways), gets the compact dock.
   const docked = Boolean(layout && (layout.kind === 'phone' || layout.vh < BOARD.shortPx) && first);
   root.classList.toggle('has-dock', docked);
+  if (docked) {
+    buildDock(set);
+    return;
+  }
+  toolbar.classList.remove('is-strip');
   const rest = docked ? set.filter((entry) => !first.has(entry.tool)) : [];
   // Narrower than the dock with undo and redo (a call's frame on a small phone): they wait behind More.
   const historyInSheet = docked && layout.vw < BOARD.dockFullPx;
@@ -2505,6 +2510,178 @@ function currentTools() {
   return activeId === ROOT ? ROOT_TOOLS : SPACE_TOOLS;
 }
 
+// ---- The phone's dock: one row, fitted to the room it has, that swaps what it holds ----------------
+// Tools keep their places by priority as the row narrows: Select and More always; then, as room allows, the
+// tools a finger uses most, undo and redo as a pair, and the rest. More swaps the row for the tools behind it,
+// each with its name beside its mark; a second tap on the tool in use swaps it for that tool's colours or kinds.
+// A choice, or the way back, brings the tools again. The row never grows a second row above it.
+let dockStrip = null;
+const DOCK_PRIORITY = {
+  board: ['sticky', 'pen', 'history', 'shape', 'text'],
+  page: ['insert', 'blocks', 'history'],
+};
+const OPTION_TOOLS = new Set(['sticky', 'pen', 'marker', 'shape', 'section', 'connector', 'sticker']);
+
+function dockRoom() {
+  const stack = toolbar.parentElement;
+  const width = stack && stack.clientWidth ? stack.clientWidth : layout.vw - 2 * frameInsets().edge;
+  const box = getComputedStyle(toolbar);
+  return width - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight) - parseFloat(box.borderLeftWidth) - parseFloat(box.borderRightWidth);
+}
+
+/** Which tools stand in the row, which wait behind More, and whether undo and redo stand in it. */
+function fitDock(set, room) {
+  const cell = parseFloat(getComputedStyle(root).getPropertyValue('--tool')) || 40;
+  const pair = 2 * cell + 9;
+  const priority = mode === 'reading' ? DOCK_PRIORITY.page : DOCK_PRIORITY.board;
+  const order = [...priority, ...set.map((entry) => entry.tool).filter((name) => !priority.includes(name) && name !== 'select')];
+  const keep = new Set(['select']);
+  let left = room - 2 * cell;
+  let history = false;
+  for (const name of order) {
+    if (name === 'history') {
+      if (left >= pair) {
+        history = true;
+        left -= pair;
+      }
+    } else if (set.some((entry) => entry.tool === name) && left >= cell) {
+      keep.add(name);
+      left -= cell;
+    }
+  }
+  let rest = set.filter((entry) => !keep.has(entry.tool));
+  // Nothing behind More: its cell goes back to the row.
+  if (!rest.length && history) left += cell;
+  if (!rest.length && !history && left + cell >= pair) history = true;
+  rest = set.filter((entry) => !keep.has(entry.tool));
+  return { shown: set.filter((entry) => keep.has(entry.tool)), rest, history };
+}
+
+function dockButton(entry, withName = false) {
+  const button = element('button', withName ? 'strip-tool' : '');
+  button.type = 'button';
+  button.dataset.tool = entry.tool;
+  const key = entry.key.toUpperCase();
+  const name = SHEET_NAMES[entry.tool] || entry.label;
+  button.setAttribute('aria-label', withName ? name : `${entry.label} (${key})`);
+  button.title = withName ? name : `${entry.label} (${key})`;
+  const icon = entry.tool === 'shape' ? `shape-${shapeKind}` : entry.tool === 'connector' ? `connector-${connectorStyle}` : entry.tool;
+  button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg>${withName ? `<span>${name}</span>` : ''}`;
+  if (!entry.action) button.setAttribute('aria-pressed', String(entry.tool === tool));
+  return button;
+}
+
+function historyButtons(withName = false) {
+  return [['undo', 'Undo', 'Undo (Ctrl+Z)'], ['redo', 'Redo', 'Redo (Ctrl+Shift+Z)']].map(([step, name, label]) => {
+    const button = element('button', withName ? 'strip-tool' : 'dock-history');
+    button.type = 'button';
+    button.dataset.history = step;
+    button.setAttribute('aria-label', withName ? name : label);
+    button.title = label;
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[step]}</svg>${withName ? `<span>${name}</span>` : ''}`;
+    return button;
+  });
+}
+
+/** The chosen tool's options, for the row: its kinds, then its colours. */
+function toolOptions() {
+  const parts = [];
+  if (tool === 'shape') {
+    const names = { rect: 'Rectangle', rounded: 'Rounded rectangle', ellipse: 'Ellipse', diamond: 'Diamond', triangle: 'Triangle', slant: 'Slanted' };
+    for (const kind of SHAPE_KINDS) {
+      const button = barButton(`shape-kind:${kind}`, `shape-${kind}`, names[kind], kind === shapeKind);
+      parts.push(button);
+    }
+  }
+  if (tool === 'connector') {
+    const names = { elbow: 'Elbow line', curve: 'Curved line', straight: 'Straight line' };
+    for (const style of CONNECTOR_STYLES) parts.push(barButton(`connector-style:${style}`, `connector-${style}`, names[style], style === connectorStyle));
+  }
+  if (tool === 'sticker') {
+    for (const [kind, sticker] of Object.entries(STICKERS)) {
+      const pick = element('button', 'sticker-pick');
+      pick.type = 'button';
+      pick.dataset.sticker = kind;
+      pick.setAttribute('aria-label', sticker.label);
+      pick.title = sticker.label;
+      pick.setAttribute('aria-pressed', String(kind === stickerKind));
+      pick.innerHTML = sticker.path ? `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="${sticker.path}"/></svg>` : `<span>${sticker.text}</span>`;
+      parts.push(pick);
+    }
+  }
+  const target = swatchTarget();
+  if (target) {
+    if (parts.length) parts.push(element('span', 'dock-rule'));
+    for (const key of PALETTE) {
+      const swatch = element('button', 'swatch');
+      swatch.type = 'button';
+      swatch.dataset.colour = key;
+      swatch.style.setProperty('--c', colourValue(key));
+      swatch.setAttribute('aria-label', PALETTE_NAMES[key]);
+      swatch.title = PALETTE_NAMES[key];
+      swatch.setAttribute('aria-pressed', String(key === target.colour));
+      parts.push(swatch);
+    }
+  }
+  return parts;
+}
+
+function buildDock(set) {
+  toolSheet.replaceChildren();
+  closeToolSheet();
+  toolTray.replaceChildren();
+  toolTray.hidden = true;
+  root.classList.remove('has-tool-tray');
+  const back = () => {
+    const button = element('button', 'strip-back');
+    button.type = 'button';
+    button.dataset.strip = 'back';
+    button.setAttribute('aria-label', 'Back to the tools');
+    button.title = 'Back to the tools';
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS['back-to']}</svg>`;
+    return button;
+  };
+  if (dockStrip === 'options') {
+    const options = toolOptions();
+    if (options.length) {
+      toolbar.classList.add('is-strip');
+      toolbar.append(back(), ...options);
+      return;
+    }
+    dockStrip = null;
+  }
+  const { shown, rest, history } = fitDock(set, dockRoom());
+  if (dockStrip === 'more' && (rest.length || !history)) {
+    toolbar.classList.add('is-strip');
+    toolbar.append(back(), ...rest.map((entry) => dockButton(entry, true)), ...(history ? [] : historyButtons(true)));
+    return;
+  }
+  dockStrip = null;
+  toolbar.classList.remove('is-strip');
+  for (const entry of shown) {
+    const button = dockButton(entry);
+    // The tool in use, when it has colours or kinds: a dot under it says a second tap shows them.
+    if (entry.tool === tool && OPTION_TOOLS.has(tool)) {
+      button.classList.add('has-options');
+      button.setAttribute('aria-label', `${button.getAttribute('aria-label')}, tap again for its options`);
+    }
+    toolbar.append(button);
+  }
+  if (rest.length || !history) {
+    const current = rest.find((entry) => entry.tool === tool && !entry.action);
+    const more = element('button', 'more-tools');
+    more.type = 'button';
+    more.dataset.more = '';
+    more.setAttribute('aria-label', current ? `More tools: ${SHEET_NAMES[current.tool]} in use` : 'More tools');
+    more.title = more.getAttribute('aria-label');
+    more.setAttribute('aria-pressed', String(Boolean(current)));
+    const icon = current ? (current.tool === 'shape' ? `shape-${shapeKind}` : current.tool === 'connector' ? `connector-${connectorStyle}` : current.tool) : 'more';
+    more.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg>`;
+    toolbar.append(more);
+  }
+  if (history) toolbar.append(element('span', 'dock-rule'), ...historyButtons());
+}
+
 function setTool(next) {
   if (viewOnly && next !== 'select' && !(canComment && next === 'comment')) return;
   const set = currentTools();
@@ -2530,10 +2707,28 @@ function setTool(next) {
 }
 
 function toolbarClick(event) {
+  const docked = root.classList.contains('has-dock');
+  // A choice in the row is made in one tap: the tools come back with it.
+  const settle = () => {
+    if (docked) dockStrip = null;
+    buildToolbar(currentTools());
+  };
+  if (event.target.closest('[data-strip="back"]')) {
+    settle();
+    return;
+  }
+  const kind = event.target.closest('[data-action^="shape-kind:"], [data-action^="connector-style:"]');
+  if (kind) {
+    const [what, value] = kind.dataset.action.split(':');
+    if (what === 'shape-kind') shapeKind = value;
+    else connectorStyle = value;
+    settle();
+    return;
+  }
   const pick = event.target.closest('.sticker-pick');
   if (pick) {
     stickerKind = pick.dataset.sticker;
-    buildToolbar(currentTools());
+    settle();
     return;
   }
   const swatch = event.target.closest('.swatch');
@@ -2541,12 +2736,21 @@ function toolbarClick(event) {
     const target = swatchTarget();
     if (target) target.apply(swatch.dataset.colour);
     showColour();
-    buildToolbar(currentTools());
+    settle();
     return;
   }
   if (event.target.closest('[data-more]')) {
-    if (toolSheet.hidden) openToolSheet();
+    if (docked) {
+      dockStrip = dockStrip === 'more' ? null : 'more';
+      buildToolbar(currentTools());
+    } else if (toolSheet.hidden) openToolSheet();
     else closeToolSheet();
+    return;
+  }
+  const again = event.target.closest('button[data-tool]');
+  if (docked && again && again.dataset.tool === tool && OPTION_TOOLS.has(tool) && !again.classList.contains('strip-tool')) {
+    dockStrip = 'options';
+    buildToolbar(currentTools());
     return;
   }
   const step = event.target.closest('[data-history]');
@@ -2558,7 +2762,9 @@ function toolbarClick(event) {
   const button = event.target.closest('button[data-tool]');
   if (!button) return;
   closeToolSheet();
+  if (docked) dockStrip = null;
   setTool(button.dataset.tool);
+  if (docked) buildToolbar(currentTools());
 }
 
 function openToolSheet() {
@@ -2579,7 +2785,11 @@ toolSheet.addEventListener('click', toolbarClick);
 toolSheet.addEventListener('pointerdown', (event) => event.stopPropagation());
 listen(viewport, 'pointerdown', closeToolSheet);
 listen(window, 'keydown', (event) => {
-  if (event.key === 'Escape' && !toolSheet.hidden) {
+  if (event.key === 'Escape' && dockStrip) {
+    event.stopPropagation();
+    dockStrip = null;
+    buildToolbar(currentTools());
+  } else if (event.key === 'Escape' && !toolSheet.hidden) {
     event.stopPropagation();
     closeToolSheet();
   }
@@ -6856,6 +7066,9 @@ function openPageMenu() {
         ['search', 'Search this board'],
         ...(fine ? [['keys', 'Keyboard shortcuts']] : []),
       ];
+  // On the narrowest header Comments waits in here.
+  const commentsHere = host.querySelector('.comments-button');
+  if (commentsHere && getComputedStyle(commentsHere).display === 'none') actions.unshift(['comments', commentsHere.getAttribute('aria-label') || 'Comments']);
   const colour = element('button', 'choice colour-row');
   colour.type = 'button';
   colour.setAttribute('role', 'menuitemcheckbox');
@@ -6986,6 +7199,10 @@ pageMenu.addEventListener('click', async (event) => {
   }
   if (action === 'search') {
     openSearch();
+    return;
+  }
+  if (action === 'comments') {
+    host.querySelector('.comments-button')?.click();
     return;
   }
   if (action === 'keys') {

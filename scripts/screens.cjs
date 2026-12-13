@@ -190,7 +190,16 @@ async function run(browser, size, options, look, report) {
     if (await more.isVisible().catch(() => false)) {
       await more.click();
       await shot('07b-more-tools');
-      await more.click();
+      await page.keyboard.press('Escape');
+      // A second tap on the tool in use shows its options in the same row.
+      const sticky = page.locator('.toolbar button[data-tool="sticky"]');
+      if (await sticky.isVisible().catch(() => false)) {
+        await sticky.click();
+        await sticky.click();
+        await shot('07c-tool-options');
+        await page.keyboard.press('Escape');
+        await page.locator('.toolbar button[data-tool="select"]').click();
+      }
     }
     await page.locator('.share-button').click();
     await shot('08-share');

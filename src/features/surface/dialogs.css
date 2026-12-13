@@ -201,7 +201,7 @@
 
 .share-role button {
   flex: 1;
-  height: 32px;
+  height: var(--control-h);
   padding: 0 var(--gap-1);
   white-space: nowrap;
   border: 0;

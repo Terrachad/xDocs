@@ -12,9 +12,9 @@ export type Template = keyof typeof TEMPLATE_NAMES;
 
 /** What each template is for, on the home screen. */
 export const TEMPLATE_HINTS: Record<Template, string> = {
-  notes: 'Agenda, decisions and actions',
+  notes: 'Agenda, decisions, actions',
   plan: 'Goal, scope, milestones',
-  retro: 'Went well, to change, to try',
+  retro: 'Went well, change, try',
   sample: 'Five case pages on a board',
 };
 

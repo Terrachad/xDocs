@@ -142,7 +142,7 @@ html.in-call {
 /* The name. Its owner renames the surface by typing over it. */
 .chrome > .place {
   flex: 0 1 auto;
-  min-width: 64px;
+  min-width: 48px;
   height: var(--control-h);
   margin: 0;
   padding: 0 var(--gap-2);
@@ -187,6 +187,13 @@ html.in-call {
 
   .chrome .share-button {
     padding: 0;
+  }
+}
+
+/* The narrowest: Comments waits in ⋯, so the name keeps room to be read. */
+@container chrome (max-width: 340px) {
+  .chrome .comments-button {
+    display: none;
   }
 }
 
@@ -609,12 +616,6 @@ html.kind-phone:has(.selection-bar:not([hidden])) .tool-tray {
   border-left: 1px solid var(--panel-line);
 }
 
-/* A narrow frame (a call on a phone): tools a little smaller, so the dock keeps its row. */
-@media (max-width: 380px) {
-  html.kind-phone {
-    --tool: 36px;
-  }
-}
 
 /* Inside a MeetSphere call: the call is the frame, so xDocs' own way home, the wordmark, sharing and the
    row of who is here step aside (the call has its people). The surface's name stands at the left of the
@@ -665,4 +666,48 @@ html.in-call:not(.is-vivid) {
 .page-menu .colour-row[aria-checked="true"] .switch-knob {
   background: var(--board-bg);
   transform: translateX(20px);
+}
+
+/* The phone's dock swapped for a strip (More's tools, a tool's options): the way back, then the choices, scrolling
+   sideways when there are more than the row holds. */
+.toolbar.is-strip {
+  justify-content: flex-start;
+  gap: var(--gap-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.toolbar.is-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.toolbar.is-strip > * {
+  flex: none;
+}
+
+.toolbar button.strip-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-2);
+  width: auto;
+  padding: 0 var(--gap-3) 0 var(--gap-2);
+  font: 500 var(--t-control) / 1 var(--text);
+  white-space: nowrap;
+}
+
+/* The tool in use, when it has options: a dot under its mark. */
+.toolbar button.has-options {
+  position: relative;
+}
+
+.toolbar button.has-options::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  translate: -50% 0;
 }

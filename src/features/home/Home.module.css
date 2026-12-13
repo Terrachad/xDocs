@@ -438,8 +438,8 @@
     align-items: stretch;
   }
 
-  .start > form > .btn,
-  .start > .btn {
+  .start > form > :global(.btn),
+  .start > :global(.btn) {
     width: 100%;
   }
 }
