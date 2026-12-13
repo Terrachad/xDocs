@@ -7,15 +7,23 @@ import type { InviteResult, SharingState } from '@/server/sharing';
 import { changeRole, invite, loadSharing, shareLink, stopLink } from '@/server/sharing-actions';
 
 const INVITE_NOTES: Record<InviteResult, string> = {
-  added: 'Added. They will find it on their surfaces.',
+  added: 'Invited. They will find it on their surfaces.',
   'no-account': 'Nobody has an account with that email yet. Send them the link below instead.',
   'already-owner': 'That is you: you own this surface.',
   'not-allowed': 'Only the owner can share this surface.',
 };
 
+/** How long "Copied" stays on the button before it reads "Copy link" again. */
+const COPIED_MS = 1800;
+
 type ShareDialogProps = { surfaceId: string; open: boolean; onClose: () => void };
 
-/** The owner's view of who can open the surface: people by email, and a link per role. */
+const linkUrl = (token: string) => `${location.origin}/join/${token}`;
+
+/**
+ * The owner's view of who can open the surface, in the order it is used: invite someone by email, see everyone
+ * who has access and change what they can do, and copy a link for anyone else in one press.
+ */
 export function ShareDialog({ surfaceId, open, onClose }: ShareDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState<SharingState | null>(null);
@@ -26,15 +34,22 @@ export function ShareDialog({ surfaceId, open, onClose }: ShareDialogProps) {
   const [inviteRole, setInviteRole] = useState<Role>('edit');
   const [note, setNote] = useState('');
 
-  const refresh = useCallback(async () => setState(await loadSharing(surfaceId)), [surfaceId]);
+  const refresh = useCallback(async () => {
+    const next = await loadSharing(surfaceId);
+    setState(next);
+    return next;
+  }, [surfaceId]);
 
+  /** The link for a role, made if there is none yet. */
   const showLink = useCallback(
     async (role: Role) => {
       setLinkRole(role);
       setCopied(false);
       const token = await shareLink(surfaceId, role);
-      setLink(token ? `${location.origin}/join/${token}` : '');
+      const url = token ? linkUrl(token) : '';
+      setLink(url);
       await refresh();
+      return url;
     },
     [surfaceId, refresh],
   );
@@ -46,7 +61,14 @@ export function ShareDialog({ surfaceId, open, onClose }: ShareDialogProps) {
       node.showModal();
       // On a touch screen focusing the email field would raise the keyboard before anyone asked for it.
       if (matchMedia('(pointer: coarse)').matches) node.focus();
-      void refresh();
+      void refresh().then((next) => {
+        // A link that is already on shows straight away, so there is nothing to make before copying it.
+        const existing = next?.links[0];
+        if (existing) {
+          setLinkRole(existing.role);
+          setLink(linkUrl(existing.token));
+        }
+      });
     } else if (!open && node.open) {
       node.close();
     }
@@ -62,10 +84,13 @@ export function ShareDialog({ surfaceId, open, onClose }: ShareDialogProps) {
     }
   };
 
-  const copy = async () => {
+  const copyLink = async () => {
+    const url = link || (await showLink(linkRole));
+    if (!url) return;
     try {
-      await navigator.clipboard.writeText(link);
+      await navigator.clipboard.writeText(url);
       setCopied(true);
+      window.setTimeout(() => setCopied(false), COPIED_MS);
     } catch {
       setCopied(false);
     }
@@ -75,14 +100,22 @@ export function ShareDialog({ surfaceId, open, onClose }: ShareDialogProps) {
 
   return (
     <dialog ref={dialog} className="share" aria-labelledby="share-title" onClose={onClose} tabIndex={-1}>
-      <h2 id="share-title">Share</h2>
-      <p>People you add, and anyone who opens a link, work on this surface live with you.</p>
+      <header className="share-head">
+        <h2 id="share-title">Share</h2>
+        <form method="dialog">
+          <button type="submit" className="share-close" aria-label="Close" title="Close (Esc)">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+            </svg>
+          </button>
+        </form>
+      </header>
 
       <form className="share-invite" onSubmit={sendInvite}>
-        <h3>Add someone by email</h3>
-        <div className="share-row share-invite-row">
+        <h3>Invite people</h3>
+        <div className="share-invite-row">
           <input
-            className="share-link"
+            className="share-field share-email-field"
             type="email"
             placeholder="name@example.com"
             aria-label="Their email"
@@ -97,50 +130,31 @@ export function ShareDialog({ surfaceId, open, onClose }: ShareDialogProps) {
               </option>
             ))}
           </select>
-          <button type="submit" className="share-copy">
-            Add
+          <button type="submit" className="share-primary">
+            Invite
           </button>
         </div>
-        <p className="share-note" role="status">
-          {note}
-        </p>
-      </form>
-
-      <section className="share-section" aria-labelledby="share-link-title">
-        <h3 id="share-link-title">Or send a link</h3>
-        <RolePicker value={linkRole} onChange={(role) => void showLink(role)} label="What people with the link can do" />
-        <div className="share-row">
-          <input className="share-link" readOnly aria-label="Share link" value={link} placeholder="Pick what the link allows" />
-          <button type="button" className="share-copy" onClick={() => void (link ? copy() : showLink(linkRole))}>
-            {link ? (copied ? 'Copied' : 'Copy link') : 'Make a link'}
-          </button>
-        </div>
-        {linkOn && (
-          <button
-            type="button"
-            className="share-text-button"
-            onClick={async () => {
-              await stopLink(surfaceId, linkRole);
-              setLink('');
-              await refresh();
-            }}
-          >
-            Turn this link off
-          </button>
+        {note && (
+          <p className="share-note" role="status">
+            {note}
+          </p>
         )}
-      </section>
+      </form>
 
       <section className="share-section" aria-labelledby="share-people-title">
         <h3 id="share-people-title">People with access</h3>
         <ul className="share-people">
           {state?.people.map((person) => (
             <li key={person.id}>
+              <span className="share-avatar" aria-hidden="true">
+                {person.name.trim().slice(0, 1).toUpperCase()}
+              </span>
               <span className="share-person">
-                <span>{person.name}</span>
+                <span className="share-name">{person.name}</span>
                 <span className="share-email">{person.email ?? 'Guest'}</span>
               </span>
               {person.role === 'owner' ? (
-                <span className="share-email share-owner">Owner</span>
+                <span className="share-owner">Owner</span>
               ) : (
                 <select
                   className="share-select"
@@ -164,9 +178,29 @@ export function ShareDialog({ surfaceId, open, onClose }: ShareDialogProps) {
         </ul>
       </section>
 
-      <form method="dialog">
-        <button type="submit">Done</button>
-      </form>
+      <section className="share-section" aria-labelledby="share-link-title">
+        <h3 id="share-link-title">Anyone with the link</h3>
+        <RolePicker value={linkRole} onChange={(role) => void showLink(role)} label="What people with the link can do" />
+        <div className="share-link-row">
+          <input className="share-field share-link" readOnly aria-label="Share link" value={link} placeholder="Copy link makes one" />
+          <button type="button" className="share-primary" onClick={() => void copyLink()}>
+            {copied ? 'Copied' : 'Copy link'}
+          </button>
+        </div>
+        {linkOn && (
+          <button
+            type="button"
+            className="share-text-button"
+            onClick={async () => {
+              await stopLink(surfaceId, linkRole);
+              setLink('');
+              await refresh();
+            }}
+          >
+            Turn this link off
+          </button>
+        )}
+      </section>
     </dialog>
   );
 }

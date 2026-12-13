@@ -16,6 +16,7 @@ import { openRoom, type Lost } from './sync-client';
 import { CALL_IDENTITY_KEY } from '@/features/call-board/CallBoardDoor';
 import './surface.css';
 import './chrome.css';
+import './dialogs.css';
 
 // Shown on the html element from the first frame, so the page never flashes the home screen's colours.
 const SURFACE_CLASSES = ['is-surface', 'is-board', 'is-loading'];

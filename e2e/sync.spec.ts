@@ -24,7 +24,7 @@ async function shareLink(page: Page, role: 'Can comment' | 'Can edit') {
   await dialog.getByRole('radiogroup', { name: 'What people with the link can do' }).getByRole('radio', { name: role }).click();
   await expect(dialog.getByLabel('Share link')).toHaveValue(/\/join\/\w+$/);
   const link = await dialog.getByLabel('Share link').inputValue();
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
   return link;
 }
 

@@ -46,7 +46,7 @@ test('a link lets a guest in with the role it carries, and the owner sees them',
   await expect(guest.locator('.toolbar')).toBeVisible();
 
   const dialog = owner.page.getByRole('dialog', { name: 'Share' });
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
   await owner.page.locator('.share-button').click();
   await expect(dialog.getByText('Марко Гість')).toBeVisible();
   await expect(dialog.getByLabel('What Марко Гість can do')).toHaveValue('edit');
@@ -77,13 +77,13 @@ test('adding someone by email puts the surface on their list', async ({ browser 
   await owner.page.locator('.share-button').click();
   const dialog = owner.page.getByRole('dialog', { name: 'Share' });
   await dialog.getByLabel('Their email').fill(friend.email);
-  await dialog.getByRole('button', { name: 'Add' }).click();
-  await expect(dialog.getByRole('status')).toHaveText(/Added/);
+  await dialog.getByRole('button', { name: 'Invite' }).click();
+  await expect(dialog.getByRole('status')).toHaveText(/Invited/);
 
   await friend.page.reload();
   await expect(friend.page.locator(`a[href="${surface}"]`)).toContainText('Can edit');
 
   await dialog.getByLabel('Their email').fill(unique('nobody'));
-  await dialog.getByRole('button', { name: 'Add' }).click();
+  await dialog.getByRole('button', { name: 'Invite' }).click();
   await expect(dialog.getByRole('status')).toHaveText(/Nobody has an account/);
 });

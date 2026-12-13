@@ -55,7 +55,7 @@ async function linkFor(page: Page, role: 'Can view' | 'Can comment', previous = 
   // Each role has its own link; wait for this one, not the one shown before.
   if (previous) await expect(dialog.getByLabel('Share link')).not.toHaveValue(previous);
   const link = await dialog.getByLabel('Share link').inputValue();
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
   return link;
 }
 
