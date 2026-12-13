@@ -3404,20 +3404,21 @@ html:not(.is-vivid) ::highlight(xdocs-comment) {
 
 .thread-close {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: var(--control-h);
+  height: var(--control-h);
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: inherit;
   cursor: pointer;
 }
 
 .thread-close svg {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
@@ -3573,8 +3574,8 @@ html.kind-phone .thread-hint {
 .panel-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 14px 12px 12px 18px;
+  gap: var(--gap-2);
+  padding: var(--gap-2) var(--gap-2) var(--gap-2) var(--gap-4);
   border-bottom: 1px solid var(--rule-on-paper);
 }
 
@@ -3587,13 +3588,19 @@ html.kind-phone .thread-hint {
 .panel-toggle {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-2);
+  min-height: var(--control-h);
+  padding: 0 var(--gap-2);
   color: var(--muted-on-paper);
   font-size: 13px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .panel-toggle input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
   accent-color: var(--ink);
 }
 
@@ -3670,6 +3677,11 @@ html.kind-phone .comment-panel {
   left: var(--edge);
   width: auto;
   max-height: 70vh;
+}
+
+/* On a phone the comments rise where the dock is: the dock steps aside until they close. */
+html.kind-phone:has(.comment-panel:not([hidden])) :is(.dock-stack, .tool-tray, .history) {
+  display: none;
 }
 
 /* Someone who can only comment sees the select and comment tools. */

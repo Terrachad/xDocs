@@ -2,7 +2,8 @@
 .wordmark {
   display: block;
   flex: none;
-  padding: var(--gap-2) 0;
+  /* The image is small; the link around it is a control's height, so a thumb finds it. */
+  padding: calc((var(--control-h) - var(--mark-h)) / 2) 0;
 }
 
 .wordmark img {
