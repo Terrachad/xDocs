@@ -81,3 +81,31 @@ test('the page menu counts words, exports Markdown, copies the page and deletes 
   await onBoard(page);
   await expect(page.locator('.label .t')).toHaveText(['Export me']);
 });
+
+test('the line under a page title is written like any text, shows on its card and stays after a reload', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: /^Project plan/ }).click();
+  await ready(page);
+  await expect(page.locator('.label .m')).toHaveText('March to April');
+  await page.locator('.card').click();
+  await reading(page);
+  const line = page.locator('.card.is-open .sheet > .meta');
+  await expect(line).toHaveText('March to April');
+  // A title and Enter start the page; the line under the title is one arrow down from it.
+  await page.locator('.card.is-open .sheet > h1').click();
+  await page.keyboard.press('ArrowDown');
+  await expect(line).toBeFocused();
+  await page.keyboard.press('End');
+  await page.keyboard.type(', then live');
+  // Enter leaves the line for the first block; nothing new appears under the title.
+  await page.keyboard.press('Enter');
+  await expect(line).toHaveText('March to April, then live');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await onBoard(page);
+  await expect(page.locator('.label .m')).toHaveText('March to April, then live');
+  await page.reload();
+  await ready(page);
+  await expect(page.locator('.label .m')).toHaveText('March to April, then live');
+});

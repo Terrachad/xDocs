@@ -161,3 +161,48 @@ test('two tabs write on one page together: titles, new paragraphs and words in t
   await expect(page.locator('.sheet').first().locator(':scope > p:not(.meta)')).toHaveText(['First line and more', 'Second line too']);
   await expect(page.locator('.label .t')).toHaveText('Field notes');
 });
+
+test('a board moved away and back lands where it was made, and a move lines up with its neighbours', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(page);
+  await page.keyboard.press('b');
+  await page.mouse.move(500, 300);
+  await page.mouse.down();
+  await page.mouse.move(800, 520, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.type('Inner');
+  await page.keyboard.press('Escape');
+  const card = page.locator('.world > .board-card').first();
+  const at = async () => {
+    const box = await card.boundingBox();
+    return { x: Math.round(box!.x), y: Math.round(box!.y) };
+  };
+  const start = await at();
+  const drag = async (dx: number, dy: number) => {
+    const box = await card.locator('.thumb').boundingBox();
+    const x = box!.x + box!.width / 2;
+    const y = box!.y + box!.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 12 });
+    await page.mouse.up();
+  };
+  await drag(300, 120);
+  expect(await at()).toEqual({ x: start.x + 300, y: start.y + 120 });
+  await drag(-300, -120);
+  expect(await at()).toEqual(start);
+  // A sticky placed nearby, moved to within a few pixels of the board's top edge, lines up with it exactly.
+  await page.keyboard.press('s');
+  await page.mouse.click(start.x + 500, start.y + 200);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  const sticky = page.locator('.world > .sticky').first();
+  const s = (await sticky.boundingBox())!;
+  await page.mouse.move(s.x + s.width / 2, s.y + s.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(s.x + s.width / 2, s.y + s.height / 2 - (s.y - start.y) + 3, { steps: 12 });
+  await page.mouse.up();
+  expect(Math.round((await sticky.boundingBox())!.y)).toBe(start.y);
+});

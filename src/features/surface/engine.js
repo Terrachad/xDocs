@@ -98,6 +98,8 @@ const BOARD = {
   guideStep: 0.05,
   guidePx: [18, 36],
   guideArmPx: 4,
+  // How close, on screen, a moved thing has to come to a guide line or its own start before it snaps there.
+  snapPx: 6,
   stickerSize: 0.17,
   stickerTilt: 9,
   imageWidth: 0.9,
@@ -406,12 +408,17 @@ const richOf = (key) => {
 };
 const wordsOf = (key) => richText(richOf(key));
 const titleOf = (page) => wordsOf(textKey(page, 'title')) || page.title;
+/** The line under a page's title: what was typed into it, or what the page came with. */
+const metaOf = (page) => (richOf(textKey(page, 'meta')).length ? wordsOf(textKey(page, 'meta')) : page.meta || '');
+/** A page's head is its title and the line under it: written like any text, but not blocks. */
+const isHead = (id) => id === 'title' || id === 'meta';
 // Blocks that hold words. `list` and `rows` are the sample's first, fixed kinds, drawn as they were.
 const TEXT_KINDS = new Set(['h', 'p', 'bullet', 'number', 'todo', 'quote', 'code', 'callout']);
 const LIST_KINDS = new Set(['bullet', 'number', 'todo']);
 const MAX_INDENT = 4;
 const PLACEHOLDERS = {
   title: 'Untitled',
+  meta: 'A line under the title',
   p: 'Write, or press / for blocks',
   h: 'Heading',
   bullet: 'List',
@@ -428,7 +435,8 @@ function textElement(tag, className, page, id, placeholder) {
   const el = element(tag, className);
   el.dataset.text = id;
   el.dataset.hint = placeholder;
-  renderRich(el, id === 'title' && !richOf(textKey(page, id)).length ? fromPlain(page.title) : richOf(textKey(page, id)));
+  const fallback = id === 'title' ? page.title : id === 'meta' ? page.meta || '' : '';
+  renderRich(el, isHead(id) && !richOf(textKey(page, id)).length ? fromPlain(fallback) : richOf(textKey(page, id)));
   return el;
 }
 
@@ -439,7 +447,7 @@ function blockElements(page) {
     nodes.push(node);
   };
   add(textElement('h1', '', page, 'title', PLACEHOLDERS.title), 'title');
-  add(element('p', 'meta', page.meta), 'meta');
+  add(textElement('p', 'meta', page, 'meta', PLACEHOLDERS.meta), 'meta');
   // Numbers count up through a run of numbered items at one depth; anything else at that depth starts again.
   const counters = [];
   for (const block of page.blocks) {
@@ -560,7 +568,7 @@ function buildCards() {
 
     const label = element('div', 'label');
     label.setAttribute('aria-hidden', 'true');
-    label.append(element('span', `t${titleOf(page).trim() ? '' : ' is-untitled'}`, titleOf(page).trim() || UNTITLED), element('span', 'm', page.meta));
+    label.append(element('span', `t${titleOf(page).trim() ? '' : ' is-untitled'}`, titleOf(page).trim() || UNTITLED), element('span', 'm', metaOf(page)));
 
     card.addEventListener('click', (event) => {
       event.preventDefault();
@@ -582,6 +590,8 @@ function setLabel(i) {
   const t = labelEls[i].firstChild;
   t.textContent = name || UNTITLED;
   t.classList.toggle('is-untitled', !name);
+  const line = labelEls[i].querySelector('.m');
+  if (line) line.textContent = metaOf(pages[i]);
   if (cardEls[i].hasAttribute('href')) cardEls[i].setAttribute('aria-label', `Open ${name || 'the untitled page'}`);
   if (focus === i) nameTab();
 }
@@ -801,6 +811,7 @@ function sampleSeed(sample) {
   const texts = {};
   const entries = sample.map((page) => {
     texts[`${page.slug}/title`] = page.title;
+    if (page.meta) texts[`${page.slug}/meta`] = page.meta;
     const blocks = page.blocks.flatMap((block, n) => {
       const id = `b${n + 1}`;
       for (const [key, kind, level] of SEED_KINDS) {
@@ -3103,13 +3114,35 @@ function hideGuides() {
   guides.classList.remove('is-on');
 }
 
+/**
+ * A move snaps only when it comes close: back to where this drag started, or into line with the things around it
+ * (their edges and centres, across and down). Anywhere else it goes exactly where the hand puts it, so anything
+ * can be put back where it was, and nothing jumps to an invisible grid.
+ */
 function snapMove(entries, wx, wy, free) {
   const lead = entries.find((entry) => entry.origin && !Array.isArray(entry.origin));
   if (free || !lead) return [wx, wy];
   const z = runtime(activeId).camera.z;
-  const step = guideStep(z) / z;
-  const snap = (v) => Math.round(v / step) * step;
-  return [snap(lead.origin.x + wx) - lead.origin.x, snap(lead.origin.y + wy) - lead.origin.y];
+  const pull = BOARD.snapPx / z;
+  const size = lead.card !== undefined ? cardRect(lead.card) : itemRect(activeId, lead.item);
+  const moving = new Set(entries.map((entry) => (entry.card !== undefined ? `card:${entry.card}` : entry.item.id)));
+  const others = [];
+  if (activeId === ROOT) doc.cards.forEach((_, i) => !moving.has(`card:${i}`) && others.push(cardRect(i)));
+  for (const item of spaceData(activeId).items) if (!moving.has(item.id) && item.type !== 'link' && !item.points) others.push(itemRect(activeId, item));
+  const align = (start, length, d, lines) => {
+    if (Math.abs(d) <= pull) return 0;
+    const mine = [start + d, start + d + length / 2, start + d + length];
+    let best = null;
+    for (const line of lines)
+      for (const at of mine) {
+        const gap = line - at;
+        if (Math.abs(gap) <= pull && (best === null || Math.abs(gap) < Math.abs(best))) best = gap;
+      }
+    return best === null ? d : d + best;
+  };
+  const xs = others.flatMap((r) => [r.x, r.x + r.w / 2, r.x + r.w]);
+  const ys = others.flatMap((r) => [r.y, r.y + r.h / 2, r.y + r.h]);
+  return [align(lead.origin.x, size.w, wx, xs), align(lead.origin.y, size.h, wy, ys)];
 }
 
 function moveItem(item, origin, dx, dy) {
@@ -3377,7 +3410,6 @@ function onPointerMove(event) {
     rt.camera = { ...rt.camera, x: gesture.origin.x + dx, y: gesture.origin.y + dy };
     applyCamera(activeId);
   } else if (gesture.type === 'group') {
-    showGuides(event);
     [wx, wy] = snapMove(gesture.entries, wx, wy, event.altKey);
     for (const entry of gesture.entries) {
       if (entry.card !== undefined) {
@@ -4510,7 +4542,7 @@ function searchMatches(query) {
   const found = [];
   if (activeId === ROOT) {
     pages.forEach((page, i) => {
-      const words = `${titleOf(page)} ${page.meta} ${page.blocks.map((b) => blockTextKeys(page, b).map((key) => wordsOf(key)).join(' ')).join(' ')}`;
+      const words = `${titleOf(page)} ${metaOf(page)} ${page.blocks.map((b) => blockTextKeys(page, b).map((key) => wordsOf(key)).join(' ')).join(' ')}`;
       if (words.toLocaleLowerCase().includes(needle)) found.push({ label: page.title, kind: 'Page', rect: cardRect(i) });
     });
   }
@@ -4804,7 +4836,7 @@ function locate(el) {
   const page = pages[i];
   const id = el.dataset.text;
   const blockEl = el.closest('[data-block]');
-  const block = id === 'title' ? null : page.blocks.find((b) => b.id === (blockEl && blockEl.dataset.block)) || null;
+  const block = isHead(id) ? null : page.blocks.find((b) => b.id === (blockEl && blockEl.dataset.block)) || null;
   return { i, page, id, key: textKey(page, id), block, el };
 }
 
@@ -4953,8 +4985,9 @@ function splitBlock(at, range) {
 
 function onEnter(at, range, { shift = false, mod = false } = {}) {
   const { i, page, block } = at;
-  if (at.id === 'title') {
-    // Enter in the title goes on to the first text block, making one if the page has none.
+  if (isHead(at.id)) {
+    // Enter in the title or the line under it goes on to the first text block, making one if the page has none.
+    // The line under the title is reached by a click or an arrow, so a title and Enter still start the page.
     const first = page.blocks.find((b) => TEXT_KINDS.has(b.kind));
     if (!first) {
       page.blocks.unshift({ id: newId('b'), kind: 'p' });
@@ -5118,7 +5151,7 @@ function selectionIn(at) {
   return offsetsIn(at.el) || { start: 0, end: 0, collapsed: true };
 }
 
-const stylesAllowed = (at) => at.id !== 'title' && Boolean(at.block) && at.block.kind !== 'code';
+const stylesAllowed = (at) => !isHead(at.id) && Boolean(at.block) && at.block.kind !== 'code';
 
 function toggleStyle(at, style, value = true) {
   if (!stylesAllowed(at)) return;
@@ -6236,6 +6269,10 @@ listen(host, 'input', (event) => {
     at.page.title = text;
     setLabel(at.i);
   }
+  if (at.id === 'meta') {
+    at.page.meta = text;
+    setLabel(at.i);
+  }
   if (composing || event.isComposing) return;
   if (change && blockShortcut(at, change)) return;
   if (change && inlineShortcut(at, change)) return;
@@ -6248,7 +6285,7 @@ listen(host, 'input', (event) => {
 
 listen(host, 'focusout', (event) => {
   // A page's title in the records follows its shared text, for lists and search elsewhere.
-  if (event.target.dataset && event.target.dataset.text === 'title' && sheetEls.some((sheet) => sheet.contains(event.target))) commit();
+  if (event.target.dataset && isHead(event.target.dataset.text) && sheetEls.some((sheet) => sheet.contains(event.target))) commit();
   if (menu && event.target === menu.el) {
     setTimeout(() => {
       if (menu && document.activeElement !== menu.el) closeBlockMenu();
@@ -6361,11 +6398,11 @@ listen(
       onEnter(at, range, { shift: event.shiftKey, mod });
       return;
     }
-    if (key === 'Backspace' && !mod && range.start === 0 && range.end === 0 && at.id !== 'title') {
+    if (key === 'Backspace' && !mod && range.start === 0 && range.end === 0 && !isHead(at.id)) {
       if (onBackspaceAtStart(at)) handled();
       return;
     }
-    if (key === 'Delete' && !mod && range.start === range.end && range.end === el.textContent.length && at.id !== 'title') {
+    if (key === 'Delete' && !mod && range.start === range.end && range.end === el.textContent.length && !isHead(at.id)) {
       if (onDeleteAtEnd(at)) handled();
       return;
     }
@@ -6422,7 +6459,7 @@ listen(
       event.preventDefault();
       if (menu) chooseBlock(menuChoices()[menu.index]);
       else onEnter(at, selectionIn(at), { shift: type === 'insertLineBreak' });
-    } else if (type === 'deleteContentBackward' && at.id !== 'title') {
+    } else if (type === 'deleteContentBackward' && !isHead(at.id)) {
       const range = selectionIn(at);
       if (range.start === 0 && range.end === 0 && onBackspaceAtStart(at)) event.preventDefault();
     }
@@ -6446,8 +6483,8 @@ listen(
     event.preventDefault();
     const range = selectionIn(at);
     const lone = plain.trim();
-    if (at.id === 'title' || (at.block && at.block.kind === 'code')) {
-      insertPlain(at, range, at.id === 'title' ? plain.replace(/\s*\n\s*/g, ' ') : plain.replace(/\r\n?/g, '\n'));
+    if (isHead(at.id) || (at.block && at.block.kind === 'code')) {
+      insertPlain(at, range, isHead(at.id) ? plain.replace(/\s*\n\s*/g, ' ') : plain.replace(/\r\n?/g, '\n'));
       return;
     }
     if (!/\s/.test(lone) && /^https?:\/\//i.test(lone) && safeHref(lone)) {
@@ -7178,7 +7215,7 @@ function download(name, text, type) {
 function exportMarkdown(i) {
   const page = pages[i];
   const markdown = pageToMarkdown(
-    { title: titleOf(page), meta: page.meta, blocks: page.blocks },
+    { title: titleOf(page), meta: metaOf(page), blocks: page.blocks },
     (id) => richOf(textKey(page, id)),
     pageMarks(i).blocks.map((board) => ({ after: board.after, title: board.title })),
   );
@@ -7877,6 +7914,10 @@ const unsubscribeTexts = store.onText((key, text, changes) => {
     pages[i].title = text;
     setLabel(i);
   }
+  if (id === 'meta') {
+    pages[i].meta = text;
+    setLabel(i);
+  }
   afterWriting(i);
   if (!formatBar.hidden) renderFormatBar();
 });
@@ -8058,7 +8099,11 @@ function writeAtEnd(i, event) {
 }
 
 function onPagePointerDown(event) {
-  if ((event.pointerType === 'touch' && !fingerDraws(event)) || event.button !== 0) return;
+  // A finger with Select scrolls the page, except on what sits on it: a board in the page opens, a sticky or a mark
+  // is picked or moved, as under a mouse.
+  const fingerOnMark = event.pointerType === 'touch' && tool === 'select' && !viewOnly && Boolean(event.target.closest('.board-block, .page-sticky, .page-ink'));
+  const fingerOpens = event.pointerType === 'touch' && viewOnly && Boolean(event.target.closest('.board-block .thumb'));
+  if ((event.pointerType === 'touch' && !fingerDraws(event) && !fingerOnMark && !fingerOpens) || event.button !== 0) return;
   if (event.pointerType === 'touch') drawingPointer = event.pointerId;
   const i = focus;
   const sheet = sheetEls[i];

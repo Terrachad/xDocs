@@ -1676,7 +1676,7 @@ html:not(.is-vivid) .here-tag {
   caret-color: var(--ink);
 }
 
-.sheet [data-placeholder]:empty:is(:focus, h1, .is-lonely)::before {
+.sheet [data-placeholder]:empty:is(:focus, h1, .meta, .is-lonely)::before {
   content: attr(data-placeholder);
   color: var(--muted-on-paper);
   pointer-events: none;
@@ -1686,7 +1686,9 @@ html:not(.is-vivid) .here-tag {
   outline: none;
 }
 
-.sheet > .meta:empty {
+/* The line under the title: hidden when there is none, unless the page is being written, when it waits with its
+   hint like any empty text. */
+.sheet > .meta:empty:not([contenteditable]) {
   display: none;
 }
 
@@ -3666,4 +3668,9 @@ html.kind-phone .surface-offline {
   width: 4px;
   border-radius: 1.5px;
   background: linear-gradient(to top, var(--ink) var(--voice, 0%), color-mix(in oklab, var(--ink) 28%, transparent) var(--voice, 0%));
+}
+
+/* A sticky on a page moves under a finger instead of the page scrolling. */
+.sheet .page-sticky {
+  touch-action: none;
 }
