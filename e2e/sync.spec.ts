@@ -285,3 +285,118 @@ test('a tab still running code from before the sync version is turned away and a
   await owner.getByRole('button', { name: 'Blank surface' }).click();
   await expect(owner.locator('.surface-failed')).toContainText('xDocs has been updated. Reload the page to keep working.');
 });
+
+test('the line under a page title, edited by one person, reaches the other while they read, and later changes still follow', async ({ browser }) => {
+  const owner = await account(browser, 'Ada');
+  await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: /^Project plan/ }).click();
+  await ready(owner);
+  const link = await shareLink(owner, 'Can edit');
+  const other = await account(browser, 'Bea');
+  await other.goto(link);
+  await ready(other);
+  await owner.locator('.card').click();
+  await reading(owner);
+  await other.locator('.card').click();
+  await reading(other);
+
+  const line = (page: Page) => page.locator('.card.is-open .sheet > .meta');
+  await line(owner).click();
+  await owner.keyboard.press('End');
+  await owner.keyboard.type(', then live');
+  await owner.keyboard.press('Enter');
+  await expect(line(other)).toHaveText('March to April, then live');
+
+  // A change to the page's structure after it still reaches someone who stays on the page.
+  const milestones = (page: Page) => page.locator('.card.is-open .table-block').nth(1);
+  await milestones(owner).locator('tr').nth(1).locator('.cell').first().click({ button: 'right' });
+  await owner.locator('.table-menu').getByRole('menuitem', { name: 'Delete row' }).click();
+  await expect(milestones(other).locator('tr')).toHaveCount(3);
+  await expect(other.locator('html')).toHaveClass(/is-reading-page/);
+});
+
+test('words written on a sticky and a move of it made at the same time by someone else both stay', async ({ browser }) => {
+  const owner = await account(browser, 'Ada');
+  await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(owner);
+  const link = await shareLink(owner, 'Can edit');
+  const other = await account(browser, 'Bea');
+  await other.goto(link);
+  await ready(other);
+
+  await owner.keyboard.press('s');
+  await owner.mouse.click(700, 400);
+  await owner.keyboard.type('Plan');
+  await owner.keyboard.press('Escape');
+  const sticky = (page: Page) => page.locator('.world > .sticky');
+  await expect(sticky(other)).toHaveText('Plan');
+  const record = (page: Page) =>
+    page.evaluate(() => {
+      const host = document.querySelector('.surface-host') as HTMLElement & { surfaceDoc: () => { spaces: { root: { items: { type: string; x: number; text: string }[] } } } };
+      const item = host.surfaceDoc().spaces.root.items.find((entry) => entry.type === 'sticky')!;
+      return { x: Math.round(item.x), text: item.text };
+    });
+  const start = await record(other);
+
+  // Bea holds the sticky part way through a move while Ada writes on it.
+  const box = (await sticky(other).boundingBox())!;
+  await other.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await other.mouse.down();
+  await other.mouse.move(box.x + box.width / 2 + 160, box.y + box.height / 2, { steps: 8 });
+  await sticky(owner).dblclick();
+  await owner.keyboard.press('End');
+  await owner.keyboard.type(' v2');
+  await owner.keyboard.press('Escape');
+  await owner.waitForTimeout(1200);
+  await other.mouse.up();
+
+  await expect(sticky(owner)).toHaveText('Plan v2');
+  await expect(sticky(other)).toHaveText('Plan v2');
+  await expect.poll(async () => (await record(owner)).x).toBeGreaterThan(start.x + 40);
+  expect((await record(owner)).x).toBe((await record(other)).x);
+  await owner.reload();
+  await ready(owner);
+  await expect(sticky(owner)).toHaveText('Plan v2');
+  expect((await record(owner)).x).toBe((await record(other)).x);
+});
+
+test('a note being written on a page keeps its words while someone else changes the board', async ({ browser }) => {
+  const owner = await account(browser, 'Ada');
+  await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(owner);
+  const link = await shareLink(owner, 'Can edit');
+  const other = await account(browser, 'Bea');
+  await other.goto(link);
+  await ready(other);
+
+  await owner.keyboard.press('n');
+  await owner.locator('.card').click();
+  await reading(owner);
+  await owner.waitForTimeout(900);
+  await owner.keyboard.type('Notes');
+  await owner.keyboard.press('Escape');
+  await owner.keyboard.press('s');
+  const sheet = (await owner.locator('.card.is-open .sheet').boundingBox())!;
+  await owner.mouse.click(sheet.x + sheet.width * 0.7, sheet.y + 160);
+  await owner.keyboard.type('keep');
+
+  // Bea adds something to the board while Ada is still writing.
+  await other.keyboard.press('s');
+  await other.mouse.click(300, 700);
+  await other.keyboard.type('Elsewhere');
+  await other.keyboard.press('Escape');
+  await owner.waitForTimeout(1500);
+  await owner.keyboard.type(' me');
+  await owner.keyboard.press('Escape');
+
+  const note = (page: Page) => page.locator('.card.is-open .page-sticky');
+  await expect(note(owner)).toHaveText('keep me');
+  await other.locator('.card').click();
+  await reading(other);
+  await expect(note(other)).toHaveText('keep me');
+  await owner.reload();
+  await ready(owner);
+  await expect(note(owner)).toHaveText('keep me');
+});

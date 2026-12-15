@@ -10,7 +10,7 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { CLOSE_OUTDATED, isRoomName, readToken, SYNC_VERSION } from '../src/lib/sync-token';
-import { CLOSE_EXPIRED, SyncRoom, type Peer, type Presence, type Role, type RoomStorage } from './room';
+import { CLOSE_EXPIRED, ENTRY_BYTES, SyncRoom, type Peer, type Presence, type Role, type RoomStorage } from './room';
 
 interface Env {
   ROOMS: DurableObjectNamespace<SurfaceRoom>;
@@ -40,7 +40,7 @@ const SWEEP_EVERY_MS = 30_000;
 /** Cloudflare keeps at most 2,048 bytes with a connection; presence is left out past this many characters. */
 const ATTACHMENT_CHARS = 1_500;
 /** Stored values stay well under Cloudflare's 8 MB per key and value. */
-const CHUNK_BYTES = 1_000_000;
+const CHUNK_BYTES = ENTRY_BYTES;
 /** Keys per storage call, under Cloudflare's 128. */
 const KEYS_PER_CALL = 100;
 const MIN_SECRET = 32;

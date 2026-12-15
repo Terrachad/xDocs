@@ -3,7 +3,7 @@ import * as encoding from 'lib0/encoding';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
-import { CLOSE_EXPIRED, CLOSE_GONE, MESSAGE_AWARENESS, MESSAGE_SYNC, memoryStorage, SyncRoom, type Identity, type Peer, type Presence, type Role } from './room';
+import { CLOSE_EXPIRED, CLOSE_GONE, ENTRY_BYTES, MESSAGE_AWARENESS, MESSAGE_SYNC, memoryStorage, SyncRoom, type Identity, type Peer, type Presence, type Role } from './room';
 
 const SERVER = 'server';
 const later = () => Math.floor(Date.now() / 1000) + 600;
@@ -313,5 +313,66 @@ describe('a live room', () => {
     expect(woken.doc.getText('t').toString()).toBe('Written and not yet');
     b.doc.getText('t').insert(0, '> ');
     expect(a.text()).toBe('> Written and not yet');
+  });
+});
+
+describe('a room whose storage fails', () => {
+  it('keeps a batch storage turned down and writes it on the next try, and keeps saving after that', async () => {
+    const storage = memoryStorage();
+    const append = storage.append;
+    let refuse = 1;
+    storage.append = async (update) => {
+      if (refuse > 0) {
+        refuse -= 1;
+        throw new Error('storage unavailable');
+      }
+      await append(update);
+    };
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const room = new SyncRoom(storage);
+    await room.load();
+    const a = connect(room, 'Ada', 'edit');
+    a.doc.getText('t').insert(0, 'First');
+    await room.flush();
+    expect(storage.entries).toHaveLength(0);
+    a.doc.getText('t').insert(5, ' and second');
+    await room.flush();
+    const again = new SyncRoom(storage);
+    await again.load();
+    expect(again.doc.getText('t').toString()).toBe('First and second');
+    quiet.mockRestore();
+  });
+
+  it('writes an edit too big for one entry as a snapshot in parts', async () => {
+    const storage = memoryStorage();
+    const room = new SyncRoom(storage);
+    await room.load();
+    const a = connect(room, 'Ada', 'edit');
+    a.doc.getText('t').insert(0, 'x'.repeat(ENTRY_BYTES + 10));
+    await room.flush();
+    const again = new SyncRoom(storage);
+    await again.load();
+    expect(again.doc.getText('t').length).toBe(ENTRY_BYTES + 10);
+  });
+
+  it('keeps its log when a snapshot fails, and loses nothing', async () => {
+    const storage = memoryStorage();
+    storage.replace = async () => {
+      throw new Error('storage unavailable');
+    };
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const room = new SyncRoom(storage);
+    await room.load();
+    const a = connect(room, 'Ada', 'edit');
+    for (let k = 0; k < 125; k += 1) {
+      a.doc.getText('t').insert(k, 'a');
+      await room.flush();
+    }
+    a.doc.getText('t').insert(0, 'b');
+    await room.flush();
+    const again = new SyncRoom(storage);
+    await again.load();
+    expect(again.doc.getText('t').toString()).toBe('b' + 'a'.repeat(125));
+    quiet.mockRestore();
   });
 });

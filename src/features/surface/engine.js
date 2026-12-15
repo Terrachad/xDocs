@@ -7,7 +7,7 @@ import { confirmAction } from '@/lib/confirm';
 import { randomId } from '@/lib/ids';
 import { fileName, pageToMarkdown, wordCount } from './export';
 import { blocksFromHtml, blocksFromText } from './paste';
-import { applyChanges, diff, flatten, isKnown, unflatten } from './records';
+import { applyChanges, diff, flatten, isKnown, mergeRecord, unflatten } from './records';
 import { asRich, attrsForTyping, fromPlain, rangeHas, rangeValue, richLength, richText, safeHref, sliceRich } from './rich';
 import { colourFor, textChange } from './store';
 import { caretOnEdgeLine, caretRect, offsetAtPoint, offsetsIn, pointAt, renderRich, selectIn, showsRich } from './text-dom';
@@ -733,6 +733,11 @@ function initialDoc() {
   };
 }
 
+/** Where a page is now, by its slug: other people's pages coming and going move it in the list. */
+function pageIndexOf(slug) {
+  return pages.findIndex((page) => page.slug === slug);
+}
+
 function pageMarks(i) {
   const slug = pages[i].slug;
   if (!doc.pageMarks[slug]) doc.pageMarks[slug] = { ink: [], stickies: [], blocks: [] };
@@ -937,6 +942,7 @@ function deletePages(indexes) {
   store.group(() => {
     for (const page of gone) {
       store.dropText(textKey(page, 'title'));
+      store.dropText(textKey(page, 'meta'));
       for (const block of page.blocks) blockTextKeys(page, block).forEach((key) => store.dropText(key));
     }
     deletePageRecords(ids);
@@ -1003,9 +1009,16 @@ const owned = (key) => isKnown(key) && !parkedKeys.has(key);
 
 function commit() {
   const now = flatten(recordsDoc(doc), syncedRecords);
+  // Someone else may have changed a record since this screen last drew it (a move that arrived while this person
+  // was writing on the same sticky, say). Only the fields this person changed are written over theirs.
+  const merged = diff(syncedRecords, now, owned).map((change) => {
+    const current = storeRecords.get(change.key);
+    const after = mergeRecord(change.before, change.after, current);
+    return after === change.after ? change : { key: change.key, before: current, after };
+  });
   // A value the store already holds (an undo that has not been drawn yet, say) is never written again:
   // writing it would be a step of its own and would cost the redo after it.
-  const changes = diff(syncedRecords, now, owned).filter((change) => JSON.stringify(storeRecords.get(change.key)) !== JSON.stringify(change.after));
+  const changes = merged.filter((change) => JSON.stringify(storeRecords.get(change.key)) !== JSON.stringify(change.after));
   for (const [key, value] of syncedRecords) if (!now.has(key) && !owned(key)) now.set(key, value);
   syncedRecords = now;
   host.lastCommitSize = changes.length;
@@ -1026,7 +1039,7 @@ function newTextKeys(changes) {
     const [type, pageId, blockId] = change.key.split('/');
     const page = pages.find((entry) => entry.slug === pageId);
     if (!page) continue;
-    if (type === 'page') keys.push(textKey(page, 'title'));
+    if (type === 'page') keys.push(textKey(page, 'title'), textKey(page, 'meta'));
     else if (type === 'block' || type === 'row' || type === 'col') {
       const block = page.blocks.find((entry) => entry.id === blockId);
       if (block) keys.push(...blockTextKeys(page, block));
@@ -1042,8 +1055,12 @@ function onStoreChanges(changes) {
 }
 
 // Someone else's change waits while this person is mid-gesture or typing, then lands whole.
-// Writing on a page does not hold back other people's changes: the page redraws around the caret.
-const writingOnPage = () => Boolean(document.activeElement && document.activeElement.closest && document.activeElement.closest('.sheet'));
+// Writing a page's own words does not hold back other people's changes: the page redraws around the caret.
+// A note or a board's name on a page is redrawn whole, so writing on one waits like writing on the board.
+const writingOnPage = () => {
+  const active = document.activeElement;
+  return Boolean(active && active.closest && active.closest('.sheet') && active.closest('[data-text]'));
+};
 const busy = () =>
   Boolean(gesture || zoomGesture || (touch && touch.started) || mode === 'travel' || mode === 'zoom' || (isEditing() && !writingOnPage()));
 
@@ -1058,7 +1075,8 @@ function scheduleSync() {
     }
     const shared = unflatten(storeRecords);
     const nextPages = pagesFrom(shared.pages);
-    const outline = (list) => JSON.stringify(list.map((page) => [page.slug, page.meta]));
+    // Only pages coming or going count: a page's title and the line under it arrive as shared text.
+    const outline = (list) => JSON.stringify(list.map((page) => page.slug));
     const pagesChanged = outline(nextPages) !== outline(pages);
     // A page changing under someone who is reading waits until they are back on the board.
     if (pagesChanged && mode !== 'board') {
@@ -4470,12 +4488,18 @@ async function placeImages(files, screenPoint) {
   const at = toWorld(activeId, screenPoint.x, screenPoint.y);
   const step = BOARD.pasteOffsetPx / runtime(activeId).camera.z;
   const placed = [];
+  let refused = 0;
   for (const [k, file] of images.entries()) {
     try {
       const { blob, canvas, w, h } = await readImage(file);
-      // Images live with the surface on the server, so the shared board carries only their address.
-      // Without a server to take them they stay inside the board.
-      const src = (uploadImage && (await uploadImage(blob))) || canvas.toDataURL('image/webp', BOARD.imageQuality);
+      // Images live with the surface on the server, so the shared board carries only their address. Only
+      // without a server at all do they stay inside the board: one the server turned down is not placed,
+      // since everyone would download it inside the board, every time.
+      const src = uploadImage ? await uploadImage(blob) : canvas.toDataURL('image/webp', BOARD.imageQuality);
+      if (!src) {
+        refused += 1;
+        continue;
+      }
       const width = Math.min(layout.W * BOARD.imageWidth, w);
       const height = (width / w) * h;
       const item = { id: newId('g'), type: 'image', x: at.x - width / 2 + k * step, y: at.y - height / 2 + k * step, w: width, h: height, src };
@@ -4486,6 +4510,7 @@ async function placeImages(files, screenPoint) {
       // A file that is not a readable image is skipped.
     }
   }
+  if (refused) say(refused === 1 ? "That image couldn't be uploaded. Try again in a moment." : `${refused} images couldn't be uploaded. Try again in a moment.`);
   if (!placed.length) return;
   select(activeId, placed);
   commit();
@@ -4799,8 +4824,14 @@ let titleRenames = false;
 
 listen(window, 'pointermove', onPointerMove);
 listen(window, 'pointerup', onPointerUp);
+// The browser or the system took the pointer away (an edge swipe, a notification): a move half made goes back
+// to where it began, as it does when a second finger lands, so no screen shows something nobody saved.
 viewport.addEventListener('pointercancel', (event) => {
-  if (event.pointerType === 'touch') return;
+  if (gesture && gesture.type === 'group') {
+    clearTimeout(gesture.pressTimer);
+    if (gesture.moved) undoGroupMove(gesture);
+  }
+  if (event.pointerType === 'touch' && event.pointerId === drawingPointer) drawingPointer = null;
   gesture = null;
   hideGuides();
   viewport.classList.remove('is-panning');
@@ -6935,7 +6966,7 @@ const TABLE_ACTIONS = [
 ];
 
 function openTableMenu(i, block, place, box) {
-  tableFor = { i, block, place };
+  tableFor = { slug: pages[i].slug, blockId: block.id, place };
   tableMenu.replaceChildren(
     ...TABLE_ACTIONS.map(([action, label]) => {
       const item = element('button', `choice${action.startsWith('delete') ? ' is-danger' : ''}`);
@@ -6954,6 +6985,14 @@ function openTableMenu(i, block, place, box) {
   tableMenu.querySelector('button').focus({ preventScroll: true });
 }
 
+/** The table the menu was opened for, as it is now: someone else's change may have redrawn the page since. */
+function tableTarget() {
+  if (!tableFor) return null;
+  const i = pageIndexOf(tableFor.slug);
+  const block = i >= 0 ? pages[i].blocks.find((entry) => entry.id === tableFor.blockId) : null;
+  return block ? { i, block, place: tableFor.place } : null;
+}
+
 function closeTableMenu() {
   tableMenu.hidden = true;
   tableFor = null;
@@ -6961,8 +7000,9 @@ function closeTableMenu() {
 
 tableMenu.addEventListener('click', (event) => {
   const item = event.target.closest('[data-action]');
-  if (!item || !tableFor) return;
-  const { i, block, place } = tableFor;
+  const target = tableTarget();
+  if (!item || !target) return;
+  const { i, block, place } = target;
   closeTableMenu();
   const r = Math.max(0, place.r);
   const c = Math.max(0, place.c);
@@ -6985,7 +7025,7 @@ tableMenu.addEventListener('keydown', (event) => {
   } else if (event.key === 'Escape') {
     event.preventDefault();
     event.stopPropagation();
-    const target = tableFor;
+    const target = tableTarget();
     closeTableMenu();
     if (target) {
       const { block, place, i } = target;
@@ -7238,6 +7278,7 @@ function duplicatePage(i) {
   });
   store.group(() => {
     store.insertRich(`${id}/title`, 0, [[name]]);
+    if (metaOf(page)) store.insertRich(`${id}/meta`, 0, [[metaOf(page)]]);
     page.blocks.forEach((block, k) => {
       const copy = copies[k];
       if (block.kind === 'table') {
@@ -7254,7 +7295,7 @@ function duplicatePage(i) {
     });
     editPages((next) => {
       const at = next.pages.findIndex((entry) => entry.id === page.slug);
-      next.pages.splice(at + 1, 0, { id, title: name, meta: page.meta || '', blocks: copies });
+      next.pages.splice(at + 1, 0, { id, title: name, meta: metaOf(page), blocks: copies });
       const from = next.cards[page.slug] || { x: 0, y: 0 };
       next.cards[id] = { x: toThousandths(from.x + CANON * (1 + BOARD.gap)), y: from.y };
     });
@@ -8037,23 +8078,36 @@ function selectPageMark(i, id, { add = false } = {}) {
   buildToolbar(currentTools());
 }
 
+// Words written on a page's note or board name go to the one that is there when the writing ends, found by
+// its id, since someone else's change may have redrawn the page in the meantime.
 function editPageSticky(i, sticky) {
+  const slug = pages[i].slug;
   const el = sheetEls[i].querySelector(`.page-sticky[data-id="${sticky.id}"] .page-sticky-text`);
   editText(el, (text) => {
-    if (!text) {
-      deletePageMark(i, sticky.id);
+    const at = pageIndexOf(slug);
+    const current = at >= 0 && pageMarks(at).stickies.find((entry) => entry.id === sticky.id);
+    if (!current) {
+      if (text) say('That note was deleted while you wrote on it.');
       return;
     }
-    sticky.text = text;
+    if (!text) {
+      deletePageMark(at, sticky.id);
+      return;
+    }
+    current.text = text;
     commit();
   });
 }
 
 function editBlockTitle(i, block) {
+  const slug = pages[i].slug;
   const el = sheetEls[i].querySelector(`.board-block[data-id="${block.id}"] .board-block-title`);
   editText(el, (text) => {
-    block.title = text;
-    doc.spaces[block.space].title = text;
+    const at = pageIndexOf(slug);
+    const current = at >= 0 && pageMarks(at).blocks.find((entry) => entry.id === block.id);
+    if (!current) return;
+    current.title = text;
+    if (doc.spaces[current.space]) doc.spaces[current.space].title = text;
     commit();
   });
 }
@@ -8266,6 +8320,9 @@ listen(window, 'keydown', (event) => {
     } else if (key === 'x') {
       if (copySelection()) {
         event.preventDefault();
+        // Cut takes away only what it copied. Pages are never in a copy, so picked pages stay, unpicked.
+        if (selection && selection.page === undefined && selectedCards().length)
+          select(selection.space, selection.ids.filter((id) => !id.startsWith('card:')));
         deleteSelection();
       }
     } else if (key === 'v') {

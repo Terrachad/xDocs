@@ -206,3 +206,38 @@ test('a board moved away and back lands where it was made, and a move lines up w
   await page.mouse.up();
   expect(Math.round((await sticky.boundingBox())!.y)).toBe(start.y);
 });
+
+test('cut takes the things it copied and leaves picked pages where they are', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(page);
+  await page.keyboard.press('n');
+  await expect(page.locator('.card')).toHaveCount(1);
+  await page.keyboard.press('s');
+  await page.mouse.click(300, 700);
+  await page.keyboard.type('Cut me');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Control+x');
+  await expect(stickies(page)).toHaveCount(0);
+  await expect(page.locator('.card')).toHaveCount(1);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(stickies(page)).toHaveText(['Cut me']);
+  await expect(page.locator('.card')).toHaveCount(1);
+});
+
+test('an image the server turns down is not placed, and the board says so', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(page);
+  await page.route('**/api/surfaces/*/images', (route) => route.fulfill({ status: 503, body: '' }));
+  const picked = page.waitForEvent('filechooser');
+  await page.keyboard.press('i');
+  await (await picked).setFiles('e2e/fixtures/gradient.png');
+  await expect(page.getByRole('status')).toHaveText("That image couldn't be uploaded. Try again in a moment.");
+  await expect(page.locator('.world .image')).toHaveCount(0);
+});

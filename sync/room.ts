@@ -50,6 +50,10 @@ const writes = (role: Role) => role === 'owner' || role === 'edit';
 const FLUSH_MS = 750;
 /** After this many entries, the room writes one snapshot in their place. */
 const COMPACT_AFTER = 120;
+/** The most one entry may hold. A snapshot is written in parts of this size, so a bigger edit goes into one. */
+export const ENTRY_BYTES = 1_000_000;
+/** Waits before writing again after storage turned a write down, the last one repeating. */
+const RETRY_MS = [1_000, 5_000, 30_000];
 const LOADING = Symbol('loading');
 /** Presence handed back after a rest: taken in, but sent to nobody, since everyone still has it. */
 const RESTORING = Symbol('restoring');
@@ -86,6 +90,7 @@ export class SyncRoom {
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private flushing: Promise<void> = Promise.resolve();
   private entries = 0;
+  private failures = 0;
   private loading: Promise<void> | null = null;
   private removed = false;
 
@@ -268,17 +273,44 @@ export class SyncRoom {
       if (!this.pending.length || this.removed) return;
       const update = Y.mergeUpdates(this.pending);
       this.pending = [];
-      await this.storage.append(update);
-      this.entries += 1;
-      if (this.entries > COMPACT_AFTER) await this.writeSnapshot();
+      try {
+        // An edit too big for one entry (a long paste, say) goes into a snapshot, which is stored in parts.
+        if (update.length > ENTRY_BYTES) await this.writeSnapshot();
+        else {
+          await this.storage.append(update);
+          this.entries += 1;
+        }
+        this.failures = 0;
+      } catch (error) {
+        // Nothing is dropped: the batch goes back ahead of anything newer and is written again shortly.
+        this.pending.unshift(update);
+        this.failures += 1;
+        console.error(`room: a write failed (${this.failures} in a row), trying again`, error);
+        const wait = RETRY_MS[Math.min(this.failures, RETRY_MS.length) - 1]!;
+        this.flushTimer ??= setTimeout(() => {
+          this.flushTimer = null;
+          void this.flush();
+        }, wait);
+        return;
+      }
+      if (this.entries > COMPACT_AFTER) await this.snapshotOrKeepLog();
     });
     return this.flushing;
   }
 
   async compact(): Promise<void> {
     await this.flush();
-    this.flushing = this.flushing.then(() => (this.removed || this.entries <= 1 ? undefined : this.writeSnapshot()));
+    this.flushing = this.flushing.then(() => (this.removed || this.entries <= 1 ? undefined : this.snapshotOrKeepLog()));
     return this.flushing;
+  }
+
+  /** A snapshot only tidies the log, so when storage turns one down the log stays as it is and nothing is lost. */
+  private async snapshotOrKeepLog() {
+    try {
+      await this.writeSnapshot();
+    } catch (error) {
+      console.error('room: a snapshot failed, keeping the log', error);
+    }
   }
 
   private async writeSnapshot() {

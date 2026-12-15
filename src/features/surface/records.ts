@@ -69,6 +69,9 @@ function keptInOrder(values: (number | undefined)[], ids: string[]): Set<number>
   return kept;
 }
 
+/** The closest two neighbours' orders may come before the run between them is spaced out again. */
+const MIN_ORDER_GAP = 1e-6;
+
 /**
  * Drawing order for a list. Each item keeps the order it had in `previous` wherever it can, so moving
  * or removing one item rewrites only that item, never its neighbours.
@@ -92,7 +95,7 @@ function ordersFor(ids: string[], keyOf: (id: string) => string, previous?: Reco
     lastKept = i;
     gap = false;
   }
-  const orders = new Array<number>(ids.length);
+  const orders = new Array<number | undefined>(ids.length);
   ids.forEach((_, i) => {
     if (kept.has(i)) orders[i] = old[i]!;
   });
@@ -101,11 +104,18 @@ function ordersFor(ids: string[], keyOf: (id: string) => string, previous?: Reco
     let j = i;
     while (j < ids.length && orders[j] === undefined) j += 1;
     const low = i > 0 ? orders[i - 1]! : (orders[j] ?? 1) - 1;
+    // Halving one gap again and again runs out of room after a few dozen insertions. When the values either
+    // side are too close to keep the new items apart, the items after them take new values too, until there is
+    // room: a short run is rewritten once in a while, and the rest of the list keeps its values.
+    while (j < ids.length && (orders[j]! - low) / (j - i + 1) < MIN_ORDER_GAP) {
+      orders[j] = undefined;
+      while (j < ids.length && orders[j] === undefined) j += 1;
+    }
     const high = j < ids.length ? orders[j]! : low + (j - i) + 1;
     for (let k = i; k < j; k += 1) orders[k] = low + ((high - low) * (k - i + 1)) / (j - i + 1);
     i = j - 1;
   }
-  return orders;
+  return orders as number[];
 }
 
 export function flatten(doc: SurfaceDoc, previous?: Records): Records {
@@ -234,3 +244,21 @@ export function applyChanges(records: Records, changes: Change[], direction: 'fo
 
 export const invert = (changes: Change[]): Change[] =>
   [...changes].reverse().map(({ key: recordKey, before, after }) => ({ key: recordKey, before: after, after: before }));
+
+const isObject = (value: Json | undefined): value is JsonObject => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * One person's edit of a record, put on the record as it is now. The fields they changed since `base` take their
+ * value; every other field keeps the value it has now, so a change someone else made meanwhile (a move while
+ * this person was writing, say) stays. Anything that is not a field-by-field record is theirs whole.
+ */
+export function mergeRecord(base: Json | undefined, mine: Json | undefined, now: Json | undefined): Json | undefined {
+  if (!isObject(base) || !isObject(mine) || !isObject(now) || same(base, now)) return mine;
+  const merged: JsonObject = { ...now };
+  for (const field of new Set([...Object.keys(base), ...Object.keys(mine)])) {
+    if (same(base[field], mine[field])) continue;
+    if (mine[field] === undefined) delete merged[field];
+    else merged[field] = mine[field]!;
+  }
+  return merged;
+}
