@@ -318,6 +318,15 @@ test('the eraser takes the lines it passes over as one step, tape goes on in a s
   await expect(inks).toHaveCount(0);
   await page.keyboard.press('Control+z');
   await expect(inks).toHaveCount(3);
+
+  // Stickers on the surface's own board: all thirteen to choose from, and one placed lands with its pop.
+  await page.keyboard.press('k');
+  const picks = page.locator('.toolbar .sticker-pick:visible, .tool-tray .sticker-pick:visible');
+  await expect(picks).toHaveCount(13);
+  await picks.filter({ has: page.locator('svg') }).nth(9).click();
+  await page.mouse.click(1200, 300);
+  await expect(page.locator('.world > .sticker')).toHaveCount(1);
+  await expect(page.locator('.world > .sticker')).toHaveAttribute('aria-label', 'Party');
 });
 
 test('a colour picked in black and white keeps the look, and the wheel gives any colour, to a pick and to a tool', async ({ page }) => {
@@ -397,4 +406,60 @@ test('the ⋯ menu opens and closes from its button, closes on a press outside i
   await expect(menu.getByRole('menuitemcheckbox', { name: /Colour/ })).toHaveAttribute('aria-checked', 'true');
   await page.mouse.click(700, 450);
   await expect(menu).toBeHidden();
+});
+
+test('a FigJam link shows the board live, double-click works in it, and a copied board lands as one step', async ({ page }) => {
+  // Figma itself stays out of the test: its embed and the app's reading of a board are stood in for.
+  await page.route('https://embed.figma.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<p>FigJam stand-in</p>' }));
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(page);
+  const link = 'https://www.figma.com/board/BAZsTPbh6W1r66Bdo/Team-retro';
+  await page.mouse.move(800, 400);
+  await page.evaluate((text) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', text);
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data }));
+  }, link);
+  const card = page.locator('.world > .embed');
+  await expect(card).toHaveCount(1);
+  await expect(card.locator('.embed-title')).toHaveText('Team retro');
+  await expect(card.locator('iframe')).toHaveAttribute('src', 'https://embed.figma.com/board/BAZsTPbh6W1r66Bdo?embed-host=xdocs&footer=false');
+  await card.dblclick();
+  await expect(card).toHaveClass(/is-live/);
+  await page.mouse.click(300, 700);
+  await expect(card).not.toHaveClass(/is-live/);
+
+  // No Figma token on the server: copying says so and leaves the board as it is.
+  const more = page.getByRole('button', { name: 'More', exact: true });
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Copy a FigJam board here' }).click();
+  await page.getByLabel('FigJam board link').fill(link);
+  await page.getByRole('button', { name: 'Copy it here' }).click();
+  await expect(page.getByRole('status')).toContainText('needs a Figma token');
+
+  await page.route('**/api/surfaces/*/figjam', (route) =>
+    route.fulfill({
+      json: {
+        name: 'Team retro',
+        items: [
+          { kind: 'sticky', id: '1:2', x: 0, y: 0, w: 240, h: 240, text: 'Went well', colour: 'mint' },
+          { kind: 'shape', id: '1:3', x: 400, y: 0, w: 200, h: 200, text: 'Decide', shape: 'diamond', colour: 'sky' },
+          { kind: 'link', id: '1:5', from: '1:2', to: '1:3', style: 'elbow', text: '' },
+        ],
+      },
+    }),
+  );
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Copy a FigJam board here' }).click();
+  await page.getByLabel('FigJam board link').fill(link);
+  await page.getByRole('button', { name: 'Copy it here' }).click();
+  await expect(stickies(page)).toHaveText(['Went well']);
+  await expect(page.locator('.world .marks .shape')).toHaveCount(1);
+  await expect(page.locator('.world .marks .link')).toHaveCount(1);
+  await expect(page.getByRole('status')).toContainText('3 things from “Team retro”');
+  await page.keyboard.press('Control+z');
+  await expect(stickies(page)).toHaveCount(0);
+  await expect(card).toHaveCount(1);
 });

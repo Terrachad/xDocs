@@ -3906,3 +3906,88 @@ html.kind-phone .surface-offline {
   outline: none;
   border-bottom-color: var(--board-fg);
 }
+
+/* A FigJam board, live: a card with its name above the board itself. Until double-clicked a cover keeps the
+   pointer for the board around it; once live, the frame has it. */
+.embed {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: calc(1px / var(--z)) solid var(--panel-line);
+  border-radius: calc(var(--page-w) * 0.012);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
+}
+
+.embed-head {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--page-w) * 0.024);
+  padding: calc(var(--page-w) * 0.03) calc(var(--page-w) * 0.04);
+  color: var(--board-fg);
+  font: 500 calc(var(--page-w) * 0.045) / 1 var(--text);
+  white-space: nowrap;
+}
+
+.embed-kind {
+  color: var(--board-muted);
+}
+
+.embed-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.embed-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+  pointer-events: none;
+}
+
+.embed-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: end center;
+  padding-bottom: calc(var(--page-w) * 0.05);
+}
+
+.embed-hint {
+  padding: calc(var(--page-w) * 0.02) calc(var(--page-w) * 0.035);
+  border-radius: calc(var(--page-w) * 0.02);
+  background: var(--panel-bg);
+  color: var(--board-fg);
+  font: 500 calc(var(--page-w) * 0.04) / 1 var(--text);
+  opacity: 0;
+  transition: opacity var(--hover-ms) var(--hover-curve);
+}
+
+html.tool-select .embed {
+  cursor: grab;
+}
+
+@media (hover: hover) {
+  .embed:hover .embed-hint {
+    opacity: 1;
+  }
+}
+
+.embed.is-live .embed-frame {
+  pointer-events: auto;
+}
+
+.embed.is-live .embed-cover {
+  display: none;
+}
+
+.embed.is-selected {
+  outline: calc(1.5px / var(--z)) solid var(--board-fg);
+  outline-offset: calc(4px / var(--z));
+}

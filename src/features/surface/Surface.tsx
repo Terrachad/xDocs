@@ -34,6 +34,13 @@ const FAILURES: Record<'offline' | Lost, string> = {
   outdated: 'xDocs has been updated. Reload the page to keep working.',
 };
 
+/** Reads a FigJam board through the app, which holds the Figma token; the answer says what went wrong, if anything. */
+async function readFigJam(surfaceId: string, url: string) {
+  const response = await fetch(`/api/surfaces/${surfaceId}/figjam`, { method: 'POST', body: JSON.stringify({ url }), headers: { 'content-type': 'application/json' } });
+  const answer = (await response.json().catch(() => ({}))) as { error?: string; name?: string; items?: object[]; more?: boolean };
+  return { ok: response.ok, ...answer };
+}
+
 /** Puts an image with its surface on the server, and gives the address it is served from. */
 async function uploadImage(surfaceId: string, image: Blob): Promise<string | null> {
   const response = await fetch(`/api/surfaces/${surfaceId}/images`, { method: 'POST', body: image, headers: { 'content-type': image.type } }).catch(() => null);
@@ -148,6 +155,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
         surfaceId: id,
         canComment,
         uploadImage: (image: Blob) => uploadImage(id, image),
+        readFigJam: (url: string) => readFigJam(id, url),
         store,
         readOnly,
         canRename: canShare,

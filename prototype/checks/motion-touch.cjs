@@ -56,6 +56,7 @@ async function pinch(cdp, cx, cy, fromGap, toGap, steps = 12) {
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.goto(URL);
     await page.waitForFunction(() => !document.documentElement.classList.contains('is-loading'));
+    await page.waitForSelector('.card[data-index="1"]', { timeout: 20000 });
     await page.waitForTimeout(500);
     const cdp = await ctx.newCDPSession(page);
     const card = await page.evaluate(() => { const r = document.querySelector('.card[data-index="1"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 3 }; });

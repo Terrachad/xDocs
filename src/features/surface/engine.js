@@ -3,7 +3,8 @@
 // What it draws is kept in `store` (see store.ts) as flat records, so several people can edit at once.
 
 import { locateQuote, textAnchor } from '@/lib/anchors';
-import { confirmAction } from '@/lib/confirm';
+import { askText, confirmAction } from '@/lib/confirm';
+import { figJamEmbed, figJamLink } from '@/lib/figjam';
 import { randomId } from '@/lib/ids';
 import { fileName, pageToMarkdown, wordCount } from './export';
 import { blocksFromHtml, blocksFromText } from './paste';
@@ -24,13 +25,14 @@ import { caretOnEdgeLine, caretRect, offsetAtPoint, offsetsIn, pointAt, renderRi
  *   canComment?: boolean,
  *   surfaceId?: string | null,
  *   uploadImage?: ((image: Blob) => Promise<string | null>) | null,
+ *   readFigJam?: ((url: string) => Promise<{ ok: boolean, error?: string, name?: string, items?: object[], more?: boolean }>) | null,
  *   canRename?: boolean,
  *   onRename?: (name: string) => Promise<string | null>,
  *   onChange?: (doc: object) => void,
  *   goHome?: (() => void) | null,
  * }} options
  */
-export function mountSurface(host, { pages: seedPages, board: seedBoard = null, title, markup, store, readOnly = false, canComment = false, surfaceId = null, uploadImage = null, canRename = false, onRename = async () => null, onChange = () => {}, goHome = null }) {
+export function mountSurface(host, { pages: seedPages, board: seedBoard = null, title, markup, store, readOnly = false, canComment = false, surfaceId = null, uploadImage = null, readFigJam = null, canRename = false, onRename = async () => null, onChange = () => {}, goHome = null }) {
 let pages = [];
 let destroyed = false;
 const cleanups = [];
@@ -100,6 +102,11 @@ const BOARD = {
   guideArmPx: 4,
   // How close, on screen, a moved thing has to come to a guide line or its own start before it snaps there.
   snapPx: 6,
+  // A FigJam board shown live: its width against the board's, and its height against its width.
+  embedWidth: 1.6,
+  embedAspect: 0.62,
+  // The space left between what is on the board and something new set beside it.
+  clearGap: 0.25,
   // How far from the pointer, on screen, the eraser reaches.
   eraserPx: 12,
   // A tape shorter than this on screen is a slip, not a strip.
@@ -278,7 +285,7 @@ const STICKERS = {
   eyes: { label: 'Looking', art: '<ellipse cx="16" cy="24" rx="9" ry="12.5" fill="#fff" stroke="#141414" stroke-width="2.5"/><ellipse cx="32" cy="24" rx="9" ry="12.5" fill="#fff" stroke="#141414" stroke-width="2.5"/><circle cx="19" cy="27" r="4" fill="#141414"/><circle cx="35" cy="27" r="4" fill="#141414"/>' },
   rocket: { label: 'Ship it', art: '<path d="M24 5c6 4.5 9 11.5 9 19.5V32H15v-7.5C15 16.5 18 9.5 24 5z" fill="#fff" stroke="#141414" stroke-width="2.5" stroke-linejoin="round"/><path d="M15 24.5 9 31v5l6-4zM33 24.5l6 6.5v5l-6-4z" fill="#ff5d73" stroke="#141414" stroke-width="2.5" stroke-linejoin="round"/><circle cx="24" cy="19" r="4" fill="#4fb3ff" stroke="#141414" stroke-width="2.5"/><path d="M19.5 32h9l-1.5 6-3 4-3-4z" fill="#ff8c42" stroke="#141414" stroke-width="2.5" stroke-linejoin="round"/>' },
 };
-const RESIZABLE = new Set(['sticky', 'shape', 'section', 'board', 'image', 'sticker']);
+const RESIZABLE = new Set(['sticky', 'shape', 'section', 'board', 'image', 'sticker', 'embed']);
 const CONNECTABLE = new Set(['sticky', 'shape', 'text', 'board', 'image', 'sticker']);
 const SHAPE_KINDS = ['rect', 'rounded', 'ellipse', 'diamond', 'triangle', 'slant'];
 const CONNECTOR_STYLES = ['elbow', 'curve', 'straight'];
@@ -1544,6 +1551,20 @@ function parts(spaceId, item) {
       p.el.addEventListener('animationend', () => p.el.classList.remove('is-placing'), { once: true });
     }
     rt.world.append(p.el);
+  } else if (item.type === 'embed') {
+    // A FigJam board, live. It waits under a cover until double-clicked, so a drag over it moves the card and a
+    // scroll over it moves the board; double-click, and the board inside takes the pointer until a press outside.
+    p.el = element('div', 'embed');
+    const head = element('div', 'embed-head');
+    head.append(element('span', 'embed-kind', 'FigJam'), element('span', 'embed-title'));
+    const frame = element('iframe', 'embed-frame');
+    frame.loading = 'lazy';
+    frame.allowFullscreen = true;
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    const cover = element('div', 'embed-cover');
+    cover.append(element('span', 'embed-hint', 'Double-click to work in it'));
+    p.el.append(head, frame, cover);
+    rt.world.append(p.el);
   } else if (item.type === 'image') {
     p.el = element('div', 'image');
     const img = element('img');
@@ -1636,6 +1657,15 @@ function renderItem(spaceId, item) {
       p.el.setAttribute('aria-label', sticker.label);
       p.el.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${sticker.art}</svg>`;
     }
+  } else if (item.type === 'embed') {
+    p.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
+    p.el.style.width = `${item.w}px`;
+    p.el.style.height = `${item.h}px`;
+    p.el.querySelector('.embed-title').textContent = item.title || 'FigJam board';
+    const frame = p.el.querySelector('.embed-frame');
+    const src = figJamEmbed(item.url || '') || 'about:blank';
+    if (frame.getAttribute('src') !== src) frame.setAttribute('src', src);
+    frame.title = item.title || 'FigJam board';
   } else if (item.type === 'image') {
     p.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
     p.el.style.width = `${item.w}px`;
@@ -2624,7 +2654,7 @@ function buildToolbar(set) {
       toolbar.append(button);
     }
   }
-  if (tool === 'sticker' && set === SPACE_TOOLS) {
+  if (tool === 'sticker' && (set === SPACE_TOOLS || set === ROOT_TOOLS)) {
     const tray = element('div', 'swatches stickers');
     tray.setAttribute('role', 'group');
     tray.setAttribute('aria-label', 'Stickers');
@@ -3395,7 +3425,8 @@ viewport.addEventListener('dblclick', (event) => {
   const node = event.target.closest('[data-item]');
   if (!node || node.dataset.space !== activeId) return;
   const item = findItem(activeId, node.dataset.item);
-  if (item && item.type !== 'ink') editItem(activeId, item);
+  if (item && item.type === 'embed') goLive(node);
+  else if (item && item.type !== 'ink') editItem(activeId, item);
 });
 
 function membersOf(spaceId, section) {
@@ -4761,11 +4792,16 @@ function selectAll() {
   select(activeId, ids);
 }
 
+// Undo or redo pressed while the view glides across the board waits for it to land, rather than being lost.
+let gliding = false;
+let stepAfterGlide = null;
+
 function animateCamera(target) {
   if (mode !== 'board') return;
   const rt = runtime(activeId);
   const from = { ...rt.camera };
   mode = 'travel';
+  gliding = true;
   animate(MOTION.settleMinMs + 120, MOTION.settle, (p) => {
     rt.camera = cameraBetween(from, target, p);
     applyCamera(activeId);
@@ -4773,6 +4809,11 @@ function animateCamera(target) {
     rt.camera = { ...target };
     applyCamera(activeId);
     mode = 'board';
+    gliding = false;
+    const step = stepAfterGlide;
+    stepAfterGlide = null;
+    if (step === 'undo') undo();
+    else if (step === 'redo') redo();
   });
 }
 
@@ -4790,12 +4831,14 @@ function fitView() {
 }
 
 function undo() {
+  if (gliding) stepAfterGlide = 'undo';
   if (mode === 'travel' || mode === 'zoom' || viewOnly) return;
   commit();
   store.undo();
 }
 
 function redo() {
+  if (gliding) stepAfterGlide = 'redo';
   if (mode === 'travel' || mode === 'zoom' || viewOnly) return;
   commit();
   store.redo();
@@ -4946,7 +4989,9 @@ listen(window, 'paste', (event) => {
   const files = [...(event.clipboardData?.files || [])].filter((file) => file.type.startsWith('image/'));
   event.preventDefault();
   pastePending = false;
+  const text = (event.clipboardData?.getData('text/plain') || '').trim();
   if (files.length) placeImages(files, pointerAt || { x: layout.vw / 2, y: layout.vh / 2 });
+  else if (figJamLink(text)) placeFigJamEmbed(text, null, pointerAt || undefined);
   else paste();
 });
 
@@ -4974,6 +5019,128 @@ zoomControl.addEventListener('click', (event) => {
 
 function searchableText(item) {
   return [item.text, item.label, item.title].filter(Boolean).join(' ');
+}
+
+// ---- FigJam ----------------------------------------------------------------------------------------
+// A FigJam board shows on the board live, from its link (pasted, or from the ⋯ menu), or comes across as xDocs'
+// own stickies, shapes, text, sections, lines and tape (with a Figma token on the server).
+
+/** FigJam's default sticky, in its own units: the size an xDocs sticky stands for when a board comes across. */
+const FIGJAM_STICKY = 240;
+
+/**
+ * Where something new this size goes near a point: there, when that covers nothing already on the board; else just
+ * to the right of everything on it, level with the point. The pick that follows brings it into view.
+ */
+function clearSpot(x, y, w, h) {
+  const rects = spaceData(activeId).items.filter((it) => it.type !== 'link').map((it) => itemRect(activeId, it));
+  if (activeId === ROOT) doc.cards.forEach((_, i) => rects.push(cardRect(i)));
+  const covers = rects.some((r) => r.x < x + w && x < r.x + r.w && r.y < y + h && y < r.y + r.h);
+  if (!covers) return { x, y };
+  return { x: Math.max(...rects.map((r) => r.x + r.w)) + layout.W * BOARD.clearGap, y };
+}
+
+function placeFigJamEmbed(url, title, screenPoint = { x: layout.vw / 2, y: layout.vh / 2 }) {
+  const w = layout.W * BOARD.embedWidth;
+  const h = w * BOARD.embedAspect;
+  const at = toWorld(activeId, screenPoint.x, screenPoint.y);
+  const spot = clearSpot(at.x - w / 2, at.y - h / 2, w, h);
+  const item = addItem({ id: newId('j'), type: 'embed', url, title: title || figJamLink(url)?.name || 'FigJam board', x: spot.x, y: spot.y, w, h });
+  select(activeId, item.id);
+  if (spot.x !== at.x - w / 2) flyTo({ x: spot.x, y: spot.y, w, h });
+  return item;
+}
+
+function goLive(el) {
+  for (const live of host.querySelectorAll('.embed.is-live')) if (live !== el) live.classList.remove('is-live');
+  el.classList.add('is-live');
+}
+listen(
+  document,
+  'pointerdown',
+  (event) => {
+    for (const live of host.querySelectorAll('.embed.is-live')) if (!live.contains(event.target)) live.classList.remove('is-live');
+  },
+  true,
+);
+
+/** A board's things from FigJam, placed in the middle of the view at xDocs' scale, as one step to undo. */
+function placeFigJam(items) {
+  const things = items.filter((it) => it.kind !== 'link');
+  if (!things.length) return 0;
+  const left = Math.min(...things.map((t) => t.x));
+  const top = Math.min(...things.map((t) => t.y));
+  const right = Math.max(...things.map((t) => t.x + t.w));
+  const bottom = Math.max(...things.map((t) => t.y + t.h));
+  const scale = (layout.W * BOARD.stickySize) / FIGJAM_STICKY;
+  const centre = toWorld(activeId, layout.vw / 2, layout.vh / 2);
+  const spot = clearSpot(centre.x - ((right - left) * scale) / 2, centre.y - ((bottom - top) * scale) / 2, (right - left) * scale, (bottom - top) * scale);
+  const ox = spot.x;
+  const oy = spot.y;
+  const at = (t) => ({ x: ox + (t.x - left) * scale, y: oy + (t.y - top) * scale, w: t.w * scale, h: t.h * scale });
+  const ids = new Map();
+  const made = [];
+  // Sections first, so they sit under what is in them.
+  for (const t of [...things.filter((it) => it.kind === 'section'), ...things.filter((it) => it.kind !== 'section')]) {
+    const r = at(t);
+    let item = null;
+    if (t.kind === 'sticky') item = { id: newId('s'), type: 'sticky', x: r.x, y: r.y, size: Math.max(r.w, r.h), text: t.text, color: t.colour || 'lemon' };
+    else if (t.kind === 'shape') item = { id: newId('r'), type: 'shape', shape: t.shape, x: r.x, y: r.y, w: r.w, h: r.h, text: t.text, color: t.colour || 'sky' };
+    else if (t.kind === 'text') item = { id: newId('t'), type: 'text', x: r.x, y: r.y, text: t.text };
+    else if (t.kind === 'section') item = { id: newId('f'), type: 'section', x: r.x, y: r.y, w: r.w, h: r.h, label: t.title, color: t.colour || 'mint' };
+    else if (t.kind === 'tape') {
+      const across = r.w >= r.h;
+      const points = across ? [[r.x, r.y + r.h / 2], [r.x + r.w, r.y + r.h / 2]] : [[r.x + r.w / 2, r.y], [r.x + r.w / 2, r.y + r.h]];
+      item = { id: newId('k'), type: 'ink', kind: 'tape', points, color: t.colour || 'lemon' };
+    }
+    if (!item) continue;
+    ids.set(t.id, item.id);
+    made.push(item);
+  }
+  for (const link of items.filter((it) => it.kind === 'link')) {
+    if (ids.has(link.from) && ids.has(link.to)) made.push({ id: newId('l'), type: 'link', style: link.style, from: { item: ids.get(link.from) }, to: { item: ids.get(link.to) }, label: link.text });
+  }
+  spaceData(activeId).items.push(...made);
+  renderSpace(activeId);
+  commit();
+  select(activeId, made.filter((it) => it.type !== 'link').map((it) => it.id));
+  updateChrome();
+  flyTo({ x: ox, y: oy, w: (right - left) * scale, h: (bottom - top) * scale });
+  return made.length;
+}
+
+const FIGJAM_SAYS = {
+  'no-token': 'Copying a FigJam board needs a Figma token on the server. Show it live instead, from ⋯.',
+  'not-shared': "That board isn't open to the Figma account this server reads with.",
+  'not-a-board': "That isn't a FigJam board's link.",
+  busy: 'Figma is busy. Try again in a minute.',
+};
+
+async function askFigJam(copy) {
+  const url = await askText({
+    title: copy ? 'Copy a FigJam board here' : 'Show a FigJam board',
+    body: copy ? 'Its stickies, shapes, text, sections, lines and tape come across as this board’s own, in one step.' : 'It shows live on this board; double-click it to work in it.',
+    label: 'FigJam board link',
+    placeholder: 'https://www.figma.com/board/…',
+    confirm: copy ? 'Copy it here' : 'Show it',
+  });
+  if (!url) return;
+  if (!figJamLink(url)) {
+    say(FIGJAM_SAYS['not-a-board']);
+    return;
+  }
+  if (!copy) {
+    placeFigJamEmbed(url);
+    return;
+  }
+  say('Reading the board from FigJam…');
+  const answer = readFigJam ? await readFigJam(url).catch(() => ({ ok: false, error: 'unreachable' })) : { ok: false, error: 'no-token' };
+  if (!answer.ok) {
+    say(FIGJAM_SAYS[answer.error] || "FigJam couldn't be reached. Try again in a moment.");
+    return;
+  }
+  const count = placeFigJam(answer.items || []);
+  say(count ? `${count} ${count === 1 ? 'thing' : 'things'} from “${answer.name || 'FigJam'}”${answer.more ? ', the first 400' : ''}` : 'That board has nothing to copy yet.');
 }
 
 function searchMatches(query) {
@@ -7618,6 +7785,7 @@ function openPageMenu() {
     : [
         ...(titleRenames && activeId === ROOT ? [['rename', 'Rename the surface']] : []),
         ['search', 'Search this board'],
+        ...(viewOnly ? [] : [['figjam-show', 'Show a FigJam board'], ['figjam-copy', 'Copy a FigJam board here']]),
         ...(fine ? [['keys', 'Keyboard shortcuts']] : []),
       ];
   // On the narrowest header Comments waits in here.
@@ -7762,6 +7930,10 @@ pageMenu.addEventListener('click', async (event) => {
   }
   if (action === 'keys') {
     keysDialog.showModal();
+    return;
+  }
+  if (action === 'figjam-show' || action === 'figjam-copy') {
+    askFigJam(action === 'figjam-copy');
     return;
   }
   if (!page) return;
