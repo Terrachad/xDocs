@@ -36,7 +36,7 @@ const ACTIVE = `[...document.querySelectorAll('.viewport > .world')].find((w) =>
   const image = await q(`(() => { const el = w.querySelector(':scope > .image'); if (!el) return null; const r = el.getBoundingClientRect(); return { w: r.width, h: r.height, x: r.x, y: r.y, selected: el.classList.contains('is-selected') }; })()`);
   check('an image from the files lands on the board, selected', Boolean(image && image.selected && image.w > 100), image);
 
-  await page.keyboard.press('e');
+  await page.keyboard.press('k');
   const picks = await page.evaluate(() => document.querySelectorAll('.toolbar .sticker-pick').length);
   await page.click('.toolbar .sticker-pick[data-sticker="heart"]');
   await page.mouse.click(image.x + image.w + 120, image.y + 80);
@@ -45,7 +45,7 @@ const ACTIVE = `[...document.querySelectorAll('.viewport > .world')].find((w) =>
   await page.click('.toolbar .sticker-pick[data-sticker="check"]');
   await page.mouse.click(image.x + 60, image.y + image.h + 90);
   const stickers = await q(`w.querySelectorAll(':scope > .sticker').length`);
-  check('the sticker tool offers eight stickers and stamps several', picks === 8 && stickers === 3, { picks, stickers });
+  check('the sticker tool offers thirteen stickers and stamps several', picks === 13 && stickers === 3, { picks, stickers });
   await page.keyboard.press('Escape');
 
   const before = await q(`(() => { const r = w.querySelector(':scope > .image').getBoundingClientRect(); return r.width / r.height; })()`);

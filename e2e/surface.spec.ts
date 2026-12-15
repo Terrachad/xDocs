@@ -241,3 +241,160 @@ test('an image the server turns down is not placed, and the board says so', asyn
   await expect(page.getByRole('status')).toHaveText("That image couldn't be uploaded. Try again in a moment.");
   await expect(page.locator('.world .image')).toHaveCount(0);
 });
+
+test('the grid shows everywhere or only around what moves, kept per browser, and the hand moves the board, not what is on it', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: /^Brainstorm/ }).click();
+  await ready(page);
+  const grid = page.locator('.zoom-control [data-zoom="grid"]');
+  const guides = page.locator('.guides');
+  await expect(grid).toHaveAttribute('aria-pressed', 'false');
+  await grid.click();
+  await expect(grid).toHaveAttribute('aria-pressed', 'true');
+  await expect(guides).toHaveClass(/is-everywhere/);
+  await page.reload();
+  await ready(page);
+  await expect(guides).toHaveClass(/is-everywhere/);
+  await page.keyboard.press('Shift+G');
+  await expect(grid).toHaveAttribute('aria-pressed', 'false');
+  await expect(guides).not.toHaveClass(/is-everywhere/);
+
+  // The hand: H, then a drag over a sticky moves the board and leaves the sticky where it is on it.
+  await page.keyboard.press('h');
+  await expect(page.locator('.toolbar button[data-tool="hand"]')).toHaveAttribute('aria-pressed', 'true');
+  const sticky = stickies(page).first();
+  const placed = await sticky.getAttribute('style');
+  const camera = () => page.locator('.world').first().getAttribute('style');
+  const before = await camera();
+  const box = (await sticky.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 + 40, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(camera).not.toBe(before);
+  expect(await sticky.getAttribute('style')).toBe(placed);
+  await expect(sticky).not.toHaveClass(/is-selected/);
+
+  // The highlighter is on M now.
+  await page.keyboard.press('m');
+  await expect(page.locator('.toolbar button[data-tool="marker"]')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the eraser takes the lines it passes over as one step, tape goes on in a strip, and a thick pen draws thick', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(page);
+  const inks = page.locator('.world .marks .ink');
+  const draw = async (y: number) => {
+    await page.mouse.move(500, y);
+    await page.mouse.down();
+    await page.mouse.move(700, y + 20, { steps: 8 });
+    await page.mouse.move(900, y, { steps: 8 });
+    await page.mouse.up();
+  };
+  await page.keyboard.press('p');
+  await draw(300);
+  await page.keyboard.press('p');
+  await page.locator('[data-ink-size="thick"]').first().click();
+  await draw(420);
+  await expect(inks).toHaveCount(2);
+  await expect(inks.nth(1)).toHaveClass(/is-thick/);
+
+  await page.keyboard.press('w');
+  await page.mouse.move(500, 560);
+  await page.mouse.down();
+  await page.mouse.move(900, 600, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.locator('.world .marks .ink.is-tape')).toHaveCount(1);
+
+  // One sweep down across all three takes them all; one undo brings them all back.
+  await page.keyboard.press('e');
+  await page.mouse.move(700, 250);
+  await page.mouse.down();
+  await page.mouse.move(700, 650, { steps: 12 });
+  await page.mouse.up();
+  await expect(inks).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(inks).toHaveCount(3);
+});
+
+test('a colour picked in black and white keeps the look, and the wheel gives any colour, to a pick and to a tool', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: /^Brainstorm/ }).click();
+  await ready(page);
+  const colourOf = () =>
+    page.evaluate(() => {
+      const host = document.querySelector('.surface-host') as HTMLElement & { surfaceDoc: () => { spaces: { root: { items: { type: string; color?: string }[] } } } };
+      return host.surfaceDoc().spaces.root.items.filter((item) => item.type === 'sticky').map((item) => item.color);
+    });
+  await expect(page.locator('html')).not.toHaveClass(/is-vivid/);
+  await stickies(page).first().click();
+  const bar = page.getByRole('toolbar', { name: 'Selection' });
+  await bar.getByRole('button', { name: 'Colour', exact: true }).click();
+  await expect(bar.getByRole('group', { name: 'Colours' })).toBeVisible();
+  await bar.getByRole('button', { name: 'Coral' }).click();
+  expect(await colourOf()).toContain('coral');
+  await expect(page.locator('html')).not.toHaveClass(/is-vivid/);
+  await expect(page.getByRole('status')).toContainText('Colours show when Colour is on');
+
+  await bar.getByRole('button', { name: /Colour wheel/ }).click();
+  const wheel = page.getByRole('dialog', { name: 'Colour wheel' });
+  await expect(wheel).toBeVisible();
+  await wheel.getByLabel('Hex value').fill('#1E90AA');
+  await wheel.getByLabel('Hex value').press('Enter');
+  await expect(wheel).toBeHidden();
+  expect(await colourOf()).toContain('#1e90aa');
+  await expect(bar.getByRole('button', { name: 'Your colour #1E90AA' })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Control+z');
+  expect(await colourOf()).toContain('coral');
+
+  // A tool takes a colour from the wheel too.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('s');
+  await page.locator('.toolbar, .tool-tray').getByRole('button', { name: /Colour wheel/ }).first().click();
+  await wheel.getByLabel('Hex value').fill('#336699');
+  await wheel.getByLabel('Hex value').press('Enter');
+  await expect(wheel).toBeHidden();
+  await page.mouse.click(300, 650);
+  await page.keyboard.type('Blue one');
+  await page.keyboard.press('Escape');
+  expect(await colourOf()).toContain('#336699');
+});
+
+test('the ⋯ menu opens and closes from its button, closes on a press outside it or Escape, and its items work', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: /^Brainstorm/ }).click();
+  await ready(page);
+  const more = page.getByRole('button', { name: 'More', exact: true });
+  const menu = page.locator('.page-menu');
+  await more.click();
+  await expect(menu).toBeVisible();
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  await more.click();
+  await expect(menu).toBeHidden();
+  await more.click();
+  await page.mouse.click(700, 450);
+  await expect(menu).toBeHidden();
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await more.click();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(more).toBeFocused();
+
+  await more.click();
+  await menu.getByRole('menuitem', { name: 'Keyboard shortcuts' }).click();
+  await expect(page.getByRole('dialog', { name: 'Keyboard' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await more.click();
+  await menu.getByRole('menuitemcheckbox', { name: /Colour/ }).click();
+  await expect(page.locator('html')).toHaveClass(/is-vivid/);
+  // Colour is a switch: the menu stays to show it on.
+  await expect(menu.getByRole('menuitemcheckbox', { name: /Colour/ })).toHaveAttribute('aria-checked', 'true');
+  await page.mouse.click(700, 450);
+  await expect(menu).toBeHidden();
+});

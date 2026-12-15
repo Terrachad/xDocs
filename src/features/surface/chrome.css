@@ -147,6 +147,11 @@ html.in-call {
   padding: 0;
 }
 
+/* The header's controls sit close together: their focus ring hugs each one rather than boxing it in. */
+.chrome :is(.back, .share-button, .comments-button, .page-menu-button):focus-visible {
+  outline-offset: 2px;
+}
+
 .chrome .comments-button {
   padding: 0 var(--gap-3);
 }
@@ -334,9 +339,7 @@ html.in-call {
   box-shadow: 0 0 0 2px var(--panel-bg), 0 0 0 4px var(--board-fg);
 }
 
-html:not(.is-vivid) :is(.selection-bar, .toolbar, .tool-tray) .swatch[aria-pressed="true"]::before {
-  box-shadow: none;
-}
+
 
 /* Colours or stickers for the chosen tool, when the tool bar has no room for them. */
 .tool-tray {
@@ -483,7 +486,8 @@ html:not(.is-vivid) :is(.selection-bar, .toolbar, .tool-tray) .swatch[aria-press
 
 /* A tablet or a phone held sideways: the fitted dock holds the left edge and zoom the right, on one line; the
    stack stops short of zoom, so nothing in it can run under it. */
-html.has-dock:not(.kind-phone) .dock-stack {
+html.has-dock:not(.kind-phone) .dock-stack,
+html.dock-beside-zoom .dock-stack {
   right: calc(var(--edge) + var(--zoom-w, 0px) + var(--gap-2));
   align-items: flex-start;
 }
@@ -749,4 +753,34 @@ html.kind-phone .block-menu.page-menu {
   width: auto;
   transform: none !important;
   border-radius: var(--radius-card);
+}
+
+/* The pick's colours: one button showing the colour in use, and the colours in a row of their own just above
+   the bar (below it when the bar is near the top). */
+.selection-bar .swatch.is-mixed::before {
+  background: conic-gradient(from 90deg, #ff5d73, #ffe14d, #38d996, #4fb3ff, #b49bff, #ff5d73);
+}
+
+.selection-bar .swatch.is-toggle[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--board-fg) 12%, transparent);
+}
+
+.pick-colours {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + var(--gap-2));
+  translate: -50% 0;
+  display: flex;
+  gap: var(--gap-1);
+  padding: var(--panel-pad);
+  box-sizing: border-box;
+  border: 1px solid var(--panel-line);
+  border-radius: var(--radius-panel);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
+}
+
+.pick-colours.opens-down {
+  top: calc(100% + var(--gap-2));
+  bottom: auto;
 }

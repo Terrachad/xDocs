@@ -14,6 +14,11 @@
   --sky: #4fb3ff;
   --mint: #38d996;
   --lilac: #b49bff;
+  --sand: #e9c98f;
+  --rose: #ff9ecb;
+  --ocean: #2f6bff;
+  --forest: #1e9e5a;
+  --slate: #8d97a8;
   --page-edge: none;
   --muted-on-ink: rgba(255, 255, 255, 0.56);
   --muted-on-paper: rgba(0, 0, 0, 0.56);
@@ -119,6 +124,30 @@ html.is-vivid .guides {
 .guides.is-on {
   opacity: 1;
   transition-duration: 120ms;
+}
+
+/* The grid over the whole board: every mark, steady and quieter than the field around a move. */
+.guides.is-everywhere {
+  --guide-mark: rgba(255, 255, 255, 0.2);
+  opacity: 1;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+html.is-vivid .guides.is-everywhere {
+  --guide-mark: rgba(20, 20, 20, 0.18);
+}
+
+html.is-reading-page .guides.is-everywhere {
+  opacity: 0;
+}
+
+html.tool-hand .viewport {
+  cursor: grab;
+}
+
+html.tool-hand .viewport.is-panning {
+  cursor: grabbing;
 }
 
 .viewport.is-reading {
@@ -497,6 +526,87 @@ html.tool-select .frame-label {
   pointer-events: stroke;
 }
 
+/* Thick lines: three times the pen, twice the highlighter. */
+.marks .ink.is-thick .stroke,
+.marks .preview .stroke.is-thick {
+  stroke-width: calc(var(--stroke) * 3 / var(--z));
+}
+
+.marks .ink.is-marker.is-thick .stroke,
+.marks .preview .stroke.is-marker.is-thick {
+  stroke-width: calc(28px / var(--z));
+}
+
+/* Tape: a filled strip, see-through like paper tape, its ends torn. */
+.marks .ink.is-tape .stroke,
+.marks .preview .stroke.is-tape {
+  fill: color-mix(in srgb, var(--board-fg) 24%, transparent);
+  stroke: none;
+}
+
+html.is-vivid .marks .ink.is-tape .stroke,
+html.is-vivid .marks .preview .stroke.is-tape {
+  fill: color-mix(in srgb, var(--c, var(--lemon)) 78%, transparent);
+  stroke: none;
+}
+
+.marks .ink.is-tape .hit {
+  fill: transparent;
+  pointer-events: all;
+}
+
+/* What the eraser has passed over, until the drag ends. */
+.marks .ink.is-erasing,
+.page-marks .page-ink.is-erasing {
+  opacity: 0.2;
+}
+
+.page-marks .is-thick .stroke,
+.page-marks .page-draft.is-thick {
+  stroke-width: calc(var(--stroke) * 3);
+}
+
+.page-marks .is-marker.is-thick .stroke,
+.page-marks .page-draft.is-marker.is-thick {
+  stroke-width: 30px;
+}
+
+html.tool-eraser .viewport,
+html.tool-eraser .sheet {
+  cursor: cell;
+}
+
+.tool-tray .ink-size {
+  display: grid;
+  place-items: center;
+  width: var(--tool);
+  height: var(--tool);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--board-fg);
+  cursor: pointer;
+}
+
+.tool-tray .ink-size[aria-pressed="true"] {
+  background: var(--board-fg);
+  color: var(--board-bg);
+}
+
+.ink-size svg path {
+  fill: none;
+  stroke: currentColor;
+}
+
+.ink-size .ink-size-thin {
+  stroke-width: 1.5;
+}
+
+.ink-size .ink-size-thick {
+  stroke-width: 5;
+}
+
 html.tool-select .marks .hit {
   cursor: pointer;
 }
@@ -868,6 +978,7 @@ html.is-header-away .chrome * {
   stroke-linejoin: miter;
 }
 
+.zoom-control button[aria-pressed="true"],
 .toolbar button[aria-pressed="true"] {
   background: var(--board-fg);
   color: var(--board-bg);
@@ -1131,10 +1242,6 @@ html.is-vivid .page-sticky-text:empty::before {
   box-shadow: 0 0 0 2px var(--board-bg), 0 0 0 4px var(--board-fg);
 }
 
-/* In black and white every item shows as paper, so no colour is shown as picked: the swatches only offer colour. */
-html:not(.is-vivid) :is(.selection-bar, .toolbar, .tool-tray) .swatch[aria-pressed="true"] {
-  box-shadow: none;
-}
 
 .connect-dots {
   position: absolute;
@@ -1207,8 +1314,6 @@ html:not(.is-vivid) :is(.selection-bar, .toolbar, .tool-tray) .swatch[aria-press
   place-items: center;
   box-sizing: border-box;
   border-radius: 26%;
-  background: var(--board-fg);
-  color: var(--board-bg);
   font-family: var(--display);
   font-weight: 500;
   font-size: calc(var(--page-w) * 0.06);
@@ -1217,21 +1322,67 @@ html:not(.is-vivid) :is(.selection-bar, .toolbar, .tool-tray) .swatch[aria-press
   touch-action: none;
 }
 
+/* A sticker is its own drawing: no stroke or fill comes in from around it. */
 .sticker svg,
 .sticker-pick svg {
-  width: 62%;
-  height: 62%;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
   fill: none;
-  stroke: currentColor;
-  stroke-width: 4.5;
-  stroke-linecap: butt;
-  stroke-linejoin: miter;
+  stroke: none;
 }
 
-html.is-vivid .sticker {
-  background: var(--c, var(--coral));
-  color: #141414;
+/* Cut out with a white edge and lifted off the board by a soft shadow, in the board's own units so it keeps
+   its proportions at every zoom. */
+.sticker svg {
+  --cut: calc(var(--page-w) * 0.0042);
+  filter: drop-shadow(var(--cut) 0 0 #fff) drop-shadow(calc(var(--cut) * -1) 0 0 #fff) drop-shadow(0 var(--cut) 0 #fff) drop-shadow(0 calc(var(--cut) * -1) 0 #fff) drop-shadow(0 calc(var(--cut) * 1.6) calc(var(--cut) * 2.4) rgba(0, 0, 0, 0.32));
 }
+
+/* Black and white: the drawing in greys, edge and shadow kept. */
+html:not(.is-vivid) .sticker svg {
+  filter: grayscale(1) contrast(1.08) drop-shadow(var(--cut) 0 0 #fff) drop-shadow(calc(var(--cut) * -1) 0 0 #fff) drop-shadow(0 var(--cut) 0 #fff) drop-shadow(0 calc(var(--cut) * -1) 0 #fff) drop-shadow(0 calc(var(--cut) * 1.6) calc(var(--cut) * 2.4) rgba(0, 0, 0, 0.32));
+}
+
+html:not(.is-vivid) .sticker-pick svg {
+  filter: grayscale(1);
+}
+
+/* A sticker lands: it pops a little past its size and settles, with a turn that ends on its own tilt. */
+.sticker.is-placing svg {
+  transform-origin: 50% 50%;
+  animation: sticker-land 460ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+
+@keyframes sticker-land {
+  0% {
+    opacity: 0;
+    transform: scale(0.35) rotate(-14deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.12) rotate(4deg);
+  }
+  78% {
+    transform: scale(0.96) rotate(-1deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sticker.is-placing svg {
+    animation: sticker-fade 200ms ease both;
+  }
+
+  @keyframes sticker-fade {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
 
 html.tool-select .sticker {
   cursor: grab;
@@ -3673,4 +3824,85 @@ html.kind-phone .surface-offline {
 /* A sticky on a page moves under a finger instead of the page scrolling. */
 .sheet .page-sticky {
   touch-action: none;
+}
+
+/* The colour wheel's own swatch: the whole hue circle. */
+:is(.toolbar, .tool-tray, .selection-bar) .swatch.is-wheel::before {
+  background: conic-gradient(from 90deg, #ff4d4d, #ffd84d, #4dff88, #4dd8ff, #5a4dff, #ff4dd8, #ff4d4d);
+}
+
+.colour-wheel {
+  position: fixed;
+  z-index: 40;
+  width: 248px;
+  max-height: none;
+  gap: var(--gap-4);
+  overflow: visible;
+}
+
+.wheel-disc {
+  position: relative;
+  justify-self: center;
+  width: 200px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, #fff, rgba(255, 255, 255, 0)),
+    conic-gradient(from 90deg, hsl(0 92% 58%), hsl(60 92% 58%), hsl(120 92% 58%), hsl(180 92% 58%), hsl(240 92% 58%), hsl(300 92% 58%), hsl(360 92% 58%));
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.wheel-disc:focus-visible {
+  outline: 2px solid var(--board-fg);
+  outline-offset: 4px;
+}
+
+.wheel-knob {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.wheel-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-3);
+  font-size: 14px;
+}
+
+.wheel-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--board-fg);
+}
+
+.wheel-chosen {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--panel-line);
+}
+
+.wheel-hex {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 var(--gap-2);
+  border: 0;
+  border-bottom: 1px solid var(--panel-line);
+  background: transparent;
+  color: inherit;
+  font: 500 14px/1 var(--text);
+  letter-spacing: 0.04em;
+}
+
+.wheel-hex:focus {
+  outline: none;
+  border-bottom-color: var(--board-fg);
 }

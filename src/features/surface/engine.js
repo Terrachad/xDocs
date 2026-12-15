@@ -100,6 +100,13 @@ const BOARD = {
   guideArmPx: 4,
   // How close, on screen, a moved thing has to come to a guide line or its own start before it snaps there.
   snapPx: 6,
+  // How far from the pointer, on screen, the eraser reaches.
+  eraserPx: 12,
+  // A tape shorter than this on screen is a slip, not a strip.
+  tapeMinPx: 12,
+  // Tape: its width against the board's, and how many teeth its torn ends have.
+  tapeWidth: 0.05,
+  tapeTeeth: 4,
   stickerSize: 0.17,
   stickerTilt: 9,
   imageWidth: 0.9,
@@ -114,6 +121,8 @@ const BOARD = {
   phoneFitMax: 0.8,
   fitGapPx: 16,
   dockFullPx: 340,
+  // The space kept between the tool row and zoom when they share the bottom line.
+  besideZoomPx: 8,
   shortPx: 520,
   writeCloseUp: 0.62,
   writeTopPx: 96,
@@ -157,14 +166,17 @@ const LAYOUTS = {
 
 const SPACE_TOOLS = [
   { tool: 'select', key: 'v', label: 'Select and move' },
+  { tool: 'hand', key: 'h', label: 'Hand, drag to move around the board' },
   { tool: 'sticky', key: 's', label: 'Sticky note' },
   { tool: 'shape', key: 'r', label: 'Shape, press again to change it' },
   { tool: 'connector', key: 'l', label: 'Connector, press again for elbow, curved or straight' },
   { tool: 'text', key: 't', label: 'Text' },
   { tool: 'section', key: 'f', label: 'Section' },
   { tool: 'pen', key: 'p', label: 'Pen' },
-  { tool: 'marker', key: 'h', label: 'Highlighter' },
-  { tool: 'sticker', key: 'e', label: 'Sticker, pick one from the row' },
+  { tool: 'marker', key: 'm', label: 'Highlighter' },
+  { tool: 'eraser', key: 'e', label: 'Eraser, drag across pen, highlighter and tape' },
+  { tool: 'tape', key: 'w', label: 'Tape, drag where it goes' },
+  { tool: 'sticker', key: 'k', label: 'Sticker, pick one from the row' },
   { tool: 'image', key: 'i', label: 'Image from your files', action: true },
   { tool: 'board', key: 'b', label: 'Board inside this board' },
   { tool: 'comment', key: 'c', label: 'Comment, then click where it belongs' },
@@ -172,7 +184,7 @@ const SPACE_TOOLS = [
 // On a phone the dock keeps these in reach, on a board and on a page; the other tools wait behind More,
 // with their names.
 const PHONE_FIRST = { board: new Set(['select', 'sticky', 'shape', 'pen', 'text']), page: new Set(['select', 'insert', 'blocks']) };
-const SHEET_NAMES = { connector: 'Connector', section: 'Section', pen: 'Pen', marker: 'Highlighter', sticky: 'Sticky', sticker: 'Sticker', image: 'Image', board: 'Board', comment: 'Comment', page: 'New page' };
+const SHEET_NAMES = { hand: 'Hand', eraser: 'Eraser', tape: 'Tape', connector: 'Connector', section: 'Section', pen: 'Pen', marker: 'Highlighter', sticky: 'Sticky', sticker: 'Sticker', image: 'Image', board: 'Board', comment: 'Comment', page: 'New page' };
 
 // What someone who may only comment can pick on a board.
 const COMMENT_TOOLS = [SPACE_TOOLS[0], SPACE_TOOLS[SPACE_TOOLS.length - 1]];
@@ -184,7 +196,8 @@ const PAGE_TOOLS = [
   { tool: 'insert', key: '/', label: 'Insert a block', action: true },
   { tool: 'blocks', key: 'g', label: 'Select a block', action: true },
   { tool: 'pen', key: 'p', label: 'Pen on the page' },
-  { tool: 'marker', key: 'h', label: 'Highlighter on the page' },
+  { tool: 'marker', key: 'm', label: 'Highlighter on the page' },
+  { tool: 'eraser', key: 'e', label: 'Eraser on the page' },
   { tool: 'sticky', key: 's', label: 'Sticky note on the page' },
   { tool: 'board', key: 'b', label: 'Add a board after this paragraph', action: true },
 ];
@@ -199,6 +212,10 @@ const ICONS = {
   redo: '<path d="M15 7l4.5 4.5L15 16M19 11.5h-9a5 5 0 0 0 0 10h3"/>',
   page: '<path d="M5.5 3.5h8.2a4.8 4.8 0 0 1 4.8 4.8v12.2h-13z"/><path d="M9 10h6M9 14h4"/>',
   select: '<path d="M6.5 3.5v15.2l4.1-3.9 2.9 6.2 2.6-1.2-2.9-6.1h5.6z"/>',
+  hand: '<path d="M8 13.5V6.5a1.5 1.5 0 0 1 3 0V12M11 11.5V5a1.5 1.5 0 0 1 3 0v6.5M14 11.5V6.5a1.5 1.5 0 0 1 3 0V14c0 4-2.5 6.5-6 6.5-2.6 0-4.4-1.3-5.4-3.6l-1.3-3a1.4 1.4 0 0 1 2.5-1.3L8 14"/>',
+  eraser: '<path d="M8.5 19.5 3.8 14.8a1.5 1.5 0 0 1 0-2.1l8.9-8.9a1.5 1.5 0 0 1 2.1 0l5.4 5.4a1.5 1.5 0 0 1 0 2.1L12 19.5zM8 9.5l6.5 6.5M12 19.5h8"/>',
+  tape: '<path d="M3.8 10.2 18.6 5.6l.6 1.6-.7 1.2.9 1.4L5.6 14.4l-.6-1.6.7-1.2z"/>',
+  grid: '<path d="M4.5 4.5h15v15h-15zM9.5 4.5v15M14.5 4.5v15M4.5 9.5h15M4.5 14.5h15"/>',
   insert: '<path d="M12 5v14M5 12h14"/>',
   blocks: '<circle cx="9" cy="6.5" r="1.4"/><circle cx="15" cy="6.5" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="17.5" r="1.4"/><circle cx="15" cy="17.5" r="1.4"/>',
   sticky: '<rect x="4.5" y="4.5" width="15" height="15" rx="3.75"/><path d="M8 10h8M8 14h5"/>',
@@ -239,18 +256,27 @@ const ICONS = {
   image: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m3.5 16 5-5 4 4 2.5-2.5 5.5 5.5"/><path d="M15.5 9.5h.01"/>',
 };
 
-const PALETTE = ['ink', 'lemon', 'tangerine', 'coral', 'sky', 'mint', 'lilac'];
-const PALETTE_NAMES = { ink: 'Ink', lemon: 'Lemon', tangerine: 'Tangerine', coral: 'Coral', sky: 'Sky', mint: 'Mint', lilac: 'Lilac' };
-const COLOURED = new Set(['sticky', 'shape', 'section', 'ink', 'sticker']);
+const PALETTE = ['ink', 'lemon', 'sand', 'tangerine', 'coral', 'rose', 'lilac', 'sky', 'ocean', 'mint', 'forest', 'slate'];
+const PALETTE_NAMES = { ink: 'Ink', lemon: 'Lemon', sand: 'Sand', tangerine: 'Tangerine', coral: 'Coral', rose: 'Rose', lilac: 'Lilac', sky: 'Sky', ocean: 'Ocean', mint: 'Mint', forest: 'Forest', slate: 'Slate' };
+/** A colour of one's own, from the wheel, is kept as its hex value. */
+const isOwnColour = (key) => typeof key === 'string' && /^#[0-9a-f]{6}$/i.test(key);
+const colourName = (key) => (isOwnColour(key) ? `Your colour ${key.toUpperCase()}` : PALETTE_NAMES[key] || key);
+const COLOURED = new Set(['sticky', 'shape', 'section', 'ink']);
+// Stickers are drawn in xDocs' own hand: flat colours, one ink outline, cut out with a white edge (see .sticker svg).
 const STICKERS = {
-  plus: { label: '+1', text: '+1' },
-  yes: { label: 'Yes', text: 'Yes' },
-  no: { label: 'No', text: 'No' },
-  question: { label: 'Question', text: '?' },
-  wow: { label: 'Wow', text: '!' },
-  heart: { label: 'Love it', path: 'M24 39 9.5 24.5a8.5 8.5 0 0 1 12-12L24 15l2.5-2.5a8.5 8.5 0 0 1 12 12z' },
-  star: { label: 'Star', path: 'm24 7 4.9 10.6 11.6 1.3-8.6 7.9 2.4 11.4L24 32.5l-10.3 5.7 2.4-11.4-8.6-7.9 11.6-1.3z' },
-  check: { label: 'Done', path: 'M11 25.5 20 34l17-19' },
+  plus: { label: '+1', art: '<rect x="6" y="9" width="36" height="30" rx="9" fill="#4fb3ff" stroke="#141414" stroke-width="2.5"/><path d="M14 24h9M18.5 19.5v9M28 20l4-2.5V31" fill="none" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/>' },
+  yes: { label: 'Yes', art: '<path d="M15 21h-6v17h6zM15 22l6.5-11c1.5-2.6 5.5-1.6 5.3 1.4L26.4 19H36a3.6 3.6 0 0 1 3.5 4.4l-2.8 11.7A3.6 3.6 0 0 1 33.2 38H15z" fill="#ffe14d" stroke="#141414" stroke-width="2.5" stroke-linejoin="round"/>' },
+  no: { label: 'No', art: '<g transform="rotate(180 24 24)"><path d="M15 21h-6v17h6zM15 22l6.5-11c1.5-2.6 5.5-1.6 5.3 1.4L26.4 19H36a3.6 3.6 0 0 1 3.5 4.4l-2.8 11.7A3.6 3.6 0 0 1 33.2 38H15z" fill="#ff8c42" stroke="#141414" stroke-width="2.5" stroke-linejoin="round"/></g>' },
+  heart: { label: 'Love it', art: '<path d="M24 40 8.6 25.2a9.3 9.3 0 0 1 13.1-13.1L24 14.4l2.3-2.3a9.3 9.3 0 0 1 13.1 13.1z" fill="#ff5d73" stroke="#141414" stroke-width="2.5" stroke-linejoin="round"/><path d="M13 19.5a4.5 4.5 0 0 1 4.5-3.5" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>' },
+  star: { label: 'Star', art: '<path d="m24 5.5 5.4 11.6 12.7 1.5-9.4 8.7 2.6 12.5L24 33.5l-11.3 6.3 2.6-12.5-9.4-8.7 12.7-1.5z" fill="#ffe14d" stroke="#141414" stroke-width="2.5" stroke-linejoin="round"/>' },
+  check: { label: 'Done', art: '<circle cx="24" cy="24" r="17" fill="#38d996" stroke="#141414" stroke-width="2.5"/><path d="m15.5 24.5 6 6 11-12" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>' },
+  question: { label: 'Question', art: '<circle cx="24" cy="24" r="17" fill="#b49bff" stroke="#141414" stroke-width="2.5"/><path d="M18.5 19.5a5.5 5.5 0 1 1 8 4.9c-1.6.8-2.5 2-2.5 3.6v1" fill="none" stroke="#fff" stroke-width="3.5"/><rect x="22.2" y="32" width="3.6" height="3.6" fill="#fff"/>' },
+  wow: { label: 'Wow', art: '<circle cx="24" cy="24" r="17" fill="#ff8c42" stroke="#141414" stroke-width="2.5"/><path d="M24 13v13" stroke="#fff" stroke-width="4"/><rect x="22" y="30" width="4" height="4" fill="#fff"/>' },
+  fire: { label: 'On fire', art: '<path d="M24 42c-8 0-13-5.4-13-12.2 0-6.4 5-10.3 6.4-16.3 3.4 2.3 4.4 5.5 4.4 8.2C24.5 17 26 11 31 6c.6 7.5 6 11.6 6 19.6C37 34.6 32 42 24 42z" fill="#ff8c42" stroke="#141414" stroke-width="2.5" stroke-linejoin="round"/><path d="M24 39c-3.6 0-6-2.4-6-5.6 0-3.4 3-5 3.8-8.6 2.4 1.6 2.6 3.6 2.6 5 1.2-1.6 2.4-3 3.8-4.4.6 2.4 2 4.2 2 7.8 0 3.4-2.6 5.8-6.2 5.8z" fill="#ffe14d"/>' },
+  party: { label: 'Party', art: '<path d="M7 41 17 15l16 16z" fill="#b49bff" stroke="#141414" stroke-width="2.5" stroke-linejoin="round"/><path d="M12.5 27.5 20.5 35.5M15 21l12 12" stroke="#fff" stroke-width="2.5"/><path d="M27 9v5M37 12l-3.5 3.5M40 22h-5" stroke="#141414" stroke-width="2.5"/><rect x="31" y="5" width="4" height="4" fill="#ff5d73"/><rect x="38" y="16" width="4" height="4" fill="#4fb3ff"/><rect x="23" y="18" width="3.5" height="3.5" fill="#ffe14d"/>' },
+  idea: { label: 'Idea', art: '<path d="M24 6a12 12 0 0 0-7 21.8c1.2.9 2 2.4 2 3.9V33h10v-1.3c0-1.5.8-3 2-3.9A12 12 0 0 0 24 6z" fill="#ffe14d" stroke="#141414" stroke-width="2.5" stroke-linejoin="round"/><path d="M19 33h10v4.5a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3z" fill="#8d97a8" stroke="#141414" stroke-width="2.5" stroke-linejoin="round"/><path d="M20.5 16.5a5 5 0 0 1 4-3" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>' },
+  eyes: { label: 'Looking', art: '<ellipse cx="16" cy="24" rx="9" ry="12.5" fill="#fff" stroke="#141414" stroke-width="2.5"/><ellipse cx="32" cy="24" rx="9" ry="12.5" fill="#fff" stroke="#141414" stroke-width="2.5"/><circle cx="19" cy="27" r="4" fill="#141414"/><circle cx="35" cy="27" r="4" fill="#141414"/>' },
+  rocket: { label: 'Ship it', art: '<path d="M24 5c6 4.5 9 11.5 9 19.5V32H15v-7.5C15 16.5 18 9.5 24 5z" fill="#fff" stroke="#141414" stroke-width="2.5" stroke-linejoin="round"/><path d="M15 24.5 9 31v5l6-4zM33 24.5l6 6.5v5l-6-4z" fill="#ff5d73" stroke="#141414" stroke-width="2.5" stroke-linejoin="round"/><circle cx="24" cy="19" r="4" fill="#4fb3ff" stroke="#141414" stroke-width="2.5"/><path d="M19.5 32h9l-1.5 6-3 4-3-4z" fill="#ff8c42" stroke="#141414" stroke-width="2.5" stroke-linejoin="round"/>' },
 };
 const RESIZABLE = new Set(['sticky', 'shape', 'section', 'board', 'image', 'sticker']);
 const CONNECTABLE = new Set(['sticky', 'shape', 'text', 'board', 'image', 'sticker']);
@@ -335,7 +361,9 @@ let clipboard = null;
 let pointerAt = null;
 let hoverTarget = null;
 let viewOnly = readOnly;
-const toolColours = { sticky: 'lemon', shape: 'sky', section: 'mint', pen: 'ink', marker: 'lemon', sticker: 'coral' };
+const toolColours = { sticky: 'lemon', shape: 'sky', section: 'mint', pen: 'ink', marker: 'lemon', tape: 'lemon' };
+// Pen and highlighter lines come thin or thick; thin unless chosen.
+const toolSizes = { pen: 'thin', marker: 'thin' };
 let stickerKind = 'plus';
 
 function cubicBezier(x1, y1, x2, y2) {
@@ -1125,6 +1153,7 @@ function applyCamera(id = activeId) {
   rt.world.style.setProperty('--z', String(z));
   if (id === activeId && rt.dots) renderDots();
   if (id === activeId) zoomLevel.textContent = `${Math.round(z * 100)}%`;
+  if (id === activeId && gridEverywhere) placeGuides();
   if (id === activeId && !selectionBar.hidden) positionSelectionBar();
   if (id === activeId) renderPeers();
   for (const child of childSpaces(id)) {
@@ -1353,6 +1382,79 @@ function linkGeometry(spaceId, link) {
   return { line, head, mid, p1, p2 };
 }
 
+/** Whether a point comes within reach of a line through the given points. */
+function nearStroke(points, x, y, reach) {
+  if (points.length === 1) return Math.hypot(points[0][0] - x, points[0][1] - y) <= reach;
+  for (let k = 1; k < points.length; k += 1) {
+    const [ax, ay] = points[k - 1];
+    const [bx, by] = points[k];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const length = dx * dx + dy * dy;
+    const t = length ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / length)) : 0;
+    if (Math.hypot(ax + t * dx - x, ay + t * dy - y) <= reach) return true;
+  }
+  return false;
+}
+
+/** Points along the way from one place to the next, so a quick swipe of the eraser misses nothing between. */
+function sweep(from, to, step) {
+  const n = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / step));
+  return Array.from({ length: n }, (_, k) => [from[0] + ((to[0] - from[0]) * (k + 1)) / n, from[1] + ((to[1] - from[1]) * (k + 1)) / n]);
+}
+
+/** A strip of tape from one end to the other, its two ends torn into teeth. */
+function tapePath([a, b], width) {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const ux = (b[0] - a[0]) / length;
+  const uy = (b[1] - a[1]) / length;
+  const half = width / 2;
+  const tooth = width / BOARD.tapeTeeth;
+  const depth = tooth * 0.45;
+  const at = ([x, y], across, along) => [x - uy * across + ux * along, y + ux * across + uy * along];
+  const points = [at(a, half, 0), at(b, half, 0)];
+  for (let k = 1; k <= BOARD.tapeTeeth; k += 1) points.push(at(b, half - k * tooth, k % 2 ? -depth : 0));
+  points.push(at(a, -half, 0));
+  for (let k = 1; k <= BOARD.tapeTeeth; k += 1) points.push(at(a, -half + k * tooth, k % 2 ? depth : 0));
+  return `M${points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}Z`;
+}
+
+// The eraser takes whole lines, as a hand would lift off a strip of tape: whatever it passes over fades while
+// the drag goes on, and goes when it ends, as one step to undo.
+function eraseAlong(g, at) {
+  const rt = runtime(activeId);
+  const reach = BOARD.eraserPx / rt.camera.z;
+  const tapeHalf = (layout.W * BOARD.tapeWidth) / 2;
+  for (const [x, y] of sweep(g.last, [at.x, at.y], reach / 2)) {
+    for (const item of spaceData(activeId).items) {
+      if (item.type !== 'ink' || g.ids.has(item.id)) continue;
+      if (!nearStroke(item.points, x, y, reach + (item.kind === 'tape' ? tapeHalf : 0))) continue;
+      g.ids.add(item.id);
+      rt.els.get(item.id)?.group?.classList.add('is-erasing');
+    }
+  }
+  g.last = [at.x, at.y];
+}
+
+function erasePageAlong(i, g, at) {
+  const sheet = sheetEls[i];
+  for (const [x, y] of sweep(g.last, [at.x, at.y], BOARD.eraserPx / 2)) {
+    for (const stroke of pageMarks(i).ink) {
+      if (g.ids.has(stroke.id)) continue;
+      const anchor = sheet.querySelector(`:scope > [data-block="${CSS.escape(String(stroke.block))}"]`);
+      if (!anchor) continue;
+      const points = stroke.points.map(([px, py]) => [anchor.offsetLeft + px, anchor.offsetTop + py]);
+      if (!nearStroke(points, x, y, BOARD.eraserPx)) continue;
+      g.ids.add(stroke.id);
+      sheet.querySelector(`.page-ink[data-mark="${CSS.escape(stroke.id)}"]`)?.classList.add('is-erasing');
+    }
+  }
+  g.last = [at.x, at.y];
+}
+
+const inkClass = (stroke, base) => [base, stroke.kind === 'marker' && 'is-marker', stroke.kind === 'tape' && 'is-tape', stroke.size === 'thick' && 'is-thick'].filter(Boolean).join(' ');
+const strokePath = (stroke, points) => (stroke.kind === 'tape' ? tapePath(points, layout.W * BOARD.tapeWidth) : inkPath(points));
+
 function inkPath(points) {
   if (points.length < 2) return '';
   let d = `M${points[0][0]} ${points[0][1]}`;
@@ -1435,6 +1537,12 @@ function parts(spaceId, item) {
     rt.world.append(p.el);
   } else if (item.type === 'sticker') {
     p.el = element('div', 'sticker');
+    // A sticker that arrives once the board is up (placed here, by someone else, or brought back) lands with a
+    // short pop; those already there when the board opens are simply there.
+    if (boardUp) {
+      p.el.classList.add('is-placing');
+      p.el.addEventListener('animationend', () => p.el.classList.remove('is-placing'), { once: true });
+    }
     rt.world.append(p.el);
   } else if (item.type === 'image') {
     p.el = element('div', 'image');
@@ -1459,7 +1567,7 @@ function parts(spaceId, item) {
     p.label.dataset.edit = 'label';
     rt.world.append(p.label);
   } else if (item.type === 'ink') {
-    p.group = svgElement('g', { class: item.kind === 'marker' ? 'ink is-marker' : 'ink' });
+    p.group = svgElement('g', { class: inkClass(item, 'ink') });
     p.group.append(svgElement('path', { class: 'stroke' }), svgElement('path', { class: 'hit' }));
     rt.marks.append(p.group);
   }
@@ -1477,6 +1585,7 @@ function parts(spaceId, item) {
 }
 
 function colourValue(key, onPage = false) {
+  if (isOwnColour(key)) return key;
   if (key === 'ink') return onPage ? 'var(--ink)' : 'var(--board-fg)';
   return `var(--${key})`;
 }
@@ -1525,9 +1634,7 @@ function renderItem(spaceId, item) {
       p.el.dataset.kind = item.kind;
       const sticker = STICKERS[item.kind] || STICKERS.plus;
       p.el.setAttribute('aria-label', sticker.label);
-      p.el.innerHTML = sticker.path
-        ? `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="${sticker.path}"/></svg>`
-        : `<span>${sticker.text}</span>`;
+      p.el.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${sticker.art}</svg>`;
     }
   } else if (item.type === 'image') {
     p.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
@@ -1553,7 +1660,7 @@ function renderItem(spaceId, item) {
     setEditableText(p.label, item.label);
     p.label.classList.toggle('is-empty', !item.label);
   } else if (item.type === 'ink') {
-    const d = inkPath(item.points);
+    const d = strokePath(item, item.points);
     for (const path of p.group.querySelectorAll('path')) path.setAttribute('d', d);
   }
   if (COLOURED.has(item.type)) setColour(item.type === 'shape' || item.type === 'ink' ? p.group : p.el, item.color);
@@ -2416,10 +2523,23 @@ if (typeof ResizeObserver !== 'undefined' && zoomControl) {
   cleanups.push(() => zoomWatch.disconnect());
 }
 
+/** The room a tool row has on the bottom line once zoom has its place at the right. */
+const roomBesideZoom = () => layout.vw - 2 * layout.L.side - (zoomControl ? zoomControl.offsetWidth : 0) - BOARD.besideZoomPx;
+
+/**
+ * A tool row sits in the middle of the bottom line while that keeps it clear of zoom; a wider one (more tools, a
+ * narrower window) moves to the left end, where it stops short of zoom.
+ */
+function placeBesideZoom() {
+  const beside = Boolean(layout && !root.classList.contains('has-dock') && toolbar.offsetWidth > layout.vw - 2 * (layout.L.side + (zoomControl ? zoomControl.offsetWidth : 0) + BOARD.besideZoomPx));
+  root.classList.toggle('dock-beside-zoom', beside);
+}
+
 function buildToolbar(set) {
   measureZoom();
   requestAnimationFrame(() => {
     markToolbarEdges();
+    placeBesideZoom();
     const chosen = toolbar.querySelector('button[aria-pressed="true"]');
     if (chosen && toolbar.scrollWidth > toolbar.clientWidth) {
       const left = chosen.offsetLeft - toolbar.scrollLeft;
@@ -2428,7 +2548,7 @@ function buildToolbar(set) {
   });
   const target = swatchTarget();
   const trayHost = layout && layout.kind === 'phone' ? toolTray : toolbar;
-  const signature = set.map((t) => t.tool).join(',') + `|${shapeKind}|${connectorStyle}|${tool}|${target ? target.colour : '-'}|${stickerKind}|${vivid}|${layout ? layout.vw : 0}|${dockStrip}`;
+  const signature = set.map((t) => t.tool).join(',') + `|${shapeKind}|${connectorStyle}|${tool}|${target ? target.colour : '-'}|${stickerKind}|${toolSizes[tool] || ''}|${vivid}|${layout ? layout.vw : 0}|${dockStrip}`;
   if (toolbar.dataset.signature === signature) return;
   toolbar.dataset.signature = signature;
   toolbar.replaceChildren();
@@ -2515,11 +2635,18 @@ function buildToolbar(set) {
       pick.setAttribute('aria-label', sticker.label);
       pick.title = sticker.label;
       pick.setAttribute('aria-pressed', String(kind === stickerKind));
-      pick.innerHTML = sticker.path ? `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="${sticker.path}"/></svg>` : `<span>${sticker.text}</span>`;
+      pick.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${sticker.art}</svg>`;
       tray.append(pick);
     }
     trayHost.append(tray);
-    if (trayHost === toolbar && layout && toolbar.offsetWidth > layout.vw - 2 * layout.L.side) toolTray.append(tray);
+    if (trayHost === toolbar && layout && toolbar.offsetWidth > roomBesideZoom()) toolTray.append(tray);
+  }
+  if ((tool === 'pen' || tool === 'marker') && !docked) {
+    const sizes = element('div', 'swatches ink-sizes');
+    sizes.setAttribute('role', 'group');
+    sizes.setAttribute('aria-label', 'Line');
+    sizes.append(...inkSizeButtons());
+    trayHost.append(sizes);
   }
   toolTray.hidden = !toolTray.childElementCount;
   root.classList.toggle('has-tool-tray', !toolTray.hidden);
@@ -2527,31 +2654,175 @@ function buildToolbar(set) {
   const swatches = element('div', 'swatches');
   swatches.setAttribute('role', 'group');
   swatches.setAttribute('aria-label', 'Colour');
-  for (const key of PALETTE) {
-    const swatch = element('button', 'swatch');
-    swatch.type = 'button';
-    swatch.dataset.colour = key;
-    swatch.style.setProperty('--c', colourValue(key));
-    swatch.setAttribute('aria-label', PALETTE_NAMES[key]);
-    swatch.title = PALETTE_NAMES[key];
-    swatch.setAttribute('aria-pressed', String(key === target.colour));
-    swatches.append(swatch);
-  }
+  swatches.append(...colourButtons(target.colour, false));
   trayHost.append(swatches);
   // Tools and colours wider than the window: the colours move up into the tray, where all of them show.
   const vertical = set === PAGE_TOOLS && layout && layout.kind === 'desktop';
-  if (trayHost === toolbar && !vertical && layout && toolbar.offsetWidth > layout.vw - 2 * layout.L.side) {
+  if (trayHost === toolbar && !vertical && layout && toolbar.offsetWidth > roomBesideZoom()) {
     for (const group of toolbar.querySelectorAll(':scope > .swatches')) toolTray.append(group);
   }
   toolTray.hidden = !toolTray.childElementCount;
   root.classList.toggle('has-tool-tray', !toolTray.hidden);
 }
 
-// Black and white hides colour; choosing one is asking to see it, so colour comes on.
-function showColour() {
-  if (vivid) return;
-  chooseColour(true);
-  say('Colour is on, so it shows');
+// The colour wheel: hue around the ring, strength from the middle out, lightness on its own slider, or a hex
+// value typed in. A colour goes on when the hand lets go (or Enter), as one step to undo.
+let boardUp = false;
+const wheelPanel = element('div', 'block-menu colour-wheel');
+wheelPanel.setAttribute('role', 'dialog');
+wheelPanel.setAttribute('aria-label', 'Colour wheel');
+wheelPanel.hidden = true;
+wheelPanel.innerHTML = `<div class="wheel-disc" role="slider" tabindex="0" aria-label="Hue and strength, arrows change them"><span class="wheel-knob"></span></div>
+<label class="wheel-row"><span>Lightness</span><input type="range" class="wheel-light" min="15" max="85" step="1"></label>
+<div class="wheel-row"><span class="wheel-chosen"></span><input class="wheel-hex" aria-label="Hex value" maxlength="7" spellcheck="false" autocomplete="off"></div>`;
+host.append(wheelPanel);
+const wheelDisc = wheelPanel.querySelector('.wheel-disc');
+const wheelKnob = wheelPanel.querySelector('.wheel-knob');
+const wheelLight = wheelPanel.querySelector('.wheel-light');
+const wheelHex = wheelPanel.querySelector('.wheel-hex');
+const wheelChosen = wheelPanel.querySelector('.wheel-chosen');
+let wheelFor = null;
+let wheelHsl = { h: 48, s: 92, l: 60 };
+
+function hslToHex({ h, s, l }) {
+  const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
+  const part = (n) => {
+    const k = (n + h / 30) % 12;
+    const v = l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(v * 255).toString(16).padStart(2, '0');
+  };
+  return `#${part(0)}${part(8)}${part(4)}`;
+}
+
+function hexToHsl(hex) {
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: Math.round((h * 60 + 360) % 360), s: Math.round(s * 100), l: Math.round(l * 100) };
+}
+
+function drawWheel() {
+  const hex = hslToHex(wheelHsl);
+  const angle = (wheelHsl.h * Math.PI) / 180;
+  const r = wheelHsl.s / 2;
+  wheelKnob.style.left = `${50 + r * Math.cos(angle)}%`;
+  wheelKnob.style.top = `${50 + r * Math.sin(angle)}%`;
+  wheelKnob.style.background = hex;
+  wheelDisc.setAttribute('aria-valuetext', `Hue ${wheelHsl.h}, strength ${wheelHsl.s}`);
+  wheelLight.value = String(wheelHsl.l);
+  wheelChosen.style.background = hex;
+  if (document.activeElement !== wheelHex) wheelHex.value = hex.toUpperCase();
+}
+
+function openWheel(kind, button) {
+  wheelFor = kind;
+  const picked = kind === 'pick' ? selectedColourables() : [];
+  const current = kind === 'pick' ? picked[0] && picked[0].color : toolColours[tool];
+  if (isOwnColour(current)) wheelHsl = hexToHsl(current);
+  drawWheel();
+  wheelPanel.hidden = false;
+  placeOver(wheelPanel, button.getBoundingClientRect());
+  wheelDisc.focus({ preventScroll: true });
+}
+
+function closeWheel() {
+  // Focus left in a hidden field would take the next letter typed, not the tool it names.
+  if (wheelPanel.contains(document.activeElement)) document.activeElement.blur();
+  wheelPanel.hidden = true;
+  wheelFor = null;
+}
+
+function applyWheel(hex = hslToHex(wheelHsl)) {
+  if (wheelFor === 'pick') {
+    recolourSelection(hex);
+    buildSelectionBar();
+  } else if (wheelFor === 'tool' && toolColours[tool]) {
+    toolColours[tool] = hex;
+    toolbar.dataset.signature = '';
+    buildToolbar(currentTools());
+  }
+  noteColour();
+}
+
+function wheelFromPoint(event) {
+  const box = wheelDisc.getBoundingClientRect();
+  const dx = event.clientX - (box.left + box.width / 2);
+  const dy = event.clientY - (box.top + box.height / 2);
+  wheelHsl = { ...wheelHsl, h: Math.round(((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360), s: Math.round(Math.min(1, Math.hypot(dx, dy) / (box.width / 2)) * 100) };
+  drawWheel();
+}
+
+wheelDisc.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  wheelDisc.setPointerCapture(event.pointerId);
+  wheelFromPoint(event);
+});
+wheelDisc.addEventListener('pointermove', (event) => {
+  if (wheelDisc.hasPointerCapture(event.pointerId)) wheelFromPoint(event);
+});
+wheelDisc.addEventListener('pointerup', (event) => {
+  if (!wheelDisc.hasPointerCapture(event.pointerId)) return;
+  wheelDisc.releasePointerCapture(event.pointerId);
+  applyWheel();
+});
+wheelDisc.addEventListener('keydown', (event) => {
+  const turns = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[event.key];
+  if (turns) {
+    event.preventDefault();
+    wheelHsl = { ...wheelHsl, h: (wheelHsl.h + turns[0] + 360) % 360, s: Math.max(0, Math.min(100, wheelHsl.s + turns[1])) };
+    drawWheel();
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    applyWheel();
+  }
+});
+wheelLight.addEventListener('input', () => {
+  wheelHsl = { ...wheelHsl, l: Number(wheelLight.value) };
+  drawWheel();
+});
+wheelLight.addEventListener('change', applyWheel);
+wheelHex.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  const typed = wheelHex.value.trim().replace(/^#?/, '#');
+  if (!isOwnColour(typed)) return;
+  // A typed value goes on exactly as typed; the wheel only shows where it sits.
+  wheelHsl = hexToHsl(typed.toLowerCase());
+  drawWheel();
+  applyWheel(typed.toLowerCase());
+  closeWheel();
+});
+wheelPanel.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  event.preventDefault();
+  event.stopPropagation();
+  closeWheel();
+});
+listen(
+  document,
+  'pointerdown',
+  (event) => {
+    if (!wheelPanel.hidden && !wheelPanel.contains(event.target) && !event.target.closest('[data-wheel]')) closeWheel();
+  },
+  true,
+);
+selectionBar.addEventListener('click', (event) => {
+  const wheel = event.target.closest('[data-wheel]');
+  if (wheel) openWheel('pick', wheel);
+});
+
+// Black and white shows everything as paper. A colour chosen there is kept, and shows once Colour is on; the
+// look itself is never changed by a choice of colour (in a call it is everyone's look).
+let colourNoted = false;
+function noteColour() {
+  if (vivid || colourNoted) return;
+  colourNoted = true;
+  say('Kept. Colours show when Colour is on, in the ⋯ menu.');
 }
 
 function currentTools() {
@@ -2570,7 +2841,7 @@ const DOCK_PRIORITY = {
   board: ['sticky', 'pen', 'history', 'shape', 'text'],
   page: ['insert', 'blocks', 'history'],
 };
-const OPTION_TOOLS = new Set(['sticky', 'pen', 'marker', 'shape', 'section', 'connector', 'sticker']);
+const OPTION_TOOLS = new Set(['sticky', 'pen', 'marker', 'tape', 'shape', 'section', 'connector', 'sticker']);
 
 function dockRoom() {
   const stack = toolbar.parentElement;
@@ -2638,8 +2909,50 @@ function historyButtons(withName = false) {
 }
 
 /** The chosen tool's options, for the row: its kinds, then its colours. */
+/**
+ * The colours for a row: the palette, then the target's own colour when it has one, then the wheel. In the tool
+ * row a colour is chosen by its `data-colour`; in the pick bar by its action.
+ */
+function colourButtons(current, inBar) {
+  const keys = isOwnColour(current) ? [...PALETTE, current] : PALETTE;
+  const buttons = keys.map((key) => {
+    const swatch = element('button', 'swatch');
+    swatch.type = 'button';
+    if (inBar) swatch.dataset.action = `colour:${key}`;
+    else swatch.dataset.colour = key;
+    swatch.style.setProperty('--c', colourValue(key));
+    swatch.setAttribute('aria-label', colourName(key));
+    swatch.title = colourName(key);
+    swatch.setAttribute('aria-pressed', String(key === current));
+    return swatch;
+  });
+  const wheel = element('button', 'swatch is-wheel');
+  wheel.type = 'button';
+  wheel.dataset.wheel = inBar ? 'pick' : 'tool';
+  wheel.setAttribute('aria-label', 'Colour wheel, any colour');
+  wheel.title = 'Colour wheel, any colour';
+  buttons.push(wheel);
+  return buttons;
+}
+
+/** Thin and thick, for the pen and the highlighter: the line itself is the picture. */
+function inkSizeButtons() {
+  return ['thin', 'thick'].map((size) => {
+    const button = element('button', 'ink-size');
+    button.type = 'button';
+    button.dataset.inkSize = size;
+    const label = size === 'thin' ? 'Thin line' : 'Thick line';
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.setAttribute('aria-pressed', String((toolSizes[tool] || 'thin') === size));
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ink-size-${size}" d="M5 12h14"/></svg>`;
+    return button;
+  });
+}
+
 function toolOptions() {
   const parts = [];
+  if (tool === 'pen' || tool === 'marker') parts.push(...inkSizeButtons());
   if (tool === 'shape') {
     const names = { rect: 'Rectangle', rounded: 'Rounded rectangle', ellipse: 'Ellipse', diamond: 'Diamond', triangle: 'Triangle', slant: 'Slanted' };
     for (const kind of SHAPE_KINDS) {
@@ -2659,23 +2972,14 @@ function toolOptions() {
       pick.setAttribute('aria-label', sticker.label);
       pick.title = sticker.label;
       pick.setAttribute('aria-pressed', String(kind === stickerKind));
-      pick.innerHTML = sticker.path ? `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="${sticker.path}"/></svg>` : `<span>${sticker.text}</span>`;
+      pick.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${sticker.art}</svg>`;
       parts.push(pick);
     }
   }
   const target = swatchTarget();
   if (target) {
     if (parts.length) parts.push(element('span', 'dock-rule'));
-    for (const key of PALETTE) {
-      const swatch = element('button', 'swatch');
-      swatch.type = 'button';
-      swatch.dataset.colour = key;
-      swatch.style.setProperty('--c', colourValue(key));
-      swatch.setAttribute('aria-label', PALETTE_NAMES[key]);
-      swatch.title = PALETTE_NAMES[key];
-      swatch.setAttribute('aria-pressed', String(key === target.colour));
-      parts.push(swatch);
-    }
+    parts.push(...colourButtons(target.colour, false));
   }
   return parts;
 }
@@ -2785,11 +3089,22 @@ function toolbarClick(event) {
     settle();
     return;
   }
+  const size = event.target.closest('.ink-size');
+  if (size) {
+    toolSizes[tool] = size.dataset.inkSize;
+    settle();
+    return;
+  }
+  const wheel = event.target.closest('[data-wheel]');
+  if (wheel) {
+    openWheel('tool', wheel);
+    return;
+  }
   const swatch = event.target.closest('.swatch');
   if (swatch) {
     const target = swatchTarget();
     if (target) target.apply(swatch.dataset.colour);
-    showColour();
+    noteColour();
     settle();
     return;
   }
@@ -3107,10 +3422,10 @@ function guideStep(z) {
   return step;
 }
 
-function showGuides(event) {
+/** Lays the marks out for the board as it is now: their step for the zoom, their offset for where it has moved. */
+function placeGuides() {
   const { x, y, z } = runtime(activeId).camera;
   const step = guideStep(z);
-  const box = viewport.getBoundingClientRect();
   const mark = getComputedStyle(guides).getPropertyValue('--guide-mark').trim();
   const key = `${step}|${mark}`;
   if (guides.dataset.key !== key) {
@@ -3123,9 +3438,50 @@ function showGuides(event) {
   guides.style.setProperty('--guide-step', `${step}px`);
   guides.style.setProperty('--guide-x', `${((x % step) + step) % step}px`);
   guides.style.setProperty('--guide-y', `${((y % step) + step) % step}px`);
+}
+
+function showGuides(event) {
+  placeGuides();
+  const box = viewport.getBoundingClientRect();
   guides.style.setProperty('--hand-x', `${event.clientX - box.left}px`);
   guides.style.setProperty('--hand-y', `${event.clientY - box.top}px`);
   guides.classList.add('is-on');
+}
+
+// The grid shows either around what is moved, sized or drawn (the board stays clean otherwise), or over the
+// whole board, where a move also lines up with it when it comes close. Each browser keeps its own choice.
+const GRID_KEY = 'xdocs-grid';
+let gridEverywhere = (() => {
+  try {
+    return localStorage.getItem(GRID_KEY) === 'everywhere';
+  } catch {
+    return false;
+  }
+})();
+const gridButton = zoomControl.querySelector('[data-zoom="grid"]');
+
+function applyGrid() {
+  guides.classList.toggle('is-everywhere', gridEverywhere);
+  // The board's camera lays the marks out as soon as it is placed (applyCamera), so a grid chosen before the
+  // board is drawn waits for it.
+  if (gridEverywhere && layout && spaces.get(activeId)) placeGuides();
+  if (gridButton) {
+    const label = gridEverywhere ? 'Grid on the whole board (Shift+G)' : 'Grid only around what moves (Shift+G)';
+    gridButton.setAttribute('aria-pressed', String(gridEverywhere));
+    gridButton.setAttribute('aria-label', label);
+    gridButton.title = label;
+  }
+}
+
+function toggleGrid() {
+  gridEverywhere = !gridEverywhere;
+  try {
+    localStorage.setItem(GRID_KEY, gridEverywhere ? 'everywhere' : 'around');
+  } catch {
+    // Without storage the choice lasts until the page is left.
+  }
+  applyGrid();
+  say(gridEverywhere ? 'Grid on the whole board' : 'Grid only around what moves');
 }
 
 function hideGuides() {
@@ -3164,6 +3520,13 @@ function snapMove(g, wx, wy, free) {
   };
   const xs = others.flatMap((r) => [r.x, r.x + r.w / 2, r.x + r.w]);
   const ys = others.flatMap((r) => [r.y, r.y + r.h / 2, r.y + r.h]);
+  if (gridEverywhere) {
+    // The grid line nearest each edge, for the grid shown everywhere.
+    const step = guideStep(z) / z;
+    const near = (v) => Math.round(v / step) * step;
+    xs.push(near(lead.origin.x + wx), near(lead.origin.x + wx + size.w));
+    ys.push(near(lead.origin.y + wy), near(lead.origin.y + wy + size.h));
+  }
   return [align(lead.origin.x, size.w, wx, xs), align(lead.origin.y, size.h, wy, ys)];
 }
 
@@ -3310,7 +3673,7 @@ function onPointerDown(event) {
   const handle = event.target.closest('.resize-handle');
   const dot = event.target.closest('.connect-dot');
   const linkHandle = event.target.closest('.link-handle');
-  if (spaceHeld || event.button === 1) {
+  if (spaceHeld || event.button === 1 || tool === 'hand') {
     gesture = { type: 'pan', start, origin: { ...runtime(activeId).camera }, moved: false };
   } else if (tool === 'select' && dot) {
     const from = JSON.parse(dot.parentElement.dataset.target);
@@ -3365,8 +3728,11 @@ function onPointerDown(event) {
     }
   } else if (tool === 'connector') {
     gesture = { type: 'connector', from: endAt(start.x, start.y), start, moved: false };
-  } else if (tool === 'pen' || tool === 'marker') {
+  } else if (tool === 'pen' || tool === 'marker' || tool === 'tape') {
     gesture = { type: 'ink', kind: tool, points: [[at.x, at.y]], start, moved: false };
+  } else if (tool === 'eraser') {
+    gesture = { type: 'erase', ids: new Set(), last: [at.x, at.y], start, moved: false };
+    eraseAlong(gesture, at);
   } else if (tool === 'sticky' || tool === 'text' || tool === 'sticker') {
     gesture = { type: 'place', at, start, moved: false };
   } else if (tool === 'shape' || tool === 'section' || tool === 'board') {
@@ -3432,6 +3798,7 @@ function onPointerMove(event) {
     rt.camera = { ...rt.camera, x: gesture.origin.x + dx, y: gesture.origin.y + dy };
     applyCamera(activeId);
   } else if (gesture.type === 'group') {
+    showGuides(event);
     [wx, wy] = snapMove(gesture, wx, wy, event.altKey);
     for (const entry of gesture.entries) {
       if (entry.card !== undefined) {
@@ -3464,8 +3831,13 @@ function onPointerMove(event) {
     preview('preview-link', [svgElement('path', { d: g.line }), svgElement('path', { d: g.head })]);
   } else if (gesture.type === 'ink') {
     const last = gesture.points[gesture.points.length - 1];
-    if (Math.hypot(at.x - last[0], at.y - last[1]) * rt.camera.z >= BOARD.inkMinStepPx) gesture.points.push([at.x, at.y]);
-    preview('preview-ink', [svgElement('path', { d: inkPath(gesture.points), class: gesture.kind === 'marker' ? 'stroke is-marker' : 'stroke' })]);
+    // Tape goes straight from where it was pressed to the pointer; pen and highlighter follow the hand.
+    if (gesture.kind === 'tape') gesture.points = [gesture.points[0], [at.x, at.y]];
+    else if (Math.hypot(at.x - last[0], at.y - last[1]) * rt.camera.z >= BOARD.inkMinStepPx) gesture.points.push([at.x, at.y]);
+    const stroke = { kind: gesture.kind, size: toolSizes[gesture.kind] };
+    preview('preview-ink', [svgElement('path', { d: strokePath(stroke, gesture.points), class: inkClass(stroke, 'stroke') })]);
+  } else if (gesture.type === 'erase') {
+    eraseAlong(gesture, at);
   } else if (gesture.type === 'draw') {
     const x = Math.min(gesture.from.x, at.x);
     const y = Math.min(gesture.from.y, at.y);
@@ -3539,13 +3911,20 @@ function onPointerUp(event) {
   } else if (g.type === 'ink') {
     clearPreview('preview-ink');
     const points = simplify(g.points, BOARD.inkSimplifyPx / rt.camera.z).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
-    if (points.length >= 2) addItem({ id: newId('k'), type: 'ink', kind: g.kind, points, color: toolColours[g.kind] });
+    const size = toolSizes[g.kind] === 'thick' ? { size: 'thick' } : {};
+    if (g.kind === 'tape') {
+      const [a, b] = g.points;
+      if (b && Math.hypot(b[0] - a[0], b[1] - a[1]) * rt.camera.z >= BOARD.tapeMinPx) addItem({ id: newId('k'), type: 'ink', kind: 'tape', points: [a, b].map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]), color: toolColours.tape });
+    } else if (points.length >= 2) addItem({ id: newId('k'), type: 'ink', kind: g.kind, points, color: toolColours[g.kind], ...size });
+  } else if (g.type === 'erase') {
+    for (const id of g.ids) runtime(activeId).els.get(id)?.group?.classList.remove('is-erasing');
+    if (g.ids.size) deleteItems(activeId, [...g.ids]);
   } else if (g.type === 'place') {
     let item;
     if (tool === 'sticker') {
       const size = W * BOARD.stickerSize;
       const tilt = Math.round((Math.random() * 2 - 1) * BOARD.stickerTilt);
-      addItem({ id: newId('m'), type: 'sticker', kind: stickerKind, x: g.at.x - size / 2, y: g.at.y - size / 2, size, tilt, color: toolColours.sticker });
+      addItem({ id: newId('m'), type: 'sticker', kind: stickerKind, x: g.at.x - size / 2, y: g.at.y - size / 2, size, tilt });
       return;
     }
     if (tool === 'sticky') {
@@ -3800,16 +4179,8 @@ function buildSelectionBar() {
   }
   if (colourables.length) {
     const swatches = element('div', 'bar-group swatches');
-    for (const key of PALETTE) {
-      const swatch = element('button', 'swatch');
-      swatch.type = 'button';
-      swatch.dataset.action = `colour:${key}`;
-      swatch.style.setProperty('--c', colourValue(key));
-      swatch.setAttribute('aria-label', PALETTE_NAMES[key]);
-      swatch.title = PALETTE_NAMES[key];
-      swatch.setAttribute('aria-pressed', String(colourables.every((it) => it.color === key)));
-      swatches.append(swatch);
-    }
+    const shared = colourables.every((it) => it.color === colourables[0].color) ? colourables[0].color : null;
+    swatches.append(...colourButtons(shared, true));
     strips.colour = [swatches];
   }
   const styles = Object.values(strips).flat();
@@ -3819,7 +4190,27 @@ function buildSelectionBar() {
     buildDockedPick({ items, cards, strips, align, colourables });
     return;
   }
-  selectionBar.append(...styles);
+  // Colour is one button showing the colour in use; its twelve colours and the wheel open just above the bar,
+  // so the bar stays short and covers no more of the board than its actions need.
+  if (strips.colour) {
+    const shared = colourables.every((it) => it.color === colourables[0].color) ? colourables[0].color : null;
+    const toggle = element('button', `swatch is-toggle${shared ? '' : ' is-mixed'}`);
+    toggle.type = 'button';
+    toggle.dataset.action = 'sheet:colour';
+    toggle.setAttribute('aria-label', 'Colour');
+    toggle.title = 'Colour';
+    toggle.setAttribute('aria-expanded', String(pickSheet === 'colour'));
+    if (shared) toggle.style.setProperty('--c', colourValue(shared));
+    selectionBar.append(barGroup(toggle));
+    if (pickSheet === 'colour') {
+      const sheet = element('div', 'pick-colours');
+      sheet.setAttribute('role', 'group');
+      sheet.setAttribute('aria-label', 'Colours');
+      sheet.append(...strips.colour[0].children);
+      selectionBar.append(sheet);
+    }
+  }
+  selectionBar.append(...styles.filter((part) => !strips.colour || !strips.colour.includes(part)));
   if (align) selectionBar.append(align);
   if (cards.length === 1 && !items.length && !viewOnly) selectionBar.append(barGroup(barButton('rename', 'rename', 'Rename (F2)')));
   if (cards.length && !items.length && !viewOnly) {
@@ -3845,6 +4236,8 @@ function buildSelectionBar() {
   selectionBar.hidden = false;
   closeToolSheet();
   positionSelectionBar();
+  const colours = selectionBar.querySelector('.pick-colours');
+  if (colours) colours.classList.toggle('opens-down', selectionBar.getBoundingClientRect().top < colours.offsetHeight + BOARD.besideZoomPx * 4);
   requestAnimationFrame(keepPickedInView);
 }
 
@@ -4075,7 +4468,7 @@ selectionBar.addEventListener('click', (event) => {
   else if (action === 'text') applyToSelected('text', (it) => { it.fs = BOARD.textSizes[value]; });
   else if (action === 'colour') {
     recolourSelection(value);
-    showColour();
+    noteColour();
     buildSelectionBar();
   } else if (action === 'align') alignSelection(value);
   else if (action === 'front') reorder(true);
@@ -4576,6 +4969,7 @@ zoomControl.addEventListener('click', (event) => {
   if (action === 'actual') zoomAround(1);
   if (action === 'fit') fitView();
   if (action === 'keys') keysDialog.showModal();
+  if (action === 'grid') toggleGrid();
 });
 
 function searchableText(item) {
@@ -7416,6 +7810,17 @@ pageMenu.addEventListener('focusout', () => {
     if (!pageMenu.contains(document.activeElement) && document.activeElement !== pageMenuButton) closePageMenu();
   }, 0);
 });
+// A press on the board does not move focus (the board keeps it from selecting words), so a menu left open by
+// focus alone would stay over the board: any press outside a menu and the button that opened it closes it.
+listen(
+  document,
+  'pointerdown',
+  (event) => {
+    if (!pageMenu.hidden && !pageMenu.contains(event.target) && !pageMenuButton.contains(event.target)) closePageMenu();
+    if (!tableMenu.hidden && !tableMenu.contains(event.target)) closeTableMenu();
+  },
+  true,
+);
 
 // ---- Comments -----------------------------------------------------------------------------------
 // Threads live in the app's database: people who may only comment can leave them, and they last without
@@ -8049,7 +8454,7 @@ function renderPageMarks(i) {
     const anchor = blocksById.get(String(stroke.block));
     if (!anchor) continue;
     const points = stroke.points.map(([x, y]) => [anchor.offsetLeft + x, anchor.offsetTop + y]);
-    const g = svgElement('g', { class: stroke.kind === 'marker' ? 'page-ink is-marker' : 'page-ink', 'data-mark': stroke.id });
+    const g = svgElement('g', { class: inkClass(stroke, 'page-ink'), 'data-mark': stroke.id });
     if (isMarkSelected(i, stroke.id)) g.classList.add('is-selected');
     setColour(g, stroke.color, true);
     const d = inkPath(points);
@@ -8229,6 +8634,9 @@ function onPagePointerDown(event) {
   } else if (tool === 'pen' || tool === 'marker') {
     const anchor = blockAnchor(i, at.y);
     gesture = { type: 'page-ink', kind: tool, anchor, points: [[at.x, at.y]], start: { x: event.clientX, y: event.clientY }, moved: false };
+  } else if (tool === 'eraser') {
+    gesture = { type: 'page-erase', ids: new Set(), last: [at.x, at.y], start: { x: event.clientX, y: event.clientY }, moved: false };
+    erasePageAlong(i, gesture, at);
   } else if (tool === 'sticky') {
     gesture = { type: 'page-sticky-place', at, start: { x: event.clientX, y: event.clientY }, moved: false };
   }
@@ -8251,6 +8659,8 @@ function onPagePointerMove(event) {
     gesture.sticky.dx = gesture.origin.dx + dx;
     gesture.sticky.dy = gesture.origin.dy + dy;
     renderPageMarks(i);
+  } else if (gesture.type === 'page-erase') {
+    erasePageAlong(i, gesture, sheetPoint(i, event));
   } else if (gesture.type === 'page-ink') {
     const at = sheetPoint(i, event);
     const last = gesture.points[gesture.points.length - 1];
@@ -8258,7 +8668,7 @@ function onPagePointerMove(event) {
     const svg = sheetEls[i].querySelector('.page-marks');
     let draft = svg.querySelector('.page-draft');
     if (!draft) {
-      draft = svgElement('path', { class: gesture.kind === 'marker' ? 'page-draft is-marker' : 'page-draft' });
+      draft = svgElement('path', { class: inkClass({ kind: gesture.kind, size: toolSizes[gesture.kind] }, 'page-draft') });
       svg.append(draft);
     }
     draft.setAttribute('d', inkPath(gesture.points));
@@ -8276,10 +8686,13 @@ function onPagePointerUp(event) {
   } else if (g.type === 'page-sticky') {
     if (g.moved) commit();
     else selectPageMark(i, g.sticky.id, { add: g.shift });
+  } else if (g.type === 'page-erase') {
+    if (g.ids.size) deletePageMarks(i, [...g.ids]);
+    else renderPageMarks(i);
   } else if (g.type === 'page-ink') {
     const anchor = g.anchor;
     const points = simplify(g.points, BOARD.inkSimplifyPx).map(([x, y]) => [Math.round((x - anchor.offsetLeft) * 10) / 10, Math.round((y - anchor.offsetTop) * 10) / 10]);
-    if (points.length >= 2) marks.ink.push({ id: newId('k'), kind: g.kind, block: anchor.dataset.block, points, color: toolColours[g.kind] });
+    if (points.length >= 2) marks.ink.push({ id: newId('k'), kind: g.kind, block: anchor.dataset.block, points, color: toolColours[g.kind], ...(toolSizes[g.kind] === 'thick' ? { size: 'thick' } : {}) });
     renderPageMarks(i);
     commit();
   } else if (g.type === 'page-sticky-place') {
@@ -8430,6 +8843,11 @@ listen(window, 'keydown', (event) => {
   if (mode === 'board' && event.shiftKey && event.code === 'Digit1') {
     event.preventDefault();
     fitView();
+    return;
+  }
+  if (mode === 'board' && event.shiftKey && event.code === 'KeyG') {
+    event.preventDefault();
+    toggleGrid();
     return;
   }
   const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -8764,6 +9182,7 @@ async function start() {
   await document.fonts.ready;
   if (destroyed) return;
   measureLayout();
+  applyGrid();
   if (!storeRecords.size) {
     const first = flatten(recordsDoc(initialDoc()));
     if (!viewOnly) store.seed(diff(new Map(), first));
@@ -8822,6 +9241,7 @@ async function start() {
   else followSharedLook();
   reveal();
   loadThreads();
+  boardUp = true;
 }
 
 start();

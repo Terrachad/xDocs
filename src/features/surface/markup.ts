@@ -47,6 +47,7 @@ export function surfaceMarkup(options: { title: string; intro?: string; canShare
   <button type="button" data-zoom="out" aria-label="Zoom out (Ctrl+-)" title="Zoom out (Ctrl+-)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
   <button type="button" class="zoom-level" data-zoom="actual" aria-label="Actual size (Ctrl+0)" title="Actual size (Ctrl+0)">100%</button>
   <button type="button" data-zoom="in" aria-label="Zoom in (Ctrl+=)" title="Zoom in (Ctrl+=)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+  <button type="button" data-zoom="grid" aria-pressed="false" aria-label="Grid only around what moves (Shift+G)" title="Grid only around what moves (Shift+G)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.5h15v15h-15zM9.5 4.5v15M14.5 4.5v15M4.5 9.5h15M4.5 14.5h15"/></svg></button>
   <button type="button" data-zoom="fit" aria-label="Fit to screen (Shift+1)" title="Fit to screen (Shift+1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15"/></svg></button>
   <button type="button" data-zoom="keys" aria-label="Keyboard shortcuts (?)" title="Keyboard shortcuts (?)">?</button>
 </div>
@@ -57,13 +58,14 @@ export function surfaceMarkup(options: { title: string; intro?: string; canShare
 <dialog class="keys" aria-labelledby="keys-title">
   <h2 id="keys-title">Keyboard</h2>
   <dl>
-    <div><dt>V S R L T F P H E I B C</dt><dd>Select, sticky, shape, connector, text, section, pen, highlighter, sticker, image, board, comment</dd></div>
+    <div><dt>V H S R L T F P M E I B C</dt><dd>Select, hand, sticky, shape, connector, text, section, pen, highlighter, sticker, image, board, comment</dd></div>
     <div><dt>Ctrl+Z, Ctrl+Shift+Z</dt><dd>Undo, redo</dd></div>
     <div><dt>Ctrl+C, X, V, D</dt><dd>Copy, cut, paste at the pointer, duplicate</dd></div>
     <div><dt>Ctrl+A</dt><dd>Select everything</dd></div>
     <div><dt>Arrows, Shift+arrows</dt><dd>Nudge the selection</dd></div>
     <div><dt>Delete</dt><dd>Delete the selection</dd></div>
-    <div><dt>Space + drag</dt><dd>Move around</dd></div>
+    <div><dt>Space + drag, or H</dt><dd>Move around</dd></div>
+    <div><dt>Shift+G</dt><dd>Grid on the whole board, or only around what moves</dd></div>
     <div><dt>Shift+1, Ctrl+0, Ctrl+= and Ctrl+-</dt><dd>Fit, actual size, zoom in and out</dd></div>
     <div><dt>Ctrl+F or /</dt><dd>Search this board</dd></div>
     <div><dt>Esc</dt><dd>Stop typing, drop the tool, clear the selection, then go back one level</dd></div>
