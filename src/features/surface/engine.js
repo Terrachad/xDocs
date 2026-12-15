@@ -4425,10 +4425,27 @@ function resetToRoot() {
   history.replaceState({ level: 0 }, '', surfaceUrl());
 }
 
+/** What was picked and is still there: someone else's change, or an undo, never drops a pick it did not take away. */
+function stillPicked(previous) {
+  if (!previous) return null;
+  if (previous.page !== undefined) {
+    if (!pages[previous.page]) return null;
+    const marks = pageMarks(previous.page);
+    const there = new Set([...marks.ink, ...marks.stickies, ...marks.blocks].map((mark) => mark.id));
+    const ids = previous.ids.filter((id) => there.has(id));
+    return ids.length ? { page: previous.page, ids } : null;
+  }
+  const space = doc.spaces[previous.space];
+  if (!space) return null;
+  const there = new Set(space.items.map((item) => item.id));
+  const ids = previous.ids.filter((id) => (id.startsWith('card:') ? Boolean(cardEls[Number(id.slice(5))]) : there.has(id)));
+  return ids.length ? { space: previous.space, ids } : null;
+}
+
 function restore(next) {
   const previous = selection;
-  selection = null;
   doc = next;
+  selection = stillPicked(previous);
   showTitle();
   for (const [id, rt] of [...spaces]) {
     if (id !== ROOT && !doc.spaces[id]) {
@@ -4443,7 +4460,7 @@ function restore(next) {
   if (previous && previous.space !== undefined && doc.spaces[previous.space]) renderSelection(previous);
   if (previous && previous.page !== undefined) renderPageMarks(previous.page);
   for (const id of spaces.keys()) renderHandle(id);
-  cardEls.forEach((card) => card.classList.remove('is-selected'));
+  cardEls.forEach((card, i) => card.classList.toggle('is-selected', isSelected(ROOT, `card:${i}`)));
   followSharedLook();
   updateChrome();
 }
@@ -8749,6 +8766,13 @@ async function start() {
     boardTitle.contentEditable = 'plaintext-only';
     boardTitle.spellcheck = false;
     boardTitle.title = 'Type to rename this surface';
+  }
+  // The surface's name is kept with the surface in the app, where the list renames it too; the board carries a
+  // copy for everyone in the room, brought up to date by the first person who can write and opens it.
+  if (!viewOnly && title && spaceData(ROOT).title !== title) {
+    spaceData(ROOT).title = title;
+    commit();
+    showTitle();
   }
   onChange(recordsDoc(doc));
   runtime(ROOT);

@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, desc, eq, or } from 'drizzle-orm';
+import { and, desc, eq, or, sql } from 'drizzle-orm';
 import type { Preview } from '@/lib/preview';
 import { randomId } from '@/lib/ids';
 import { getDb } from './db';
@@ -80,11 +80,25 @@ const MAX_PREVIEW_BYTES = 24_000;
 const MAX_TITLE = 120;
 
 /** Keeps the home screen's miniature current. Anyone who can edit the surface may write it. */
+/** Equal as data: the database keeps JSON with its keys in an order of its own. */
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) return false;
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every((key) => key in right && sameJson(left[key], right[key]));
+}
+
 export async function savePreview(surfaceId: string, userId: string, preview: Preview | null): Promise<void> {
   const access = await accessTo(surfaceId, userId);
   if (!access || (access.access !== 'owner' && access.access !== 'edit')) return;
   if (preview && JSON.stringify(preview).length > MAX_PREVIEW_BYTES) return;
   const db = await getDb();
+  // Opening a surface sends its picture again; only a picture that changed counts as a change, so "Recent"
+  // lists what was worked on, not what was looked at.
+  const [row] = await db.select({ preview: surface.preview }).from(surface).where(eq(surface.id, surfaceId));
+  if (sameJson(row?.preview ?? null, preview)) return;
   await db.update(surface).set({ preview }).where(eq(surface.id, surfaceId));
 }
 
@@ -105,7 +119,8 @@ export async function pinSurface(surfaceId: string, userId: string, pinned: bool
   const db = await getDb();
   const owned = await db
     .update(surface)
-    .set({ pinned })
+    // Pinning is not a change to the surface: it keeps its place among the recent ones.
+    .set({ pinned, updatedAt: sql`${surface.updatedAt}` })
     .where(and(eq(surface.id, surfaceId), eq(surface.ownerId, userId)))
     .returning({ id: surface.id });
   if (!owned.length) await db.update(member).set({ pinned }).where(and(eq(member.surfaceId, surfaceId), eq(member.userId, userId)));

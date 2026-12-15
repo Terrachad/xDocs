@@ -400,3 +400,38 @@ test('a note being written on a page keeps its words while someone else changes 
   await ready(owner);
   await expect(note(owner)).toHaveText('keep me');
 });
+
+test('a pick stays picked while someone else changes the board, and goes only when its thing does', async ({ browser }) => {
+  const owner = await account(browser, 'Ada');
+  await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(owner);
+  const link = await shareLink(owner, 'Can edit');
+  const other = await account(browser, 'Bea');
+  await other.goto(link);
+  await ready(other);
+
+  await owner.keyboard.press('s');
+  await owner.mouse.click(700, 400);
+  await owner.keyboard.type('Mine');
+  await owner.keyboard.press('Escape');
+  const mine = owner.locator('.world > .sticky', { hasText: 'Mine' });
+  await mine.click();
+  await expect(mine).toHaveClass(/is-selected/);
+  const bar = owner.getByRole('toolbar', { name: 'Selection' });
+  await expect(bar).toBeVisible();
+
+  await other.keyboard.press('s');
+  await other.mouse.click(300, 700);
+  await other.keyboard.type('Theirs');
+  await other.keyboard.press('Escape');
+  await expect(owner.locator('.world > .sticky', { hasText: 'Theirs' })).toHaveCount(1);
+  await expect(mine).toHaveClass(/is-selected/);
+  await expect(bar).toBeVisible();
+
+  // Bea deletes it: the pick goes with it.
+  await other.locator('.world > .sticky', { hasText: 'Mine' }).click();
+  await other.keyboard.press('Delete');
+  await expect(mine).toHaveCount(0);
+  await expect(bar).toBeHidden();
+});

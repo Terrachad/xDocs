@@ -102,4 +102,20 @@ test('templates start surfaces; home finds, pins, renames and copies them', asyn
   await expect(page.locator('.card.is-open .table-block').nth(1)).toContainText('Design agreed');
   await page.goto('/surfaces');
   await expect(titles).toHaveCount(3);
+
+  // A name given on the list is the name inside.
+  await titles.filter({ hasText: 'Team sync' }).click();
+  await ready(page);
+  await expect(page.locator('.chrome .place')).toHaveText('Team sync');
+  await expect(page).toHaveTitle(/^Team sync/);
+
+  // Looking at a surface does not make it recent; only changing it does.
+  await page.goto('/surfaces');
+  const order = async () => (await titles.allTextContents()).map((text) => text.trim());
+  const before = await order();
+  await titles.nth(before.findIndex((text) => text.startsWith('Project plan') && !text.includes('copy'))).click();
+  await ready(page);
+  await page.waitForTimeout(1500);
+  await page.goto('/surfaces');
+  expect(await order()).toEqual(before);
 });
