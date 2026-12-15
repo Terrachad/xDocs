@@ -7,6 +7,9 @@ import styles from './CallBoardDoor.module.css';
 
 /** How often the door asks again while the board waits for the person who is opening it. */
 const ASK_AGAIN_MS = 2500;
+/** How often the frame tells the call it is ready until the call's pass arrives: one lost message must not
+ * leave the board opening for good. */
+const READY_AGAIN_MS = 3000;
 /** The call's own id for this person, kept for this tab so the board can show their voice on their pointer. */
 export const CALL_IDENTITY_KEY = 'xdocs:call-identity';
 
@@ -40,6 +43,8 @@ export function CallBoardDoor({ origins }: { origins: string[] }) {
   useEffect(() => {
     let stopped = false;
     let timer = 0;
+    let readyTimer = 0;
+    let passed = false;
     const handle = async (pass: string, identity: string, link: string | null) => {
       const answer = await ask(pass, link).catch(() => ({ needs: 'pass' }) as CallBoardAnswer);
       if (stopped) return;
@@ -60,15 +65,24 @@ export function CallBoardDoor({ origins }: { origins: string[] }) {
       if (event.source !== window.parent || !origins.includes(event.origin)) return;
       const data = event.data as { type?: unknown; pass?: unknown; identity?: unknown; link?: unknown };
       if (data?.type !== 'meetsphere:pass' || typeof data.pass !== 'string' || typeof data.identity !== 'string') return;
+      // The first pass opens the board; one more sent in answer to a repeated "ready" is not needed.
+      if (passed) return;
+      passed = true;
       window.clearTimeout(timer);
+      window.clearInterval(readyTimer);
       void handle(data.pass, data.identity, typeof data.link === 'string' ? data.link : null);
     };
     window.addEventListener('message', onMessage);
     // The call answers only for its own address; a message aimed at any other is dropped by the browser.
-    for (const origin of origins) window.parent.postMessage({ type: 'xdocs:ready' }, origin);
+    const sayReady = () => {
+      for (const origin of origins) window.parent.postMessage({ type: 'xdocs:ready' }, origin);
+    };
+    sayReady();
+    readyTimer = window.setInterval(sayReady, READY_AGAIN_MS);
     return () => {
       stopped = true;
       window.clearTimeout(timer);
+      window.clearInterval(readyTimer);
       window.removeEventListener('message', onMessage);
     };
   }, [origins]);

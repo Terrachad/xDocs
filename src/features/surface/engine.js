@@ -3133,22 +3133,26 @@ function hideGuides() {
 }
 
 /**
- * A move snaps only when it comes close: back to where this drag started, or into line with the things around it
- * (their edges and centres, across and down). Anywhere else it goes exactly where the hand puts it, so anything
- * can be put back where it was, and nothing jumps to an invisible grid.
+ * A move snaps only when it comes close: back to where this drag started, once it has been away from there, or
+ * into line with the things around it (their edges and centres, across and down). Anywhere else it goes exactly
+ * where the hand puts it, so anything can be put back where it was, a small move stays small, and nothing jumps
+ * to an invisible grid.
  */
-function snapMove(entries, wx, wy, free) {
+function snapMove(g, wx, wy, free) {
+  const entries = g.entries;
   const lead = entries.find((entry) => entry.origin && !Array.isArray(entry.origin));
   if (free || !lead) return [wx, wy];
   const z = runtime(activeId).camera.z;
   const pull = BOARD.snapPx / z;
+  if (Math.hypot(wx, wy) > pull * 2) g.leftOrigin = true;
+  const home = Boolean(g.leftOrigin);
   const size = lead.card !== undefined ? cardRect(lead.card) : itemRect(activeId, lead.item);
   const moving = new Set(entries.map((entry) => (entry.card !== undefined ? `card:${entry.card}` : entry.item.id)));
   const others = [];
   if (activeId === ROOT) doc.cards.forEach((_, i) => !moving.has(`card:${i}`) && others.push(cardRect(i)));
   for (const item of spaceData(activeId).items) if (!moving.has(item.id) && item.type !== 'link' && !item.points) others.push(itemRect(activeId, item));
   const align = (start, length, d, lines) => {
-    if (Math.abs(d) <= pull) return 0;
+    if (home && Math.abs(d) <= pull) return 0;
     const mine = [start + d, start + d + length / 2, start + d + length];
     let best = null;
     for (const line of lines)
@@ -3428,7 +3432,7 @@ function onPointerMove(event) {
     rt.camera = { ...rt.camera, x: gesture.origin.x + dx, y: gesture.origin.y + dy };
     applyCamera(activeId);
   } else if (gesture.type === 'group') {
-    [wx, wy] = snapMove(gesture.entries, wx, wy, event.altKey);
+    [wx, wy] = snapMove(gesture, wx, wy, event.altKey);
     for (const entry of gesture.entries) {
       if (entry.card !== undefined) {
         cardEls[entry.card].classList.add('is-dragging');
@@ -4722,6 +4726,16 @@ function requestOpenBoard(item) {
   openBoard({ space: item.space, item }, { returnCamera: { ...runtime(activeId).camera } });
 }
 
+// Inside a call the board is a frame of the call's page, and a press that is not on a field leaves the keys with
+// the call: every shortcut would go there. A press anywhere on the surface brings the keys to it.
+listen(
+  host,
+  'pointerdown',
+  () => {
+    if (!document.hasFocus()) window.focus();
+  },
+  true,
+);
 viewport.addEventListener('pointerdown', onPointerDown);
 // Other people: their pointers on the board you are looking at, and their names in a row.
 const peerLayer = element('div', 'peers');

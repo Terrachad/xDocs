@@ -57,6 +57,9 @@ export default defineConfig({
         GOOGLE_CLIENT_SECRET: '',
         SYNC_URL: `ws://127.0.0.1:${SYNC_PORT}`,
         SYNC_SECRET,
+        // Call mode, framed by a page of the app itself, stands in for a MeetSphere call.
+        CALL_BOARD_SECRET: 'call-board-secret-for-local-runs-0123456789',
+        CALL_BOARD_ORIGINS: `http://localhost:${PORT}`,
       },
     },
   ],

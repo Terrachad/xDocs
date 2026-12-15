@@ -1,0 +1,72 @@
+import { expect, test, type Frame, type Page } from '@playwright/test';
+
+// A surface as a MeetSphere call shows it: in a frame, in call mode. The test server lets the app's own pages
+// stand in for the call.
+
+async function signUp(page: Page) {
+  await page.goto('/sign-in?mode=create');
+  await page.getByLabel('Name').fill('Call Tester');
+  await page.getByLabel('Email').fill(`call-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.test`);
+  await page.getByLabel(/^Password/).fill(`pw-${Math.random().toString(36).slice(2, 12)}`);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/surfaces');
+}
+
+async function inCall(page: Page): Promise<Frame> {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: /^Brainstorm/ }).click();
+  await expect(page).toHaveURL(/\/s\/\w+$/);
+  const address = `${page.url()}?call=1`;
+  await page.goto('/manifest.webmanifest');
+  await page.evaluate((src) => {
+    document.body.replaceChildren();
+    const frame = document.createElement('iframe');
+    frame.src = src;
+    frame.style.cssText = 'position:fixed;inset:0;width:1100px;height:640px;border:0';
+    document.body.append(frame);
+  }, address);
+  await expect.poll(() => page.frames().some((frame) => frame.url().includes('call=1'))).toBe(true);
+  const frame = page.frames().find((entry) => entry.url().includes('call=1'))!;
+  await frame.waitForFunction(() => document.querySelector('.surface-host .viewport') && !document.documentElement.classList.contains('is-loading'));
+  await expect(frame.locator('html')).toHaveClass(/in-call/);
+  return frame;
+}
+
+const places = (frame: Frame) =>
+  frame.evaluate(() => {
+    const host = document.querySelector('.surface-host') as HTMLElement & { surfaceDoc: () => { spaces: { root: { items: { id: string; type: string; x: number; y: number }[] } } } };
+    return Object.fromEntries(host.surfaceDoc().spaces.root.items.filter((item) => item.type === 'sticky').map((item) => [item.id, item.x]));
+  });
+
+test('a board in a call takes the keys once pressed: everything picked moves together, and a small move stays', async ({ page }) => {
+  const frame = await inCall(page);
+  await frame.locator('.viewport').click({ position: { x: 1000, y: 140 } });
+  await page.keyboard.press('Control+a');
+  const stickies = frame.locator('.world > .sticky');
+  const count = await stickies.count();
+  await expect(frame.locator('.world > .sticky.is-selected')).toHaveCount(count);
+
+  const before = await places(frame);
+  const box = (await stickies.first().boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(1500);
+  const after = await places(frame);
+  for (const id of Object.keys(before)) expect(after[id]!).toBeGreaterThan(before[id]! + 20);
+
+  // A move of a few pixels is a move, not a return to where it began.
+  await page.keyboard.press('Escape');
+  const start = await places(frame);
+  const small = (await stickies.first().boundingBox())!;
+  await page.mouse.move(small.x + small.width / 2, small.y + small.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(small.x + small.width / 2 + 8, small.y + small.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(800);
+  const end = await places(frame);
+  const moved = Object.keys(start).filter((id) => end[id]! > start[id]! + 5);
+  expect(moved).toHaveLength(1);
+});
