@@ -156,9 +156,14 @@ test("a meeting's link opens its board for whoever was let in, asks the signed-o
   const other = await (await browser.newContext()).newPage();
   await other.goto(`/meeting/${code}`);
   await expect(other).toHaveURL(/\/sign-in\?next=%2Fmeeting%2Frev-/);
-  await signUp(other);
+  // An account made from there comes back to the same link.
+  await other.getByText('New here?').getByRole('link', { name: 'Make an account' }).click();
+  await other.getByLabel('Name').fill('Someone Else');
+  await other.getByLabel('Email').fill(`else-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.test`);
+  await other.getByLabel(/^Password/).fill(`pw-${Math.random().toString(36).slice(2, 12)}`);
+  await other.keyboard.press('Enter');
+  await expect(other).toHaveURL(`/meeting/${code}`);
   const notice = other.getByRole('heading', { name: 'No board to open here' });
-  await other.goto(`/meeting/${code}`);
   await expect(notice).toBeVisible();
   await other.goto(`/meeting/none-${Date.now().toString(36)}`);
   await expect(notice).toBeVisible();

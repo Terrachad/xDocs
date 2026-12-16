@@ -172,3 +172,33 @@ test('a role lowered or taken away reaches the open tab at once: a viewer loses 
   await dialog.getByLabel('What Cy can do').selectOption('remove');
   await expect(cy.page.locator('.surface-failed')).toContainText('You no longer have access to this surface.');
 });
+
+test('a guest who signs in to an account they already have keeps the surface they joined', async ({ browser }) => {
+  const owner = await account(browser, 'Owner');
+  const surface = await ownSurface(owner.page);
+  const link = await linkFor(owner.page, 'Can edit');
+  const email = unique('dee');
+  const password = `pw-${Math.random().toString(36).slice(2, 12)}`;
+  const made = await (await browser.newContext()).newPage();
+  await made.goto('/sign-in?mode=create');
+  await made.getByLabel('Name').fill('Dee');
+  await made.getByLabel('Email').fill(email);
+  await made.getByLabel(/^Password/).fill(password);
+  await made.keyboard.press('Enter');
+  await expect(made).toHaveURL('/surfaces');
+  await made.context().close();
+
+  const guest = await (await browser.newContext()).newPage();
+  await guest.goto(link);
+  await guest.getByLabel('Name').fill('Dee as a guest');
+  await guest.keyboard.press('Enter');
+  await expect(guest).toHaveURL(surface);
+  await ready(guest);
+  await guest.goto('/sign-in');
+  await guest.getByLabel('Email').fill(email);
+  await guest.getByLabel(/^Password/).fill(password);
+  await guest.keyboard.press('Enter');
+  await expect(guest).toHaveURL('/surfaces');
+  await expect(guest.getByRole('link', { name: 'Make an account' })).toHaveCount(0);
+  await expect(guest.locator(`a[href="${surface}"]`)).toContainText('Can edit');
+});
