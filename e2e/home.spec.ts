@@ -97,6 +97,7 @@ test('templates start surfaces; home finds, pins, renames and copies them', asyn
   await expect(page).toHaveURL(/\/s\/\w+$/);
   await ready(page);
   await expect(page.locator('.chrome .place')).toHaveText('Project plan copy');
+  await expect(page.getByRole('status')).toHaveText('This is your copy. Comments stay with the original.');
   await page.locator('.card').click();
   await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
   await expect(page.locator('.card.is-open .table-block').nth(1)).toContainText('Design agreed');

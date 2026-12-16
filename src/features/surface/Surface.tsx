@@ -34,6 +34,7 @@ const FAILURES: Record<'offline' | Lost, string> = {
   deleted: 'This surface was deleted.',
   'no-access': 'You no longer have access to this surface.',
   changed: 'What you can do on this surface changed. Reload the page to carry on.',
+  'signed-out': 'You were signed out. Sign in again to carry on.',
   outdated: 'xDocs has been updated. Reload the page to keep working.',
 };
 
@@ -153,7 +154,9 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
             if (!cancelled) setCutOff(true);
           }, 2500);
       });
+      let copied = false;
       if (copyFrom && !store.records().size) {
+        copied = true;
         // A fresh copy: everything on the original goes in as this surface's first content, under its new name.
         const source = await open(copyFrom, false);
         // Images live with their surface: the copy points at its own copies of them (made by the server).
@@ -190,6 +193,8 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
         },
       });
       host.current.querySelector('.share-button')?.addEventListener('click', () => setSharing(true));
+      // A copy starts clean of comments (they belong to the conversation on the original), and says so.
+      if (copied) (host.current as HTMLElement & { say?: (message: string) => void }).say?.('This is your copy. Comments stay with the original.');
     })().catch((error: { lost?: Lost }) => {
       if (!cancelled) setFailed(error.lost ?? 'offline');
     });
@@ -259,7 +264,8 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
   if (failed) {
     return (
       <p className="surface-failed" role="alert">
-        {FAILURES[failed]} <Link href="/surfaces">Back to your surfaces</Link>
+        {FAILURES[failed]}{' '}
+        {failed === 'signed-out' ? <Link href={`/sign-in?next=${encodeURIComponent(`/s/${id}`)}`}>Sign in</Link> : <Link href="/surfaces">Back to your surfaces</Link>}
       </p>
     );
   }

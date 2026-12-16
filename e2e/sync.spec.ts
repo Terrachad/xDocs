@@ -680,3 +680,35 @@ test('a page deleted while someone writes in it sends them to the board, and Res
   await reading(other);
   await expect(line(other)).toHaveText('March to April, kept by Ada');
 });
+
+test("Delete row from a table menu opened before someone else's change takes the whole row, words and all, for both", async ({ browser }) => {
+  const owner = await account(browser, 'Ada');
+  await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: /^Project plan/ }).click();
+  await ready(owner);
+  const link = await shareLink(owner, 'Can edit');
+  const other = await account(browser, 'Bea');
+  await other.goto(link);
+  await ready(other);
+  for (const page of [owner, other]) {
+    await page.locator('.card').click();
+    await reading(page);
+  }
+  const scope = (page: Page) => page.locator('.card.is-open .table-block').first();
+  const milestones = (page: Page) => page.locator('.card.is-open .table-block').nth(1);
+  const scopeRows = await scope(owner).locator('tr').count();
+  await expect(milestones(other).locator('tr')).toHaveCount(4);
+  const doomed = await milestones(owner).locator('tr').nth(1).locator('td').first().innerText();
+
+  // Ada opens the menu on a row; Bea then adds a row to the other table, which redraws Ada's page under the menu.
+  await milestones(owner).locator('tr').nth(1).locator('.cell').first().click({ button: 'right' });
+  await scope(other).locator('tr').nth(1).locator('.cell').first().click({ button: 'right' });
+  await other.locator('.table-menu').getByRole('menuitem', { name: 'Insert row below' }).click();
+  await expect(scope(owner).locator('tr')).toHaveCount(scopeRows + 1);
+
+  await owner.locator('.table-menu').getByRole('menuitem', { name: 'Delete row' }).click();
+  for (const page of [owner, other]) {
+    await expect(milestones(page).locator('tr')).toHaveCount(3);
+    await expect(milestones(page)).not.toContainText(doomed);
+  }
+});

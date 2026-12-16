@@ -41,8 +41,8 @@ const RENEW_MOST_MS = 60_000;
 /** How long this browser's copy may take to open; past it, the surface opens without one. */
 const COPY_WAIT_MS = 1500;
 
-/** Why a room is given up: the surface was deleted, access was taken away or changed, or the code is old. */
-export type Lost = 'deleted' | 'no-access' | 'changed' | 'outdated';
+/** Why a room is given up: the surface was deleted, access was taken away or changed, the person was signed out, or the code is old. */
+export type Lost = 'deleted' | 'no-access' | 'changed' | 'signed-out' | 'outdated';
 
 type Note = { url: string; token: string; access: string; user: string };
 
@@ -51,7 +51,7 @@ const writes = (access: string) => access === 'owner' || access === 'edit';
 async function note(surfaceId: string): Promise<Note> {
   const response = await fetch(`/api/surfaces/${encodeURIComponent(surfaceId)}/sync`, { cache: 'no-store' });
   // Signed out is told apart: the access may still be there, and so may edits kept for when they are back.
-  if (response.status === 401) throw Object.assign(new Error('signed out'), { lost: 'no-access' as Lost, signedOut: true });
+  if (response.status === 401) throw Object.assign(new Error('signed out'), { lost: 'signed-out' as Lost });
   if (response.status === 403) throw Object.assign(new Error('no access'), { lost: 'no-access' as Lost });
   if (!response.ok) throw new Error('offline');
   return response.json();
@@ -102,9 +102,9 @@ export type Room = {
 
 /** `keep` is false for a surface opened only to be read once, as the original of a copy. */
 export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = () => {}, { keep = true } = {}): Promise<Room> {
-  const first = await note(surfaceId).catch(async (error: { lost?: Lost; signedOut?: boolean }) => {
+  const first = await note(surfaceId).catch(async (error: { lost?: Lost }) => {
     // Closed to this person, or gone, since a copy was last kept here: the copy goes too.
-    if (error.lost && !error.signedOut) await forgetCopiesOf(surfaceId);
+    if (error.lost === 'no-access' || error.lost === 'deleted') await forgetCopiesOf(surfaceId);
     throw error;
   });
   const doc = new Y.Doc();
@@ -194,8 +194,8 @@ export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = 
 
   // The room is gone for good: the surface is told, and so is the first sync if it is still waiting.
   let failFirst: ((why: Lost) => void) | null = null;
-  const lose = (why: Lost, signedOut = false) => {
-    if ((why === 'deleted' || why === 'no-access') && !signedOut) void forget();
+  const lose = (why: Lost) => {
+    if (why === 'deleted' || why === 'no-access') void forget();
     failFirst?.(why);
     onLost(why);
   };
@@ -217,10 +217,10 @@ export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = 
         provider.protocols = [PROTOCOL, next.token];
         provider.connect();
       },
-      (error: { lost?: Lost; signedOut?: boolean }) => {
+      (error: { lost?: Lost }) => {
         if (left) return;
         if (error.lost) {
-          lose(error.lost, error.signedOut);
+          lose(error.lost);
           return;
         }
         // The app cannot be reached for now: ask again, less often each time.

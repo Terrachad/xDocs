@@ -1977,7 +1977,7 @@ function backTarget() {
   const frame = nav[nav.length - 1];
   if (!frame) return '';
   if (frame.type === 'page') return spaceData(ROOT).title;
-  if (frame.reading) return pages[frame.reading.page].title;
+  if (frame.reading) return titleOf(pages[frame.reading.page]).trim() || UNTITLED;
   return spaceData(frame.parent).title || 'Board';
 }
 
@@ -2119,7 +2119,7 @@ function leaveReading() {
   setWritable(i, false);
   sheetEls[i].setAttribute('aria-hidden', 'true');
   cardEls[i].href = navHash(`#/${pages[i].slug}`);
-  cardEls[i].setAttribute('aria-label', `Open ${pages[i].title}`);
+  cardEls[i].setAttribute('aria-label', `Open ${titleOf(pages[i]).trim() || 'the untitled page'}`);
   cardEls[i].removeAttribute('tabindex');
   clearSelection();
 }
@@ -4861,8 +4861,9 @@ function copySelection() {
   return Boolean(clip);
 }
 
+/** The kind letter an id starts with (newId), so a copy's id is as long as its original's, never longer. */
 function prefixOf(id) {
-  return id.replace(/\d+$/, '') || 'i';
+  return /^[a-z]/.test(id) ? id[0] : 'i';
 }
 
 function cloneSpaceFrom(clip, oldId, spaceMap) {
@@ -5356,7 +5357,7 @@ function searchMatches(query) {
   if (activeId === ROOT) {
     pages.forEach((page, i) => {
       const words = `${titleOf(page)} ${metaOf(page)} ${page.blocks.map((b) => blockTextKeys(page, b).map((key) => wordsOf(key)).join(' ')).join(' ')}`;
-      if (words.toLocaleLowerCase().includes(needle)) found.push({ label: page.title, kind: 'Page', rect: cardRect(i) });
+      if (words.toLocaleLowerCase().includes(needle)) found.push({ label: titleOf(page).trim() || UNTITLED, kind: 'Page', rect: cardRect(i) });
     });
   }
   for (const item of spaceData(activeId).items) {
@@ -5619,6 +5620,9 @@ function letGoOfSpeaker() {
   chooseFollow(false);
   say('Stopped following the speaker');
 }
+
+// A note at the foot of the board, for the page around it to say something (a fresh copy, say).
+host.say = (message) => say(message);
 
 host.setCallSpeaker = (identity) => {
   callSpeaker = typeof identity === 'string' && identity ? identity : null;
@@ -8487,6 +8491,7 @@ function closeThreadCard() {
 
 function commentElement(t, c) {
   const item = element('li', 'thread-comment');
+  item.dataset.id = c.id;
   const meta = element('div', 'thread-meta');
   const who = element('span', 'who', c.author);
   who.style.setProperty('--peer', `var(--${colourFor(c.authorId || c.id)})`);
@@ -8522,9 +8527,18 @@ function renderThreadCard() {
   }
   const t = cardFor.id ? threads.find((entry) => entry.id === cardFor.id) : null;
   const anchor = t ? t.anchor : cardFor.draft;
-  // Typing in the card is never redrawn away.
-  const typing = threadCard.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA' && threadCard.dataset.for === (t ? t.id : 'draft');
+  // Typing in the card is never redrawn away: a reply being written, or a comment being edited, with its caret.
+  const sameCard = threadCard.dataset.for === (t ? t.id : 'draft');
+  const typing = sameCard && Boolean(document.activeElement?.closest?.('.thread-reply')) && threadCard.contains(document.activeElement);
   const draftText = typing ? document.activeElement.value : '';
+  const editField = sameCard ? threadCard.querySelector('.thread-edit:not(.is-saving) textarea') : null;
+  const keptEdit = editField && {
+    id: editField.closest('.thread-edit').dataset.id,
+    value: editField.value,
+    start: editField.selectionStart,
+    end: editField.selectionEnd,
+    focused: document.activeElement === editField,
+  };
   const head = element('div', 'thread-head');
   head.append(element('p', 'thread-where', whereOf(anchor)));
   if (t && canComment) {
@@ -8568,10 +8582,51 @@ function renderThreadCard() {
   threadCard.hidden = false;
   positionThreadCard();
   if (typing) {
-    const field = threadCard.querySelector('textarea');
+    const field = threadCard.querySelector('.thread-reply textarea');
     field.focus({ preventScroll: true });
     field.setSelectionRange(field.value.length, field.value.length);
   }
+  const edited = keptEdit && t && t.comments.find((c) => c.id === keptEdit.id);
+  const editItem = edited && threadCard.querySelector(`.thread-comment[data-id="${CSS.escape(edited.id)}"]`);
+  if (editItem) {
+    const field = openCommentEdit(editItem, edited, keptEdit.value);
+    if (keptEdit.focused) {
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(keptEdit.start, keptEdit.end);
+    }
+  }
+}
+
+/** A comment of one's own, open to be edited in place, starting from `value`. Returns its field. */
+function openCommentEdit(item, c, value) {
+  const form = element('form', 'thread-edit');
+  form.dataset.id = c.id;
+  const field = element('textarea');
+  field.value = value;
+  field.rows = 2;
+  field.setAttribute('aria-label', 'Edit the comment');
+  const row = element('div', 'thread-row');
+  const cancel = element('button', '', 'Cancel');
+  cancel.type = 'button';
+  cancel.addEventListener('click', () => {
+    form.remove();
+    renderThreadCard();
+  });
+  const save = element('button', 'thread-send', 'Save');
+  save.type = 'submit';
+  row.append(cancel, save);
+  form.append(field, row);
+  form.addEventListener('submit', async (submitEvent) => {
+    submitEvent.preventDefault();
+    submitEvent.stopPropagation();
+    if (!field.value.trim()) return;
+    // Saved, the comment shows its new words: the card's next redraw does not open it again.
+    form.classList.add('is-saving');
+    if (!(await postComments({ action: 'edit', commentId: c.id, body: field.value }))) form.classList.remove('is-saving');
+  });
+  item.querySelector('.thread-body')?.replaceWith(form);
+  item.querySelector('.thread-actions')?.remove();
+  return field;
 }
 
 function positionThreadCard() {
@@ -8619,7 +8674,10 @@ threadCard.addEventListener('keydown', (event) => {
     event.preventDefault();
     event.stopPropagation();
     const editing = event.target.closest('.thread-edit');
-    if (editing) renderThreadCard();
+    if (editing) {
+      editing.remove();
+      renderThreadCard();
+    }
     else closeThreadCard();
   } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && event.target.tagName === 'TEXTAREA') {
     event.preventDefault();
@@ -8646,27 +8704,7 @@ threadCard.addEventListener('click', async (event) => {
     const c = t && t.comments.find((entry) => entry.id === button.dataset.id);
     const item = button.closest('.thread-comment');
     if (!c || !item) return;
-    const form = element('form', 'thread-edit');
-    const field = element('textarea');
-    field.value = c.body;
-    field.rows = 2;
-    field.setAttribute('aria-label', 'Edit the comment');
-    const row = element('div', 'thread-row');
-    const cancel = element('button', '', 'Cancel');
-    cancel.type = 'button';
-    cancel.addEventListener('click', () => renderThreadCard());
-    const save = element('button', 'thread-send', 'Save');
-    save.type = 'submit';
-    row.append(cancel, save);
-    form.append(field, row);
-    form.addEventListener('submit', async (submitEvent) => {
-      submitEvent.preventDefault();
-      submitEvent.stopPropagation();
-      if (field.value.trim()) await postComments({ action: 'edit', commentId: c.id, body: field.value });
-    });
-    item.querySelector('.thread-body').replaceWith(form);
-    button.closest('.thread-actions').remove();
-    field.focus();
+    openCommentEdit(item, c, c.body).focus();
   }
 });
 
@@ -9611,6 +9649,9 @@ function relayout() {
     resizeTimer = setTimeout(relayout, 200);
     return;
   }
+  const was = { vw: layout.vw, vh: layout.vh };
+  // Reading, the words that were at the top of the screen before the resize stay there (readingTop).
+  const top = mode === 'reading' && readingTop?.el.isConnected && sheetEls[focus]?.contains(readingTop.el) ? readingTop : null;
   const before = measureLayout();
   if (before !== layout.W) scaleDoc(doc, layout.W / before);
   for (const id of spaces.keys()) renderSpace(id);
@@ -9621,12 +9662,13 @@ function relayout() {
     document.body.style.height = `${layout.pageTop + heights[i] + layout.L.pageBottom}px`;
     runtime(ROOT).camera = pageCamera(i, 0);
     applyCamera(ROOT);
+    if (top) window.scrollBy(0, top.el.getBoundingClientRect().top - top.at);
     updateOutlineSpy();
   } else {
     doc.cards.forEach((_, i) => {
       if (i !== focus) sheetEls[i].style.height = `${layout.clipHeight}px`;
     });
-    if (before !== layout.W) runtime(activeId).camera = activeId === ROOT ? rootStartCamera() : boardCamera(activeId);
+    if (before !== layout.W || was.vw !== layout.vw || was.vh !== layout.vh) keepPlace(activeId, was, layout.W / before);
     applyCamera(activeId);
   }
   mountChildren(activeId === ROOT || mode === 'reading' ? ROOT : activeId);
@@ -9634,11 +9676,40 @@ function relayout() {
   buildToolbar(currentTools());
 }
 
+/**
+ * After a resize or a turn of the phone the board shows what it showed, at the size it showed it, around the same
+ * middle: the board's units grew or shrank with the page width by `k`, so the zoom goes the other way.
+ */
+function keepPlace(id, was, k) {
+  const rt = runtime(id);
+  const { x, y, z } = rt.camera;
+  const middle = { x: ((was.vw / 2 - x) / z) * k, y: ((was.vh / 2 - y) / z) * k };
+  const next = clamp(z / k, BOARD.minZoom, BOARD.maxZoom);
+  rt.camera = { x: layout.vw / 2 - middle.x * next, y: layout.vh / 2 - middle.y * next, z: next };
+}
+
 let resizeTimer = 0;
 listen(window, 'resize', () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(relayout, 120);
 });
+
+/**
+ * Reading, the words at the top of the screen and where they stood, noted as the page goes by: by the time a resize
+ * is handled the browser has already laid the page out anew, so the place has to be known from before.
+ */
+let readingTop = null;
+let readingTopFrame = 0;
+function noteReadingTop() {
+  readingTopFrame = 0;
+  // A scroll the browser makes itself mid-resize (a page grown shorter than the window) is not the reader's.
+  if (mode !== 'reading' || focus < 0 || root.clientWidth !== layout.vw || window.innerHeight !== layout.vh) return;
+  const el = [...sheetEls[focus].querySelectorAll('[data-text]')].find((node) => node.getBoundingClientRect().bottom > 0);
+  readingTop = el ? { el, at: el.getBoundingClientRect().top } : null;
+}
+listen(window, 'scroll', () => {
+  if (!readingTopFrame) readingTopFrame = requestAnimationFrame(noteReadingTop);
+}, { passive: true });
 
 function reveal() {
   if (reduceMotion.matches) {

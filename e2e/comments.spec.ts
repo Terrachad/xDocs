@@ -169,3 +169,31 @@ test('someone who can comment comments but cannot write; a viewer can do neither
   });
   expect(response.status()).toBe(403);
 });
+
+test('an edit in progress survives a refresh of the comments, with the reply box left empty', async ({ browser }) => {
+  const page = await account(browser, 'Grace');
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(page);
+  await page.keyboard.press('c');
+  await page.mouse.click(900, 500);
+  const card = page.getByRole('dialog', { name: 'Comment thread' });
+  await card.getByRole('textbox', { name: 'Comment' }).fill('First words');
+  await card.getByRole('button', { name: 'Comment' }).click();
+  await expect(card.locator('.thread-body')).toHaveText(['First words']);
+
+  await card.getByRole('button', { name: 'Edit' }).click();
+  const edit = card.getByRole('textbox', { name: 'Edit the comment' });
+  await edit.press('End');
+  await edit.pressSequentially(', then more');
+  // Coming back to the window fetches the comments again and redraws the card.
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.waitForTimeout(800);
+  await expect(edit).toHaveValue('First words, then more');
+  await expect(edit).toBeFocused();
+  await expect(card.getByRole('textbox', { name: 'Reply' })).toHaveValue('');
+  await edit.pressSequentially('!');
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect(card.locator('.thread-body')).toHaveText(['First words, then more!']);
+  await expect(edit).toHaveCount(0);
+});

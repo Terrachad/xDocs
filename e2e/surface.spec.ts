@@ -473,6 +473,9 @@ test("a pick's actions fit a phone's row at 280 px and on a phone held sideways,
   for (const { width, height } of [{ width: 280, height: 653 }, { width: 844, height: 390 }]) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(600);
+    // A resize keeps the place on the board; the test asks for all of it.
+    await page.keyboard.press('Shift+Digit1');
+    await page.waitForTimeout(600);
     await stickies(page).first().click();
     const bar = page.locator('.selection-bar.is-docked');
     await expect(bar).toBeVisible();
@@ -513,4 +516,45 @@ test('a delete offers Undo, Undo and Redo show when there is nothing to take, an
   await expect(note).toContainText('Deleted');
   await note.getByRole('button', { name: 'Undo' }).click();
   await expect(stickies(page)).toHaveText(['Keep me']);
+});
+
+test('a resize keeps your place: the middle of the board stays in the middle at its size, and a page read stays where it was', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: /^Brainstorm/ }).click();
+  await ready(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(600);
+  const middle = () =>
+    page.evaluate(() => {
+      let best = { text: '', dx: 0, dy: 0, w: 0, d: Infinity };
+      for (const el of document.querySelectorAll('.world > .sticky')) {
+        const r = el.getBoundingClientRect();
+        const dx = r.x + r.width / 2 - innerWidth / 2;
+        const dy = r.y + r.height / 2 - innerHeight / 2;
+        if (Math.hypot(dx, dy) < best.d) best = { text: el.textContent ?? '', dx, dy, w: r.width, d: Math.hypot(dx, dy) };
+      }
+      return best;
+    });
+  const before = await middle();
+  await page.setViewportSize({ width: 900, height: 700 });
+  await page.waitForTimeout(800);
+  const after = await middle();
+  expect(after.text).toBe(before.text);
+  expect(Math.abs(after.dx - before.dx)).toBeLessThan(4);
+  expect(Math.abs(after.dy - before.dy)).toBeLessThan(4);
+  expect(Math.abs(after.w - before.w)).toBeLessThan(2);
+
+  await page.locator('.card').first().click();
+  await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
+  await page.waitForTimeout(900);
+  await page.mouse.wheel(0, 500);
+  await page.waitForTimeout(400);
+  // The words at the top of the screen are where reading picks up again.
+  const first = await page.evaluate(() => [...document.querySelectorAll('.card.is-open [data-text]')].findIndex((el) => el.getBoundingClientRect().bottom > 0));
+  const words = page.locator('.card.is-open [data-text]').nth(first);
+  const top = (await words.boundingBox())!.y;
+  await page.setViewportSize({ width: 1200, height: 760 });
+  await page.waitForTimeout(800);
+  expect(Math.abs((await words.boundingBox())!.y - top)).toBeLessThan(40);
 });
