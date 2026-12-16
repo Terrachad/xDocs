@@ -2585,8 +2585,11 @@ function buildToolbar(set) {
   toolTray.replaceChildren();
   toolbar.setAttribute('aria-label', set === PAGE_TOOLS ? 'Page tools' : 'Board tools');
   const first = set === PAGE_TOOLS ? PHONE_FIRST.page : set === SPACE_TOOLS || set === ROOT_TOOLS ? PHONE_FIRST.board : null;
-  // A phone, or any window too short for two rows of controls (a phone held sideways), gets the compact dock.
-  const docked = Boolean(layout && (layout.kind === 'phone' || layout.kind === 'tablet' || layout.vh < BOARD.shortPx) && first);
+  // A phone, or any window too short for two rows of controls (a phone held sideways), gets the compact dock; so
+  // does a wide one whose bottom line has no room for every tool (the comments open beside the board, say).
+  const cell = (parseFloat(getComputedStyle(root).getPropertyValue('--tool')) || 40) + (parseFloat(getComputedStyle(toolbar).columnGap) || 0);
+  const crowded = Boolean(layout && layout.kind === 'desktop' && first && set.length * cell > dockRoom());
+  const docked = Boolean(layout && (layout.kind === 'phone' || layout.kind === 'tablet' || layout.vh < BOARD.shortPx || crowded) && first);
   root.classList.toggle('has-dock', docked);
   if (docked) {
     buildDock(set);
@@ -8427,6 +8430,11 @@ function toggleCommentPanel(open = commentPanel.hidden) {
   if (open) {
     loadThreads();
     renderPanel();
+  }
+  // The comments take the right of a wide screen: the tools are fitted again to the room they leave.
+  if (layout) {
+    toolbar.dataset.signature = '';
+    buildToolbar(currentTools());
   }
 }
 

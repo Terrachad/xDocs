@@ -235,6 +235,7 @@ test('an image the server turns down is not placed, and the board says so', asyn
   await page.getByRole('button', { name: 'Blank surface' }).click();
   await ready(page);
   await page.route('**/api/surfaces/*/images', (route) => route.fulfill({ status: 503, body: '' }));
+  await page.mouse.click(900, 450);
   const picked = page.waitForEvent('filechooser');
   await page.keyboard.press('i');
   await (await picked).setFiles('e2e/fixtures/gradient.png');

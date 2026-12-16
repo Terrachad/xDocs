@@ -239,9 +239,11 @@
   min-width: 0;
 }
 
+/* The word fills the width New leaves it on its line: "Surfaces" and its count run about 5.6 times the type size,
+   and New with its gap takes about 220px at the right. */
 .display {
   margin: 0;
-  font: 500 clamp(56px, 16vw, 208px) / 0.84 var(--display);
+  font: 500 clamp(56px, calc((100vw - 2 * var(--edge) - 220px) / 5.6), 208px) / 0.84 var(--display);
   letter-spacing: -0.05em;
   white-space: nowrap;
 }
@@ -479,12 +481,10 @@
   white-space: nowrap;
 }
 
+/* What a template holds, in full: on a narrow phone it takes a second line rather than losing its end. */
 .optionHint {
-  overflow: hidden;
   color: var(--board-muted);
   font: 400 var(--t-meta) / 1.4 var(--text);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .sheetLabel {
@@ -542,6 +542,11 @@
 /* On a phone: New floats at the bottom corner, under the thumb; a row's meta goes under its name; the New sheet
    runs edge to edge and its templates are a list. */
 @media (max-width: 640px) {
+  /* New floats on a phone, so the word has the whole line. */
+  .display {
+    font-size: clamp(56px, calc((100vw - 2 * var(--edge)) / 5.6), 208px);
+  }
+
   .home {
     padding-bottom: calc(var(--page-bottom) + var(--gap-16) + var(--gap-4));
   }
@@ -567,9 +572,10 @@
     max-width: none;
   }
 
-  /* Two pictures across, the names under them. */
+  /* Two pictures across, the names under them; one across where two would leave a name no room (a small phone,
+     a call's frame). */
   .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
     gap: var(--gap-6) var(--gap-3);
   }
 

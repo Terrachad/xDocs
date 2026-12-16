@@ -9,14 +9,14 @@ import styles from './Home.module.css';
 
 /**
  * The one way to make a surface: New opens a sheet with a blank surface first, then the templates, each pictured by
- * what it holds. On a phone New floats at the bottom corner, under the thumb; on a wide screen it stands in the
- * title's row.
+ * what it holds. On a wide screen New stands on the word's baseline; on a phone it floats at the bottom corner,
+ * under the thumb, above the list as it scrolls (a layer of its own; the page leaves room under the foot for it).
  */
 export function NewSurface() {
   const sheet = useRef<HTMLDialogElement>(null);
   return (
     <>
-      <button type="button" className={`btn btn-primary ${styles.newButton}`} aria-haspopup="dialog" onClick={() => sheet.current?.showModal()}>
+      <button type="button" className={`btn btn-primary ${styles.newButton}`} aria-haspopup="dialog" data-layer onClick={() => sheet.current?.showModal()}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 5v14M5 12h14" />
         </svg>
