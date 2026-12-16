@@ -3946,14 +3946,16 @@ const ownPointer = (event) => event.pointerType !== 'touch' || event.pointerId =
 
 function onPointerDown(event) {
   if (event.button !== 0 && event.button !== 1) return;
+  // A page has its own rules for a finger: it scrolls the page, except on what sits on it (onPagePointerDown).
+  if (mode === 'reading') {
+    fingerEditing = false;
+    onPagePointerDown(event);
+    return;
+  }
   const edits = fingerEdits(event);
   if (event.pointerType === 'touch' && !fingerDraws(event) && !edits) return;
   if (event.pointerType === 'touch') drawingPointer = event.pointerId;
   fingerEditing = edits;
-  if (mode === 'reading') {
-    onPagePointerDown(event);
-    return;
-  }
   if (mode !== 'board') return;
   if (event.target.closest('.toolbar')) return;
   if (event.target.closest('[contenteditable="true"]')) return;
@@ -8976,8 +8978,10 @@ function goToThread(id) {
     return;
   }
   const there = () => {
+    // To the pin where it is now: on what it was left on, wherever that has been moved.
     const k = layout.W / CANON;
-    flyTo({ x: anchor.x * k, y: anchor.y * k, w: 1, h: 1 });
+    const spot = pinSpot(anchor);
+    flyTo({ x: spot.x * k, y: spot.y * k, w: 1, h: 1 });
     setTimeout(() => openThread(id), reduceMotion.matches ? 0 : 480);
   };
   if (mode === 'board' && activeId === anchor.space) {
@@ -9288,15 +9292,17 @@ function pickedBoardBlock() {
   return pageMarks(focus).blocks.find((b) => b.id === selection.ids[0]) || null;
 }
 
-// A picked board between paragraphs: its actions stand beside it, as a picked block's do.
+// A picked board between paragraphs: its actions stand beside it, as a picked block's do, or on a phone in a
+// sheet at the foot of the screen.
 function syncBoardBlockActions() {
   const board = pickedBoardBlock();
   const figure = board && sheetEls[focus].querySelector(`.board-block[data-id="${board.id}"]`);
   if (!figure) {
-    if (boardBlockActions) boardBlockActions.hidden = true;
+    hideBoardBlockActions();
     return;
   }
   if (!boardBlockActions) makeBoardBlockActions();
+  const phone = layout.kind === 'phone';
   const keys = preciseKeys();
   const list = element('div', 'actions-list');
   const rows = [
@@ -9315,17 +9321,49 @@ function syncBoardBlockActions() {
     if (keys && hint) item.append(element('kbd', '', hint));
     list.append(item);
   }
-  boardBlockActions.replaceChildren(element('p', 'actions-head', board.title || 'Board'), list);
+  const name = board.title || 'Board';
+  let head = element('p', 'actions-head', name);
+  if (phone) {
+    head = element('div', 'chooser-head');
+    const close = element('button', 'chooser-close');
+    close.type = 'button';
+    close.dataset.action = 'close';
+    close.setAttribute('aria-label', 'Close');
+    close.innerHTML = CLOSE_MARK;
+    head.append(element('span', 'chooser-grip'), element('h2', 'chooser-title', name), close);
+  }
+  boardBlockActions.replaceChildren(head, list);
+  boardBlockActions.classList.toggle('is-sheet', phone);
   boardBlockActions.hidden = false;
+  if (phone) chooserBackdrop.hidden = false;
+  placeBoardBlockActions(figure);
+}
+
+/** Where the board's actions stand: in the page's margin beside it, over its top corner, or at a phone's foot. */
+function placeBoardBlockActions(figure) {
+  if (layout.kind === 'phone') {
+    const view = window.visualViewport;
+    const top = view ? view.offsetTop : 0;
+    const height = view ? view.height : window.innerHeight;
+    const { edge, band } = frameInsets();
+    boardBlockActions.style.transform = `translate(${edge}px, ${Math.round(top + height - boardBlockActions.offsetHeight - band)}px)`;
+    return;
+  }
   const w = boardBlockActions.offsetWidth;
   const sheetBox = sheetEls[focus].getBoundingClientRect();
   const box = figure.getBoundingClientRect();
-  // With room beside the page, in its margin next to the board; else over the board's top corner.
   if (window.innerWidth - sheetBox.right >= w + 32) {
     placeOver(boardBlockActions, { left: sheetBox.right + 16, right: sheetBox.right + 16 + w, width: w, top: box.top - 6, bottom: box.top - 6, height: 0 }, true);
   } else {
     placeOver(boardBlockActions, { left: box.left, right: box.left + w, width: w, top: box.top, bottom: box.top, height: 0 }, true);
   }
+}
+
+function hideBoardBlockActions() {
+  if (!boardBlockActions || boardBlockActions.hidden) return;
+  const sheet = boardBlockActions.classList.contains('is-sheet');
+  boardBlockActions.hidden = true;
+  if (sheet && blockActions.hidden && !menu) chooserBackdrop.hidden = true;
 }
 
 function makeBoardBlockActions() {
@@ -9341,13 +9379,22 @@ function makeBoardBlockActions() {
     if (!item || item.disabled || !board) return;
     const action = item.dataset.action;
     if (action === 'up' || action === 'down') moveBoardBlock(focus, board.id, action === 'up' ? -1 : 1);
+    else if (action === 'close') clearSelection();
     else if (action === 'rename') {
-      boardBlockActions.hidden = true;
+      hideBoardBlockActions();
       editBlockTitle(focus, board);
     } else if (action === 'delete') deleteSelection();
   });
+  // A press on the phone's backdrop lets the board go, as it does a picked block.
+  chooserBackdrop.addEventListener('pointerdown', () => {
+    if (!boardBlockActions.hidden && pickedBoardBlock()) clearSelection();
+  });
+  // The page scrolls under the actions: they follow the board without being made again, so a press on one is
+  // never lost to a scroll in the middle of it.
   listen(window, 'scroll', () => {
-    if (!boardBlockActions.hidden) syncBoardBlockActions();
+    const board = !boardBlockActions.hidden && pickedBoardBlock();
+    const figure = board && sheetEls[focus].querySelector(`.board-block[data-id="${board.id}"]`);
+    if (figure) placeBoardBlockActions(figure);
   }, { passive: true });
 }
 

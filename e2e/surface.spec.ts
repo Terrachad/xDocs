@@ -672,7 +672,9 @@ test('a board keeps the places things were put inside it: its picture and its op
   expect(mini.y + mini.height / 2).toBeLessThan(picture.y + picture.height / 2);
   expect(mini.width).toBeLessThan(picture.width / 3);
 
-  // Opened again, the board shows it where it was put.
+  // Opened again, after a reload too, the board shows it where it was put.
+  await page.reload();
+  await ready(page);
   await open();
   const again = (await inside.boundingBox())!;
   expect(Math.abs(again.x - placed.x)).toBeLessThan(4);

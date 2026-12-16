@@ -161,11 +161,13 @@ test('a board between paragraphs moves up and down the page by its menu and Alt 
   await expect(actions).toBeHidden();
   await page.keyboard.press('Control+z');
   await expect.poll(order).toEqual(['First', 'Board', 'Second', 'Third']);
+  await page.keyboard.press('Control+z');
+  await expect.poll(order).toEqual(['First', 'Second', 'Board', 'Third']);
   await page.reload();
   await ready(page);
   await page.locator('.card').click();
   await reading(page);
-  await expect.poll(order).toEqual(['First', 'Board', 'Second', 'Third']);
+  await expect.poll(order).toEqual(['First', 'Second', 'Board', 'Third']);
 });
 
 test('the line under a page title is written like any text, shows on its card and stays after a reload', async ({ page }) => {

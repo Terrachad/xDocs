@@ -101,3 +101,49 @@ test('on a phone, ⋯ brings the whole board back into view after moving far awa
   await page.getByRole('menuitem', { name: 'Show everything' }).click();
   await expect.poll(async () => { const box = (await card.boundingBox())!; return box.x >= 0 && box.x + box.width <= 393; }).toBe(true);
 });
+
+// On a page a finger scrolls the words, but a tap on what sits on the page picks it: a board between paragraphs
+// shows its actions in a sheet at the foot, and moves from there.
+test('a finger picks a board on a page and moves it from its sheet, and the backdrop lets it go', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto('/sign-in?mode=create');
+  await page.getByLabel('Name').fill('Touch Tester');
+  await page.getByLabel('Email').fill(`touch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.test`);
+  await page.getByLabel(/^Password/).fill(`pw-${Math.random().toString(36).slice(2, 12)}`);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/surfaces');
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await page.waitForFunction(() => document.querySelector('.surface-host .viewport') && !document.documentElement.classList.contains('is-loading'));
+  await page.keyboard.press('n');
+  await page.locator('.card').tap();
+  await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
+  await page.waitForTimeout(900);
+  await page.keyboard.type('Moves');
+  for (const words of ['First', 'Second']) {
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(words);
+  }
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Alt+KeyB');
+  await page.keyboard.type('Sketches');
+  await page.keyboard.press('Escape');
+  const order = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.card.is-open .sheet > [data-block]:not([data-block="title"]):not([data-block="meta"]), .card.is-open .sheet > .board-block')].map((el) =>
+        el.matches('.board-block') ? 'Board' : el.textContent,
+      ),
+    );
+  await expect.poll(order).toEqual(['First', 'Second', 'Board']);
+
+  await page.locator('.card.is-open .board-block-title').tap();
+  const actions = page.getByRole('menu', { name: 'Board' });
+  await expect(actions).toBeVisible();
+  await expect(actions.getByRole('menuitem', { name: 'Move down' })).toBeDisabled();
+  await actions.getByRole('menuitem', { name: 'Move up' }).tap();
+  await expect.poll(order).toEqual(['First', 'Board', 'Second']);
+  await page.locator('.chooser-backdrop').tap({ position: { x: 20, y: 140 } });
+  await expect(actions).toBeHidden();
+  await expect(page.locator('.chooser-backdrop')).toBeHidden();
+  await expect(page.locator('.card.is-open .board-block.is-selected')).toHaveCount(0);
+});

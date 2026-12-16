@@ -41,8 +41,9 @@ test('an image placed by one person shows for the other, served with the surface
   await ready(guest);
 
   await owner.mouse.click(900, 450);
+  // The Image button rather than I: under load a key press now and then does not open the picker.
   const picked = owner.waitForEvent('filechooser');
-  await owner.keyboard.press('i');
+  await owner.locator('.toolbar [data-tool="image"]').click();
   await (await picked).setFiles('e2e/fixtures/gradient.png');
   const image = guest.locator('.world .image img');
   await expect(image).toHaveCount(1);
