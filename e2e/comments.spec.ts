@@ -52,6 +52,8 @@ async function linkFor(page: Page, role: 'Can view' | 'Can comment', previous = 
   await page.locator('.share-button').click();
   const dialog = page.getByRole('dialog', { name: 'Share' });
   await dialog.getByRole('radiogroup', { name: 'What people with the link can do' }).getByRole('radio', { name: role }).click();
+  // A link is made when Copy link is pressed, not when its role is chosen.
+  await dialog.getByRole('button', { name: /^Copy link$|^Copied$/ }).click();
   await expect(dialog.getByLabel('Share link')).toHaveValue(/\/join\/\w+$/);
   // Each role has its own link; wait for this one, not the one shown before.
   if (previous) await expect(dialog.getByLabel('Share link')).not.toHaveValue(previous);

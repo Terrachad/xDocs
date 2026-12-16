@@ -4013,8 +4013,14 @@ html.tool-select .embed {
   outline-offset: calc(4px / var(--z));
 }
 
+/* A note never stands in the way of the board under it; only its action takes a press. */
+.toast {
+  pointer-events: none;
+}
+
 /* A note's one action (Undo after a delete): plain words in the note's own ink, underlined. */
 .toast-action {
+  pointer-events: auto;
   padding: 0;
   border: 0;
   background: none;

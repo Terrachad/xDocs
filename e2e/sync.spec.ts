@@ -22,6 +22,8 @@ async function shareLink(page: Page, role: 'Can comment' | 'Can edit') {
   await page.locator('.share-button').click();
   const dialog = page.getByRole('dialog', { name: 'Share' });
   await dialog.getByRole('radiogroup', { name: 'What people with the link can do' }).getByRole('radio', { name: role }).click();
+  // A link is made when Copy link is pressed, not when its role is chosen.
+  await dialog.getByRole('button', { name: /^Copy link$|^Copied$/ }).click();
   await expect(dialog.getByLabel('Share link')).toHaveValue(/\/join\/\w+$/);
   const link = await dialog.getByLabel('Share link').inputValue();
   await dialog.getByRole('button', { name: 'Close' }).click();

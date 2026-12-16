@@ -75,3 +75,29 @@ test('a finger picks, moves, resizes and deletes on the board, and holding a pag
   await expect(page.locator('.selection-bar [data-action="open"]')).toBeVisible();
   await expect(page.locator('html')).not.toHaveClass(/is-reading-page/);
 });
+
+test('on a phone, ⋯ brings the whole board back into view after moving far away', async ({ page }) => {
+  await page.goto('/sign-in?mode=create');
+  await page.getByLabel('Name').fill('Phone Tester');
+  await page.getByLabel('Email').fill(`phone-fit-${Date.now()}@example.test`);
+  await page.getByLabel(/^Password/).fill(`pw-${Math.random().toString(36).slice(2, 12)}`);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/surfaces');
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: /^Project plan/ }).click();
+  await page.waitForFunction(() => document.querySelector('.surface-host .viewport') && !document.documentElement.classList.contains('is-loading'));
+  const card = page.locator('.card').first();
+  // A finger drags the bare board far to one side: the page card leaves the screen.
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  await touch('touchStart', 40, 640);
+  for (let k = 1; k <= 12; k += 1) {
+    await page.waitForTimeout(16);
+    await touch('touchMove', 40 + k * 40, 640 - k * 10);
+  }
+  await touch('touchEnd', 0, 0);
+  await expect.poll(async () => (await card.boundingBox())!.x).toBeGreaterThan(390);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Show everything' }).click();
+  await expect.poll(async () => { const box = (await card.boundingBox())!; return box.x >= 0 && box.x + box.width <= 393; }).toBe(true);
+});

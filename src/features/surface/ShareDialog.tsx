@@ -33,6 +33,8 @@ export function ShareDialog({ surfaceId, open, onClose, callStart = null }: Shar
   const [email, setEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<Role>('edit');
   const [note, setNote] = useState('');
+  // A role chosen while the links are still loading wins over the link that was on.
+  const chosen = useRef(false);
 
   const refresh = useCallback(async () => {
     const next = await loadSharing(surfaceId);
@@ -40,9 +42,10 @@ export function ShareDialog({ surfaceId, open, onClose, callStart = null }: Shar
     return next;
   }, [surfaceId]);
 
-  /** The link for a role, made if there is none yet. */
+  /** The link for a role, made if there is none yet: Copy link's, when it is pressed. */
   const showLink = useCallback(
     async (role: Role) => {
+      chosen.current = true;
       setLinkRole(role);
       setCopied(false);
       const token = await shareLink(surfaceId, role);
@@ -58,13 +61,14 @@ export function ShareDialog({ surfaceId, open, onClose, callStart = null }: Shar
     const node = dialog.current;
     if (!node) return;
     if (open && !node.open) {
+      chosen.current = false;
       node.showModal();
       // On a touch screen focusing the email field would raise the keyboard before anyone asked for it.
       if (matchMedia('(pointer: coarse)').matches) node.focus();
       void refresh().then((next) => {
         // A link that is already on shows straight away, so there is nothing to make before copying it.
         const existing = next?.links[0];
-        if (existing) {
+        if (existing && !chosen.current) {
           setLinkRole(existing.role);
           setLink(linkUrl(existing.token));
         }
@@ -112,6 +116,16 @@ export function ShareDialog({ surfaceId, open, onClose, callStart = null }: Shar
   };
 
   const linkOn = Boolean(state?.links.some((entry) => entry.role === linkRole));
+
+  // Choosing what the link lets people do shows that link if it is on; nothing is made until Copy link is pressed,
+  // so trying the choices never leaves an edit link open.
+  const chooseRole = (role: Role) => {
+    chosen.current = true;
+    setLinkRole(role);
+    setCopied(false);
+    const existing = state?.links.find((entry) => entry.role === role);
+    setLink(existing ? linkUrl(existing.token) : '');
+  };
 
   return (
     <dialog ref={dialog} className="share" aria-labelledby="share-title" onClose={onClose} tabIndex={-1}>
@@ -195,7 +209,7 @@ export function ShareDialog({ surfaceId, open, onClose, callStart = null }: Shar
 
       <section className="share-section" aria-labelledby="share-link-title">
         <h3 id="share-link-title">Anyone with the link</h3>
-        <RolePicker value={linkRole} onChange={(role) => void showLink(role)} label="What people with the link can do" />
+        <RolePicker value={linkRole} onChange={chooseRole} label="What people with the link can do" />
         <div className="share-link-row">
           <input className="share-field share-link" readOnly aria-label="Share link" value={link} placeholder="No link yet" />
           <button type="button" className="share-primary" onClick={() => void copyLink()}>

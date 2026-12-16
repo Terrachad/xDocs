@@ -28,6 +28,8 @@ async function linkFor(page: Page, role: 'Can view' | 'Can edit') {
   await page.locator('.share-button').click();
   const dialog = page.getByRole('dialog', { name: 'Share' });
   await dialog.getByRole('radiogroup', { name: 'What people with the link can do' }).getByRole('radio', { name: role }).click();
+  // A link is made when Copy link is pressed, not when its role is chosen.
+  await dialog.getByRole('button', { name: /^Copy link$|^Copied$/ }).click();
   await expect(dialog.getByLabel('Share link')).toHaveValue(/\/join\/\w+$/);
   return dialog.getByLabel('Share link').inputValue();
 }
@@ -87,4 +89,27 @@ test('adding someone by email puts the surface on their list', async ({ browser 
   await dialog.getByLabel('Their email').fill(unique('nobody'));
   await dialog.getByRole('button', { name: 'Invite' }).click();
   await expect(dialog.getByRole('status')).toHaveText(/Nobody has an account/);
+});
+
+test('choosing what a link lets people do makes no link; Copy link makes it, and the choice shows a link already on', async ({ browser }) => {
+  const owner = await account(browser, 'Owner');
+  await ownSurface(owner.page);
+  await owner.page.locator('.share-button').click();
+  const dialog = owner.page.getByRole('dialog', { name: 'Share' });
+  const roles = dialog.getByRole('radiogroup', { name: 'What people with the link can do' });
+  const field = dialog.getByLabel('Share link');
+  await roles.getByRole('radio', { name: 'Can edit' }).click();
+  await expect(field).toHaveValue('');
+  await expect(dialog.getByRole('button', { name: 'Turn this link off' })).toHaveCount(0);
+
+  await dialog.getByRole('button', { name: /^Copy link$|^Copied$/ }).click();
+  await expect(field).toHaveValue(/\/join\/\w+$/);
+  const edit = await field.inputValue();
+  await expect(dialog.getByRole('button', { name: 'Turn this link off' })).toBeVisible();
+
+  // Another role has no link of its own yet; coming back shows the edit link that is on.
+  await roles.getByRole('radio', { name: 'Can view' }).click();
+  await expect(field).toHaveValue('');
+  await roles.getByRole('radio', { name: 'Can edit' }).click();
+  await expect(field).toHaveValue(edit);
 });

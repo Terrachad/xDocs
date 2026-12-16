@@ -7919,6 +7919,8 @@ function openPageMenu() {
       ]
     : [
         ...(titleRenames && activeId === ROOT ? [['rename', 'Rename the surface']] : []),
+        // Where zoom is not on screen (a phone), the way back to the whole board after moving far away.
+        ...(zoomControl && getComputedStyle(zoomControl).display === 'none' ? [['fit', 'Show everything']] : []),
         ['search', 'Search this board'],
         ...(viewOnly ? [] : [['figjam-show', 'Show a FigJam board'], ['figjam-copy', 'Copy a FigJam board here']]),
         ...(fine ? [['keys', 'Keyboard shortcuts']] : []),
@@ -8072,6 +8074,10 @@ pageMenu.addEventListener('click', async (event) => {
   }
   if (action === 'search') {
     openSearch();
+    return;
+  }
+  if (action === 'fit') {
+    fitView();
     return;
   }
   if (action === 'comments') {
