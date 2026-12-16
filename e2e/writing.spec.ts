@@ -316,3 +316,21 @@ test('the + beside a block opens the grouped chooser, inserts after that block, 
   await expect(chooser).toBeHidden();
   await expect(page.locator('html')).toHaveClass(/is-reading-page/);
 });
+
+test('on a page a letter typed away from the words does nothing; a tool takes Alt with its letter', async ({ page }) => {
+  const sheet = await openNewPage(page);
+  await page.keyboard.type('Words');
+  // Out of the words: Escape leaves them, with the paragraph still the one in hand.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('b');
+  await page.keyboard.press('g');
+  await page.waitForTimeout(300);
+  await expect(sheet.locator('.board-block')).toHaveCount(0);
+  await expect(sheet.locator('.is-picked')).toHaveCount(0);
+  await expect(page.locator('html')).toHaveClass(/is-reading-page/);
+
+  const pen = page.locator('.toolbar button[data-tool="pen"]');
+  await expect(pen).toHaveAttribute('aria-label', /\(Alt\+P\)$/);
+  await page.keyboard.press('Alt+KeyP');
+  await expect(pen).toHaveAttribute('aria-pressed', 'true');
+});

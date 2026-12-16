@@ -168,7 +168,8 @@ const ACTIVE = `[...document.querySelectorAll('.viewport > .world')].find((w) =>
 
   await page.click('.card[data-index="2"]');
   await wait(1200);
-  await page.keyboard.press('p');
+  // On a page a tool's letter takes Alt.
+  await page.keyboard.press('Alt+KeyP');
   await page.mouse.move(760, 400);
   await page.mouse.down();
   await page.mouse.move(1000, 410, { steps: 8 });

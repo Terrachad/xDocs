@@ -66,6 +66,23 @@ test('the page menu counts words, exports Markdown, copies the page and deletes 
   const markdown = await readFile((await download.path())!, 'utf8');
   expect(markdown).toBe('# Export me\n\nSome **bold** words\n\n- an item\n');
 
+  // A pen mark and a sticky on the page go with its copy.
+  await page.locator('.card.is-open .sheet .li.is-bullet').click();
+  await page.keyboard.press('Escape');
+  const sheet = (await page.locator('.card.is-open .sheet').boundingBox())!;
+  await page.keyboard.press('Alt+KeyP');
+  await expect(page.locator('.toolbar button[data-tool="pen"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.move(sheet.x + sheet.width * 0.3, sheet.y + 140);
+  await page.mouse.down();
+  await page.mouse.move(sheet.x + sheet.width * 0.6, sheet.y + 150, { steps: 6 });
+  await page.mouse.up();
+  await page.keyboard.press('Alt+KeyS');
+  await page.mouse.click(sheet.x + sheet.width * 0.75, sheet.y + 200);
+  await page.keyboard.type('Side note');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.card.is-open .page-ink')).toHaveCount(1);
+  await expect(page.locator('.card.is-open .page-sticky')).toHaveText('Side note');
+
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await menu.getByRole('menuitem', { name: 'Duplicate page' }).click();
   await onBoard(page);
@@ -74,6 +91,8 @@ test('the page menu counts words, exports Markdown, copies the page and deletes 
   await reading(page);
   await expect(page.locator('.card.is-open .sheet strong')).toHaveText('bold');
   await expect(page.locator('.card.is-open .sheet .li.is-bullet')).toHaveText('an item');
+  await expect(page.locator('.card.is-open .page-ink')).toHaveCount(1);
+  await expect(page.locator('.card.is-open .page-sticky')).toHaveText('Side note');
 
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await menu.getByRole('menuitem', { name: 'Delete page' }).click();

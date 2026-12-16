@@ -203,6 +203,8 @@ const COMMENT_TOOLS = [SPACE_TOOLS[0], SPACE_TOOLS[SPACE_TOOLS.length - 1]];
 // The surface's own board also makes pages.
 const ROOT_TOOLS = [...SPACE_TOOLS, { tool: 'page', key: 'n', label: 'New page', action: true }];
 
+/** On a page only the block chooser and Select answer a bare key; the other tools take Alt with their letter. */
+const pageNeedsAlt = (key) => mode === 'reading' && key !== '/' && key !== 'v';
 const PAGE_TOOLS = [
   { tool: 'select', key: 'v', label: 'Read and select' },
   { tool: 'insert', key: '/', label: 'Insert a block', action: true },
@@ -1132,8 +1134,9 @@ const writingOnPage = () => {
   const active = document.activeElement;
   return Boolean(active && active.closest && active.closest('.sheet') && active.closest('[data-text]'));
 };
+// A word being composed on a phone keyboard holds them too: redrawing the page under it would lose its suggestions.
 const busy = () =>
-  Boolean(gesture || zoomGesture || (touch && touch.started) || mode === 'travel' || mode === 'zoom' || (isEditing() && !writingOnPage()));
+  Boolean(gesture || zoomGesture || (touch && touch.started) || mode === 'travel' || mode === 'zoom' || composing || (isEditing() && !writingOnPage()));
 
 function scheduleSync() {
   if (syncTimer) return;
@@ -2770,7 +2773,7 @@ function buildToolbar(set) {
     const button = element('button');
     button.type = 'button';
     button.dataset.tool = entry.tool;
-    const key = entry.key.toUpperCase();
+    const key = set === PAGE_TOOLS && pageNeedsAlt(entry.key) ? `Alt+${entry.key.toUpperCase()}` : entry.key.toUpperCase();
     button.setAttribute('aria-label', `${entry.label} (${key})`);
     button.title = `${entry.label} (${key})`;
     button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[iconOf(entry)]}</svg>`;
@@ -4866,7 +4869,8 @@ function prefixOf(id) {
   return /^[a-z]/.test(id) ? id[0] : 'i';
 }
 
-function cloneSpaceFrom(clip, oldId, spaceMap) {
+/** A board and the boards inside it, copied with new ids into `into` (this screen's document unless said). */
+function cloneSpaceFrom(clip, oldId, spaceMap, into = doc.spaces) {
   if (spaceMap.has(oldId)) return spaceMap.get(oldId);
   const source = clip.spaces[oldId];
   const id = newId('b');
@@ -4876,14 +4880,14 @@ function cloneSpaceFrom(clip, oldId, spaceMap) {
     const copy = JSON.parse(JSON.stringify(it));
     copy.id = newId(prefixOf(copy.id));
     itemMap.set(it.id, copy.id);
-    if (copy.type === 'board') copy.space = cloneSpaceFrom(clip, copy.space, spaceMap);
+    if (copy.type === 'board') copy.space = cloneSpaceFrom(clip, copy.space, spaceMap, into);
     return copy;
   });
   for (const copy of items) {
     if (copy.type !== 'link') continue;
     for (const key of ['from', 'to']) if (copy[key].item !== undefined) copy[key].item = itemMap.get(copy[key].item);
   }
-  doc.spaces[id] = { id, title: source.title, items };
+  into[id] = { id, title: source.title, items };
   return id;
 }
 
@@ -8190,6 +8194,21 @@ function duplicatePage(i) {
       next.pages.splice(at + 1, 0, { id, title: name, meta: metaOf(page), blocks: copies });
       const from = next.cards[page.slug] || { x: 0, y: 0 };
       next.cards[id] = { x: toThousandths(from.x + CANON * (1 + BOARD.gap)), y: from.y };
+      // A copy of the page is a copy of all of it: its pen marks, its stickies and the boards between its paragraphs.
+      const marks = next.pageMarks[page.slug];
+      if (marks) {
+        const blockIds = new Map(page.blocks.map((block, k) => [String(block.id), copies[k].id]));
+        const onCopy = (block) => blockIds.get(String(block)) ?? block;
+        const again = (mark) => ({ ...JSON.parse(JSON.stringify(mark)), id: newId(prefixOf(mark.id)) });
+        const spaceMap = new Map();
+        next.pageMarks[id] = {
+          ink: marks.ink.map((mark) => ({ ...again(mark), block: onCopy(mark.block) })),
+          stickies: marks.stickies.map((mark) => ({ ...again(mark), block: onCopy(mark.block) })),
+          blocks: marks.blocks
+            .filter((board) => next.spaces[board.space])
+            .map((board) => ({ ...again(board), after: onCopy(board.after), space: cloneSpaceFrom({ spaces: next.spaces }, board.space, spaceMap, next.spaces) })),
+        };
+      }
     });
   });
   const k = pages.findIndex((entry) => entry.slug === id);
@@ -9317,6 +9336,16 @@ listen(window, 'keydown', (event) => {
     }
     return;
   }
+  // On a page a letter picks its tool only with Alt, so a letter typed while the words are out of focus does
+  // nothing: no board appears, no block is picked. The key's code, since Alt changes the character on a Mac.
+  if (event.altKey && !event.ctrlKey && !event.metaKey && mode === 'reading' && /^Key[A-Z]$/.test(event.code)) {
+    const entry = currentTools().find((t) => t.key === event.code.slice(3).toLowerCase());
+    if (entry) {
+      event.preventDefault();
+      setTool(entry.tool);
+      return;
+    }
+  }
   if (event.altKey) return;
   const focused = document.activeElement;
   if ((event.key === 'Enter' || event.key === ' ') && focused && focused.matches('.board-card .thumb, .board-block .thumb')) {
@@ -9381,7 +9410,8 @@ listen(window, 'keydown', (event) => {
     nudge(arrows[event.key][0] * step, arrows[event.key][1] * step);
     return;
   }
-  const entry = currentTools().find((t) => t.key === event.key.toLowerCase());
+  const letter = event.key.toLowerCase();
+  const entry = pageNeedsAlt(letter) ? null : currentTools().find((t) => t.key === letter);
   if (entry) {
     event.preventDefault();
     setTool(entry.tool);

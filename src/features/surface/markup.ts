@@ -58,7 +58,7 @@ export function surfaceMarkup(options: { title: string; intro?: string; canShare
 <dialog class="keys" aria-labelledby="keys-title">
   <h2 id="keys-title">Keyboard</h2>
   <dl>
-    <div><dt>V H S R L T F P M E I B C</dt><dd>Select, hand, sticky, shape, connector, text, section, pen, highlighter, sticker, image, board, comment</dd></div>
+    <div><dt>V H S R L T F P M E W K I B C</dt><dd>Select, hand, sticky, shape, connector, text, section, pen, highlighter, eraser, tape, sticker, image, board, comment</dd></div>
     <div><dt>Ctrl+Z, Ctrl+Shift+Z</dt><dd>Undo, redo</dd></div>
     <div><dt>Ctrl+C, X, V, D</dt><dd>Copy, cut, paste at the pointer, duplicate</dd></div>
     <div><dt>Ctrl+A</dt><dd>Select everything</dd></div>
@@ -73,6 +73,8 @@ export function surfaceMarkup(options: { title: string; intro?: string; canShare
   <h3>Writing on a page</h3>
   <dl>
     <div><dt>/</dt><dd>Insert a block: headings, lists, to-dos, quote, code, callout, divider, board</dd></div>
+    <div><dt>Alt+P, M, E, S</dt><dd>Pen, highlighter, eraser and sticky on the page</dd></div>
+    <div><dt>Alt+G, Alt+B</dt><dd>Pick a block; a board after this paragraph</dd></div>
     <div><dt>Ctrl+B, I, U, E</dt><dd>Bold, italic, underline, inline code</dd></div>
     <div><dt>Ctrl+Shift+X, Ctrl+Shift+H</dt><dd>Strikethrough, highlight</dd></div>
     <div><dt>Ctrl+K</dt><dd>Link the selected words; Ctrl+click opens a link</dd></div>

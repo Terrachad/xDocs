@@ -380,7 +380,7 @@ test('a note being written on a page keeps its words while someone else changes 
   await owner.waitForTimeout(900);
   await owner.keyboard.type('Notes');
   await owner.keyboard.press('Escape');
-  await owner.keyboard.press('s');
+  await owner.keyboard.press('Alt+KeyS');
   const sheet = (await owner.locator('.card.is-open .sheet').boundingBox())!;
   await owner.mouse.click(sheet.x + sheet.width * 0.7, sheet.y + 160);
   await owner.keyboard.type('keep');
