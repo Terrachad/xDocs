@@ -16,7 +16,7 @@ function summary(surfaces: SurfaceSummary[]) {
  * Your surfaces: the member's own place. The title and what they have, the one way to make a new one, then
  * their work, found by name and grouped by when it was last touched. What xDocs is lives one step away.
  */
-export function Home({ name, surfaces, view }: { name: string; surfaces: SurfaceSummary[]; view: SurfaceView }) {
+export function Home({ name, viewerId, surfaces, view }: { name: string; viewerId: string; surfaces: SurfaceSummary[]; view: SurfaceView }) {
   return (
     <>
       <Band who={{ name, guest: false }} where="surfaces" />
@@ -38,7 +38,7 @@ export function Home({ name, surfaces, view }: { name: string; surfaces: Surface
 
         {/* Its controls (and Colour) stay up here even before there is a surface; the page has no foot. */}
         <section className="page-section" aria-label="Your surfaces">
-          <SurfaceList surfaces={surfaces} view={view} />
+          <SurfaceList surfaces={surfaces} view={view} viewerId={viewerId} />
         </section>
       </main>
     </>

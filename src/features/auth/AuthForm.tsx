@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { authClient } from '@/lib/auth-client';
+import { forgetCopies } from '@/lib/device-copies';
 import { authErrorMessage, MIN_PASSWORD_LENGTH } from '@/lib/auth-rules';
 import { Band } from '@/ui/Band';
 import { PageFoot } from '@/ui/PageFoot';
@@ -71,6 +72,10 @@ export function AuthForm({ mode, returnTo, providers, guestAllowed = false }: Au
       setBusy(false);
       return;
     }
+    // Copies of surfaces kept in this browser for someone else (a guest just made an account, a session that
+    // ended elsewhere) are not this person's to send.
+    const now = await authClient.getSession().catch(() => null);
+    await forgetCopies(now?.data?.user.id);
     router.replace(returnTo);
     router.refresh();
   };

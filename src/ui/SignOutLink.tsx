@@ -12,9 +12,9 @@ export function SignOutLink({ className = 'link-quiet', label = 'Sign out' }: { 
       type="button"
       className={className}
       onClick={async () => {
-        await authClient.signOut();
+        const { error } = await authClient.signOut();
         // The surfaces kept in this browser for edits made while cut off go with the person.
-        await forgetCopies();
+        if (!error) await forgetCopies();
         router.replace('/sign-in');
         router.refresh();
       }}

@@ -13,5 +13,5 @@ export default async function SurfacesPage() {
   const surfaces = await listSurfaces(viewer.id);
   // List or tiles, as the reader left it.
   const view = viewFrom((await cookies()).get(VIEW_COOKIE)?.value);
-  return <Home name={viewer.name} surfaces={surfaces} view={view} />;
+  return <Home name={viewer.name} viewerId={viewer.id} surfaces={surfaces} view={view} />;
 }

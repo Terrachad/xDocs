@@ -18,9 +18,28 @@ export async function forgetCopy(name: string): Promise<void> {
   await deleteDatabase(name);
 }
 
-/** Deletes every copy kept in this browser. A browser that cannot list its databases keeps them until it can. */
-export async function forgetCopies(): Promise<void> {
-  if (typeof indexedDB === 'undefined' || typeof indexedDB.databases !== 'function') return;
-  const all = await indexedDB.databases().catch(() => []);
-  await Promise.all(all.flatMap(({ name }) => (name?.startsWith(COPY_PREFIX) ? [deleteDatabase(name)] : [])));
+const names = async () =>
+  typeof indexedDB === 'undefined' || typeof indexedDB.databases !== 'function'
+    ? []
+    : (await indexedDB.databases().catch(() => [])).flatMap(({ name }) => (name?.startsWith(COPY_PREFIX) ? [name] : []));
+
+/**
+ * Deletes the copies kept in this browser, all of them, or all but one person's (someone else signed in here).
+ * A browser that cannot list its databases keeps them until it can.
+ */
+export async function forgetCopies(exceptUserId?: string): Promise<void> {
+  const keep = exceptUserId ? `${COPY_PREFIX}${exceptUserId}:` : null;
+  await Promise.all((await names()).filter((name) => !keep || !name.startsWith(keep)).map(deleteDatabase));
+}
+
+/** Deletes every copy of one surface, whoever it was kept for: the surface is gone, or it is closed to them. */
+export async function forgetCopiesOf(surfaceId: string): Promise<void> {
+  await Promise.all((await names()).filter((name) => name.endsWith(`:${surfaceId}`)).map(deleteDatabase));
+}
+
+/** Deletes one person's copies of every surface but these, the ones they can still edit. */
+export async function forgetCopiesBeyond(userId: string, surfaceIds: string[]): Promise<void> {
+  const own = `${COPY_PREFIX}${userId}:`;
+  const kept = new Set(surfaceIds.map((id) => `${own}${id}`));
+  await Promise.all((await names()).filter((name) => name.startsWith(own) && !kept.has(name)).map(deleteDatabase));
 }

@@ -486,3 +486,70 @@ test('edits made while cut off are kept in the browser: with the tab closed, the
   await expect(again).toHaveURL('/sign-in');
   expect(await copies()).toBe(0);
 });
+
+const copiesIn = (page: Page) =>
+  page.evaluate(async () => (await indexedDB.databases()).filter(({ name }) => name?.startsWith('xdocs-copy:')).length);
+
+test('a copy kept in the browser goes once its person may no longer edit, even if they were away when it changed', async ({ browser }) => {
+  const owner = await account(browser, 'Ada');
+  await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(owner);
+  const surface = new URL(owner.url()).pathname;
+  const link = await shareLink(owner, 'Can edit');
+  const other = await account(browser, 'Bea');
+  await other.goto(link);
+  await ready(other);
+  expect(await copiesIn(other)).toBe(1);
+  const roleOf = async (role: 'view' | 'edit' | 'remove') => {
+    await owner.locator('.share-button').click();
+    const dialog = owner.getByRole('dialog', { name: 'Share' });
+    await dialog.getByLabel('What Bea can do').selectOption(role);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+  };
+
+  // Lowered to view while away: the copy goes when she opens it again.
+  await other.goto('/surfaces');
+  await roleOf('view');
+  await other.goto(surface);
+  await ready(other);
+  await expect(other.locator('.toolbar')).toBeHidden();
+  await expect.poll(() => copiesIn(other)).toBe(0);
+
+  // Back to edit, then removed while away: her list no longer has it, and the copy goes from there.
+  await roleOf('edit');
+  await other.goto(surface);
+  await ready(other);
+  await expect.poll(() => copiesIn(other)).toBe(1);
+  await other.goto('/surfaces');
+  await expect(other.locator(`a[href="${surface}"]`)).toHaveCount(1);
+  await roleOf('remove');
+  await other.reload();
+  await expect(other.locator(`a[href="${surface}"]`)).toHaveCount(0);
+  await expect.poll(() => copiesIn(other)).toBe(0);
+});
+
+test('cut off, the note says edits are kept on this device, and leaving the tab asks nothing', async ({ browser }) => {
+  const owner = await account(browser, 'Ada');
+  // Offline stops new connections; the one already open is closed by hand, as a dropped network would.
+  const routed: { close: () => Promise<void> }[] = [];
+  await owner.routeWebSocket(/\/rooms\//, (socket) => {
+    const server = socket.connectToServer();
+    routed.push({ close: async () => (await Promise.all([socket.close(), server.close()]), undefined) });
+  });
+  await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(owner);
+  await owner.context().setOffline(true);
+  for (const socket of routed.splice(0)) await socket.close();
+  const note = owner.getByText('Connection lost. Your changes are kept on this device and go through once it is back.');
+  await expect(note).toBeVisible({ timeout: 15_000 });
+  const asked = await owner.evaluate(() => {
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    return leaving.defaultPrevented;
+  });
+  expect(asked).toBe(false);
+  await owner.context().setOffline(false);
+  await expect(note).toBeHidden({ timeout: 15_000 });
+});

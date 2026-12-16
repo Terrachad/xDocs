@@ -3,9 +3,10 @@
 import { VIEW_COOKIE, type SurfaceView } from '@/lib/surface-view';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useRef, useState, useSyncExternalStore, useTransition, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type KeyboardEvent } from 'react';
 import type { SurfaceSummary } from '@/server/surfaces';
 import { confirmAction } from '@/lib/confirm';
+import { forgetCopiesBeyond } from '@/lib/device-copies';
 import { duplicate, leave, removeSurface, rename, setPinned } from '@/server/surface-actions';
 import { Miniature } from './Miniature';
 import styles from './Home.module.css';
@@ -96,7 +97,23 @@ function stepInto(card: HTMLElement, go: () => void) {
 }
 
 /** The home screen's surfaces: found by name, sorted, filtered by whose they are, pinned ones first, as a list or as tiles. */
-export function SurfaceList({ surfaces, view: initialView = 'list', children }: { surfaces: SurfaceSummary[]; view?: SurfaceView; children?: React.ReactNode }) {
+export function SurfaceList({
+  surfaces,
+  view: initialView = 'list',
+  viewerId,
+  children,
+}: {
+  surfaces: SurfaceSummary[];
+  view?: SurfaceView;
+  viewerId?: string;
+  children?: React.ReactNode;
+}) {
+  // Copies kept in this browser of surfaces this person can no longer edit (deleted, left, removed or lowered
+  // while away) go, so nothing kept from then is ever sent.
+  useEffect(() => {
+    if (!viewerId) return;
+    void forgetCopiesBeyond(viewerId, surfaces.flatMap((item) => (item.access === 'owner' || item.access === 'edit' ? [item.id] : [])));
+  }, [viewerId, surfaces]);
   const [view, setView] = useState<SurfaceView>(initialView);
   const chooseView = (next: SurfaceView) => {
     setView(next);
