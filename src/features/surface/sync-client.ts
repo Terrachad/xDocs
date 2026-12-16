@@ -1,6 +1,6 @@
 // Opening a surface's live room on the sync server: a note from the app first, then the standard Yjs
 // connection, which reconnects by itself. When the server ends a note, a new one is fetched; when the
-// surface is gone or access was taken away, the surface is told.
+// surface is gone, or access was taken away or changed, the surface is told.
 //
 // A room on the server is billed for every second it is awake, so an open tab that nobody is using sends
 // nothing that would wake it. The library's own clocks are stopped: it would renew this tab's presence every
@@ -34,9 +34,10 @@ const PONG_WITHIN_MS = 20_000;
 const RENEW_FIRST_MS = 3_000;
 const RENEW_MOST_MS = 60_000;
 
-export type Lost = 'deleted' | 'no-access' | 'outdated';
+/** Why a room is given up: the surface was deleted, access was taken away or changed, or the code is old. */
+export type Lost = 'deleted' | 'no-access' | 'changed' | 'outdated';
 
-async function note(surfaceId: string): Promise<{ url: string; token: string }> {
+async function note(surfaceId: string): Promise<{ url: string; token: string; access: string }> {
   const response = await fetch(`/api/surfaces/${encodeURIComponent(surfaceId)}/sync`, { cache: 'no-store' });
   if (response.status === 403 || response.status === 401) throw Object.assign(new Error('no access'), { lost: 'no-access' as Lost });
   if (!response.ok) throw new Error('offline');
@@ -162,6 +163,11 @@ export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = 
     note(surfaceId).then(
       (next) => {
         if (left) return;
+        // The owner changed what this person may do: the surface is made again for the new access.
+        if (next.access !== first.access) {
+          lose('changed');
+          return;
+        }
         renewWait = RENEW_FIRST_MS;
         provider.protocols = [PROTOCOL, next.token];
         provider.connect();

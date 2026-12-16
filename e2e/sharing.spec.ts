@@ -148,3 +148,27 @@ test('a guest who makes an account keeps the surfaces they joined and the commen
   const edited = await guest.request.post(`/api/surfaces/${id}/comments`, { data: { action: 'edit', commentId, body: 'Kept with the account' } });
   expect(edited.ok()).toBe(true);
 });
+
+test('a role lowered or taken away reaches the open tab at once: a viewer loses the tools, and someone removed is told', async ({ browser }) => {
+  const owner = await account(browser, 'Owner');
+  const surface = await ownSurface(owner.page);
+  const link = await linkFor(owner.page, 'Can edit');
+  const bea = await account(browser, 'Bea');
+  const cy = await account(browser, 'Cy');
+  for (const person of [bea, cy]) {
+    await person.page.goto(link);
+    await expect(person.page).toHaveURL(surface);
+    await ready(person.page);
+    await expect(person.page.locator('.toolbar')).toBeVisible();
+  }
+
+  const dialog = owner.page.getByRole('dialog', { name: 'Share' });
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await owner.page.locator('.share-button').click();
+  await dialog.getByLabel('What Bea can do').selectOption('view');
+  await expect(bea.page.getByText('You can view this surface')).toBeVisible();
+  await expect(bea.page.locator('.toolbar')).toBeHidden();
+
+  await dialog.getByLabel('What Cy can do').selectOption('remove');
+  await expect(cy.page.locator('.surface-failed')).toContainText('You no longer have access to this surface.');
+});

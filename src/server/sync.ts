@@ -16,13 +16,23 @@ export function roomNote(surfaceId: string, who: { id: string; name: string }, r
   return signToken({ s: surfaceId, u: who.id, n: who.name, r: role, e: ends }, process.env.SYNC_SECRET!);
 }
 
-/** Deletes a surface's room on the sync server: its content, and everyone in it is told. */
-export async function deleteRoom(surfaceId: string): Promise<void> {
+/** A request from the app itself to a surface's room, signed as the app. A sync server that cannot be reached is let be. */
+async function tellRoom(surfaceId: string, init: RequestInit): Promise<void> {
   const url = syncUrl();
   if (!url || !process.env.SYNC_SECRET) return;
   const note = await signToken({ s: surfaceId, u: 'app', n: 'app', r: 'admin', e: Math.floor(Date.now() / 1000) + 60 }, process.env.SYNC_SECRET);
   await fetch(`${url.replace(/^ws/, 'http')}/rooms/${encodeURIComponent(surfaceId)}`, {
-    method: 'DELETE',
-    headers: { authorization: `Bearer ${note}` },
+    ...init,
+    headers: { ...init.headers, authorization: `Bearer ${note}` },
   }).catch(() => {});
 }
+
+/** Deletes a surface's room on the sync server: its content, and everyone in it is told. */
+export const deleteRoom = (surfaceId: string) => tellRoom(surfaceId, { method: 'DELETE' });
+
+/**
+ * Someone's access to a surface changed: the room closes their connections, and their open tabs ask the app again,
+ * which answers with the access they have now, or none.
+ */
+export const recheckAccess = (surfaceId: string, userId: string) =>
+  tellRoom(surfaceId, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recheck: userId }) });

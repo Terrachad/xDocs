@@ -4,6 +4,7 @@ import { randomId } from '@/lib/ids';
 import { strongerRole } from '@/lib/roles';
 import { getDb } from './db';
 import { member, shareLink, surface, user, type Role } from './db/schema';
+import { recheckAccess } from './sync';
 
 export type Person = { id: string; name: string; email: string | null; role: Role | 'owner' };
 export type SharingState = { people: Person[]; links: { token: string; role: Role }[] };
@@ -73,6 +74,8 @@ export async function inviteByEmail(surfaceId: string, ownerId: string, email: s
     .insert(member)
     .values({ surfaceId, userId: person.id, role })
     .onConflictDoUpdate({ target: [member.surfaceId, member.userId], set: { role } });
+  // They may have it open already, with the role they had before.
+  await recheckAccess(surfaceId, person.id);
   return 'added';
 }
 
@@ -82,6 +85,7 @@ export async function setRole(surfaceId: string, ownerId: string, userId: string
   const where = and(eq(member.surfaceId, surfaceId), eq(member.userId, userId));
   if (role) await db.update(member).set({ role }).where(where);
   else await db.delete(member).where(where);
+  await recheckAccess(surfaceId, userId);
 }
 
 /** Whether a link still opens anything, before anyone is asked for a name: the surface's title, or null. */

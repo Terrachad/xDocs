@@ -277,6 +277,21 @@ describe('a live room', () => {
     expect(storage.entries).toEqual([]);
   });
 
+  it("closes someone's connections when their access changes, and takes nothing more from them", async () => {
+    const room = new SyncRoom(memoryStorage());
+    await room.load();
+    const a = connect(room, 'Ada', 'edit');
+    const b = connect(room, 'Bea', 'edit');
+    a.doc.getText('t').insert(0, 'x');
+    room.recheck('id-Ada');
+    expect(a.closed()).toBe(CLOSE_EXPIRED);
+    expect(b.closed()).toBeNull();
+    a.doc.getText('t').insert(1, 'y');
+    expect(room.doc.getText('t').toString()).toBe('x');
+    b.doc.getText('t').insert(1, 'z');
+    expect(room.doc.getText('t').toString()).toBe('xz');
+  });
+
   it('writes edits in batches, then one snapshot in their place', async () => {
     const storage = memoryStorage();
     const room = new SyncRoom(storage);

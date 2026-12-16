@@ -14,5 +14,6 @@ export async function GET(_request: Request, { params }: Params) {
   const access = await accessTo(id, viewer.id);
   if (!access) return NextResponse.json({ error: 'No access to this surface.' }, { status: 403 });
   const token = await roomNote(id, viewer, access.access);
-  return NextResponse.json({ url: syncUrl(), token }, { headers: { 'cache-control': 'no-store' } });
+  // The access goes along too, so an open tab can tell when it has changed since the page was made.
+  return NextResponse.json({ url: syncUrl(), token, access: access.access }, { headers: { 'cache-control': 'no-store' } });
 }

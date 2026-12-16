@@ -121,7 +121,8 @@ type Claims = Awaited<ReturnType<typeof readToken>>;
 
 /** Why a request may not reach a room, or null when it may. */
 function refusal(request: Request, room: string, note: string, claims: Claims): { status: number; code: number; reason: string } | null {
-  if (request.method === 'DELETE') {
+  // The app's own requests: DELETE removes a room, POST asks it to recheck someone's access.
+  if (request.method === 'DELETE' || request.method === 'POST') {
     if (claims && claims.r === 'admin' && claims.s === room) return null;
     const reason = !note ? 'no note' : !claims ? 'note not valid' : claims.r !== 'admin' ? 'not the app' : 'another room';
     return { status: 403, code: 0, reason: `Not allowed: ${reason}` };
@@ -256,6 +257,12 @@ export class SurfaceRoom extends DurableObject<Env> {
       await this.room.remove();
       this.room = new SyncRoom(objectStorage(this.ctx.storage));
       await this.room.load();
+      return new Response(null, { status: 204 });
+    }
+    if (request.method === 'POST') {
+      const body = (await request.json().catch(() => null)) as { recheck?: unknown } | null;
+      if (typeof body?.recheck !== 'string') return new Response('Nothing to do', { status: 400 });
+      this.room.recheck(body.recheck);
       return new Response(null, { status: 204 });
     }
     const pair = new WebSocketPair();

@@ -33,6 +33,7 @@ const FAILURES: Record<'offline' | Lost, string> = {
   offline: 'This surface could not connect. Check your connection, then reload the page.',
   deleted: 'This surface was deleted.',
   'no-access': 'You no longer have access to this surface.',
+  changed: 'What you can do on this surface changed. Reload the page to carry on.',
   outdated: 'xDocs has been updated. Reload the page to keep working.',
 };
 
@@ -115,7 +116,12 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
     (async () => {
       const open = async (surfaceId: string) => {
         if (!live) return { store: localStore(surfaceId), leave: () => {}, onConnection: () => () => {} };
-        return openRoom(surfaceId, (why) => !cancelled && setFailed(why));
+        return openRoom(surfaceId, (why) => {
+          if (cancelled) return;
+          // Opened again, the page brings the tools the new access allows (and its note, for a viewer).
+          if (why === 'changed') window.location.reload();
+          else setFailed(why);
+        });
       };
       const opened = await open(id);
       if (cancelled) {

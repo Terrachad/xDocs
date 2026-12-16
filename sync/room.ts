@@ -159,9 +159,24 @@ export class SyncRoom {
    * and on what it would be sent, so a quiet connection stops hearing once its note ends.
    */
   private current(peer: Peer): boolean {
-    if (peer.identity.expires * 1000 > this.now()) return true;
+    if (!this.ended.has(peer) && peer.identity.expires * 1000 > this.now()) return true;
     peer.close(CLOSE_EXPIRED, 'expired');
     return false;
+  }
+
+  /** Connections closed because their person's access changed: nothing more goes to them or is taken from them. */
+  private readonly ended = new WeakSet<Peer>();
+
+  /**
+   * Someone's access to the surface changed: each of their connections closes as if its note had ended, so their
+   * browser asks the app for a new one, which carries the access they have now, or none.
+   */
+  recheck(userId: string) {
+    for (const peer of [...this.peers]) {
+      if (peer.identity.userId !== userId) continue;
+      this.ended.add(peer);
+      peer.close(CLOSE_EXPIRED, 'access changed');
+    }
   }
 
   receive(peer: Peer, data: Uint8Array) {
