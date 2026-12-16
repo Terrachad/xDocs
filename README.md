@@ -85,7 +85,7 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 **Throughout**
 - Laid out for every screen: phones upright and on their side, tablets both ways, laptops and wide desktops, checked screen by screen in each.
 - Deleting a surface, a page, a comment or the account asks first, in the app's own dialog; the safe answer is the default.
-- When the connection to the sync server drops, a note says so. Anyone who can edit keeps a copy of the surface in their browser (IndexedDB, one per person and surface), so edits made meanwhile outlive a reload or a closed tab and go to the room on the next connection; signing out or deleting the account deletes the copies. Where a browser cannot keep one, leaving the tab before the connection is back asks first.
+- When the connection to the sync server drops, a note says so. Anyone who can edit keeps a copy of the surface in their browser (IndexedDB, one per person and surface), so edits made meanwhile outlive a reload or a closed tab and go to the room on the next connection. A copy goes once its person can no longer edit the surface, and all of them go on signing out, on deleting the account, or when someone else signs in to that browser. Where a browser cannot keep one, leaving the tab before the connection is back asks first.
 - A surface shows the wordmark's D while its room answers, instead of a blank screen.
 - Installable on a phone's home screen, opening on its own like an app.
 - Every page and board has its own address; reload or Back climbs out one level at a time.

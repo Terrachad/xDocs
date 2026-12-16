@@ -511,21 +511,29 @@ test('a copy kept in the browser goes once its person may no longer edit, even i
   // Lowered to view while away: the copy goes when she opens it again.
   await other.goto('/surfaces');
   await roleOf('view');
-  await other.goto(surface);
-  await ready(other);
-  await expect(other.locator('.toolbar')).toBeHidden();
+  // The owner's change is saved a moment after the choice: opened before that, the surface still lets her write.
+  await expect(async () => {
+    await other.goto(surface);
+    await ready(other);
+    await expect(other.locator('.toolbar')).toBeHidden({ timeout: 1000 });
+  }).toPass();
   await expect.poll(() => copiesIn(other)).toBe(0);
 
   // Back to edit, then removed while away: her list no longer has it, and the copy goes from there.
   await roleOf('edit');
-  await other.goto(surface);
-  await ready(other);
+  await expect(async () => {
+    await other.goto(surface);
+    await ready(other);
+    await expect(other.locator('.toolbar')).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await expect.poll(() => copiesIn(other)).toBe(1);
   await other.goto('/surfaces');
   await expect(other.locator(`a[href="${surface}"]`)).toHaveCount(1);
   await roleOf('remove');
-  await other.reload();
-  await expect(other.locator(`a[href="${surface}"]`)).toHaveCount(0);
+  await expect(async () => {
+    await other.reload();
+    await expect(other.locator(`a[href="${surface}"]`)).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
   await expect.poll(() => copiesIn(other)).toBe(0);
 });
 
