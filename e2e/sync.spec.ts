@@ -38,6 +38,7 @@ test('an image placed by one person shows for the other, served with the surface
   await guest.goto(link);
   await ready(guest);
 
+  await owner.mouse.click(900, 450);
   const picked = owner.waitForEvent('filechooser');
   await owner.keyboard.press('i');
   await (await picked).setFiles('e2e/fixtures/gradient.png');

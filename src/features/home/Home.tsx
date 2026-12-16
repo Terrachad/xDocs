@@ -1,8 +1,7 @@
-import Link from 'next/link';
 import type { SurfaceSummary } from '@/server/surfaces';
 import { Band } from '@/ui/Band';
-import { PageFoot } from '@/ui/PageFoot';
 import { NewSurface } from './NewSurface';
+import type { SurfaceView } from '@/lib/surface-view';
 import { SurfaceList } from './SurfaceList';
 import styles from './Home.module.css';
 
@@ -17,7 +16,7 @@ function summary(surfaces: SurfaceSummary[]) {
  * Your surfaces: the member's own place. The title and what they have, the one way to make a new one, then
  * their work, found by name and grouped by when it was last touched. What xDocs is lives one step away.
  */
-export function Home({ name, surfaces }: { name: string; surfaces: SurfaceSummary[] }) {
+export function Home({ name, surfaces, view }: { name: string; surfaces: SurfaceSummary[]; view: SurfaceView }) {
   return (
     <>
       <Band who={{ name, guest: false }} where="surfaces" />
@@ -37,17 +36,10 @@ export function Home({ name, surfaces }: { name: string; surfaces: SurfaceSummar
           <NewSurface />
         </div>
 
-        {surfaces.length > 0 && (
-          <section className="page-section" aria-label="Your surfaces">
-            <SurfaceList surfaces={surfaces} />
-          </section>
-        )}
-
-        <PageFoot>
-          <Link href="/" className="link-quiet">
-            About xDocs
-          </Link>
-        </PageFoot>
+        {/* Its controls (and Colour) stay up here even before there is a surface; the page has no foot. */}
+        <section className="page-section" aria-label="Your surfaces">
+          <SurfaceList surfaces={surfaces} view={view} />
+        </section>
       </main>
     </>
   );

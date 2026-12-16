@@ -70,3 +70,26 @@ test('a board in a call takes the keys once pressed: everything picked moves tog
   const moved = Object.keys(start).filter((id) => end[id]! > start[id]! + 5);
   expect(moved).toHaveLength(1);
 });
+
+test("someone live in the call shows as the call's point where their pointer is, and goes back to a pointer when they leave", async ({ page, context }) => {
+  const frame = await inCall(page);
+  const address = frame.url();
+  // A second person in the same call: a tab of the surface in call mode, under their own call identity.
+  const other = await context.newPage();
+  await other.addInitScript(() => window.sessionStorage.setItem('xdocs:call-identity', 'call-bea'));
+  await other.goto(address);
+  await other.waitForFunction(() => document.querySelector('.surface-host .viewport') && !document.documentElement.classList.contains('is-loading'));
+  await other.mouse.move(600, 300);
+  await other.mouse.move(640, 320, { steps: 4 });
+  const pointer = frame.locator('.peer[data-call="call-bea"]');
+  await expect(pointer).toHaveCount(1);
+  await expect(pointer).not.toHaveClass(/is-live/);
+
+  // The call names everyone in it with their voice, many times a second.
+  const speak = () => page.evaluate(() => (document.querySelector('iframe') as HTMLIFrameElement).contentWindow!.postMessage({ type: 'meetsphere:voices', levels: { 'call-bea': 0.6 } }, location.origin));
+  await speak();
+  await expect(pointer).toHaveClass(/is-live/);
+  await expect.poll(() => pointer.evaluate((el) => el.style.getPropertyValue('--voice'))).toBe('60%');
+  // Named no more: after a moment, an ordinary pointer again.
+  await expect(pointer).not.toHaveClass(/is-live/, { timeout: 4000 });
+});

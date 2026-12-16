@@ -119,3 +119,25 @@ test('templates start surfaces; home finds, pins, renames and copies them', asyn
   await page.goto('/surfaces');
   expect(await order()).toEqual(before);
 });
+
+test('your surfaces show as a list or as tiles, kept for next time, with Colour among the controls and no foot', async ({ page }) => {
+  await signUp(page);
+  for (const template of [/^Team meeting/, /^Project plan/]) {
+    await page.getByRole('button', { name: 'New surface' }).click();
+    await page.getByRole('button', { name: template }).click();
+    await expect(page).toHaveURL(/\/s\//);
+    await ready(page);
+    await page.goto('/surfaces');
+  }
+  const list = page.getByRole('group', { name: 'Show surfaces as' });
+  await expect(list.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
+  await list.getByRole('button', { name: 'Tiles' }).click();
+  await expect(list.getByRole('button', { name: 'Tiles' })).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(page.getByRole('group', { name: 'Show surfaces as' }).getByRole('button', { name: 'Tiles' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('ul > li a[href^="/s/"]')).toHaveCount(2);
+
+  await expect(page.getByRole('switch', { name: 'Colour' })).toBeVisible();
+  await expect(page.locator('footer.page-foot')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'About xDocs' })).toHaveCount(0);
+});

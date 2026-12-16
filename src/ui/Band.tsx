@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Wordmark } from '@/components/Wordmark';
+import { ColourSwitch } from './ColourSwitch';
 import { SignOutLink } from './SignOutLink';
 
 type Where = 'surfaces' | 'about' | 'account' | 'sign-in' | 'make-account' | 'other';
@@ -7,7 +8,7 @@ type Who = { name: string; guest: boolean } | null;
 
 /**
  * The top row of every page that is not a surface, the same as MeetSphere's: the wordmark, then quiet links, a
- * hairline and the person's name (their account), then Sign out. On a phone the name and Sign out give way to
+ * hairline and the person's name (their account), then Sign out, and Colour at the end. On a phone the name and Sign out give way to
  * Account (signing out lives there). Signed out, the one link is the way in.
  */
 export function Band({ who, where }: { who: Who; where: Where }) {
@@ -34,6 +35,7 @@ export function Band({ who, where }: { who: Who; where: Where }) {
             <SignOutLink />
           </>
         )}
+        {(!who || who.guest) && <ColourSwitch />}
         {who && !who.guest && (
           <>
             {where !== 'surfaces' && (
@@ -51,6 +53,7 @@ export function Band({ who, where }: { who: Who; where: Where }) {
             <span className="band-wide">
               <SignOutLink />
             </span>
+            <ColourSwitch />
             {/* A phone: the person's initial, for their account (signing out and About live there and in the foot). */}
             <Link href="/settings" className="band-avatar band-narrow" aria-label="Your account" title="Your account" {...here('account')}>
               {(who.name.trim()[0] ?? '?').toUpperCase()}

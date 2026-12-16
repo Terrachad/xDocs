@@ -21,6 +21,8 @@ import './dialogs.css';
 // Shown on the html element from the first frame, so the page never flashes the home screen's colours.
 const SURFACE_CLASSES = ['is-surface', 'is-board', 'is-loading'];
 const IN_CALL = 'in-call';
+/** How long a person stays drawn as live after the call last named them. */
+const LIVE_GRACE_MS = 1500;
 // The home screen's miniature is written at most this often while someone works.
 const PREVIEW_EVERY_MS = 4000;
 /** The first miniature goes soon after opening, so a surface fresh from a template shows on the home screen. */
@@ -185,23 +187,39 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
     };
   }, [id, title, template, live, readOnly, canShare, canComment, copyFrom, callOrigins, router]);
 
-  // In a call, the call sends everyone's voice level many times a second; each pointer's bar follows its owner's.
+  // In a call, the call sends everyone's voice level many times a second, with a key for everyone in the call; each
+  // pointer's bar follows its owner's, and the pointer of anyone live in the call is drawn as MeetSphere's point,
+  // the mark that means live there. A key gone for a moment longer than LIVE_GRACE_MS means they left the call.
   useEffect(() => {
     if (!callOrigins) return;
     const origins = callOrigins.split(',');
+    const seen = new Map<string, number>();
+    const mark = () => {
+      const now = Date.now();
+      for (const pointer of host.current?.querySelectorAll<HTMLElement>('.peer[data-call]') ?? []) {
+        const at = seen.get(pointer.dataset.call ?? '');
+        pointer.classList.toggle('is-live', Boolean(pointer.dataset.call) && at !== undefined && now - at <= LIVE_GRACE_MS);
+      }
+    };
     const onMessage = (event: MessageEvent) => {
       if (event.source !== window.parent || !origins.includes(event.origin)) return;
       const data = event.data as { type?: unknown; levels?: unknown };
       if (data?.type !== 'meetsphere:voices' || !data.levels || typeof data.levels !== 'object') return;
       const levels = data.levels as Record<string, unknown>;
+      const now = Date.now();
+      for (const identity of Object.keys(levels)) seen.set(identity, now);
       for (const pointer of host.current?.querySelectorAll<HTMLElement>('.peer[data-call]') ?? []) {
         const level = levels[pointer.dataset.call ?? ''];
         pointer.style.setProperty('--voice', `${typeof level === 'number' ? Math.round(Math.min(1, Math.max(0, level)) * 100) : 0}%`);
       }
+      mark();
     };
     window.addEventListener('message', onMessage);
-    for (const origin of origins) window.parent.postMessage({ type: 'xdocs:board-open' }, origin);
-    return () => window.removeEventListener('message', onMessage);
+    const timer = window.setInterval(mark, LIVE_GRACE_MS / 3);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      window.clearInterval(timer);
+    };
   }, [callOrigins]);
 
   // Edits made while cut off live only in this tab until the connection is back: leaving would lose them.

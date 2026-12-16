@@ -300,3 +300,53 @@ button.link-quiet {
   background: var(--board-bg);
   transform: translateX(20px);
 }
+
+/* Colour on or off: a mark at the end of the top row, a control's size. Black and white, it is a circle half black and
+   half white; with Colour on, the colours around a circle. */
+.colour-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--control-h);
+  height: var(--control-h);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--board-fg);
+  cursor: pointer;
+  transition: background-color var(--hover-ms) var(--hover-curve);
+}
+
+.colour-mark svg {
+  width: 22px;
+  height: 22px;
+}
+
+.colour-mark circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+
+.colour-mark path {
+  fill: currentColor;
+}
+
+.colour-mark[aria-checked="true"] svg {
+  display: none;
+}
+
+.colour-mark[aria-checked="true"]::before {
+  content: "";
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: conic-gradient(from 90deg, var(--coral), var(--lemon), var(--mint), var(--sky), var(--lilac), var(--coral));
+}
+
+@media (hover: hover) {
+  .colour-mark:hover {
+    background: color-mix(in srgb, var(--board-fg) 8%, transparent);
+  }
+}

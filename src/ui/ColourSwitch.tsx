@@ -17,6 +17,10 @@ const subscribe = (change: () => void) => {
 };
 const vividNow = () => document.documentElement.classList.contains('is-vivid');
 
+/**
+ * Colour on or off, in every page's top row: a circle half black and half white while the look is black and white,
+ * the colours around it once Colour is on.
+ */
 export function ColourSwitch() {
   const vivid = useSyncExternalStore(subscribe, vividNow, () => false);
   const toggle = () => {
@@ -31,11 +35,11 @@ export function ColourSwitch() {
     window.dispatchEvent(new Event(CHANGED));
   };
   return (
-    <button type="button" role="switch" aria-checked={vivid} className="switch" onClick={toggle}>
-      Colour
-      <span className="switch-track" aria-hidden="true">
-        <span className="switch-knob" />
-      </span>
+    <button type="button" role="switch" aria-checked={vivid} aria-label="Colour" title={vivid ? 'Colour is on' : 'Colour is off'} className="colour-mark" onClick={toggle}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="7.5" />
+        <path d="M12 4.5a7.5 7.5 0 0 1 0 15z" />
+      </svg>
     </button>
   );
 }

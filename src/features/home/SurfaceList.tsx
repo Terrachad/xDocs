@@ -1,5 +1,6 @@
 'use client';
 
+import { VIEW_COOKIE, type SurfaceView } from '@/lib/surface-view';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState, useSyncExternalStore, useTransition, type KeyboardEvent } from 'react';
@@ -94,8 +95,13 @@ function stepInto(card: HTMLElement, go: () => void) {
   });
 }
 
-/** The home screen's surfaces: found by name, sorted, filtered by whose they are, pinned ones first. */
-export function SurfaceList({ surfaces, children }: { surfaces: SurfaceSummary[]; children?: React.ReactNode }) {
+/** The home screen's surfaces: found by name, sorted, filtered by whose they are, pinned ones first, as a list or as tiles. */
+export function SurfaceList({ surfaces, view: initialView = 'list', children }: { surfaces: SurfaceSummary[]; view?: SurfaceView; children?: React.ReactNode }) {
+  const [view, setView] = useState<SurfaceView>(initialView);
+  const chooseView = (next: SurfaceView) => {
+    setView(next);
+    document.cookie = `${VIEW_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
+  };
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('changed');
   const [filter, setFilter] = useState<Filter>('all');
@@ -132,8 +138,8 @@ export function SurfaceList({ surfaces, children }: { surfaces: SurfaceSummary[]
 
   return (
     <>
-      {surfaces.length >= FIND_FROM && (
-        <div className={styles.tools} role="search">
+      <div className={styles.tools}>
+        {surfaces.length >= FIND_FROM && (
           <label className={`search-field ${styles.find}`}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="11" cy="11" r="6.5" />
@@ -148,17 +154,18 @@ export function SurfaceList({ surfaces, children }: { surfaces: SurfaceSummary[]
               aria-label="Find a surface by name"
             />
           </label>
-          <div className={styles.pickers}>
-            {shared && <Picker label="Show" value={filter} options={FILTERS} onChange={(value) => setFilter(value as Filter)} />}
-            <Picker label="Sort by" value={sort} options={SORTS} onChange={(value) => setSort(value as Sort)} />
-          </div>
+        )}
+        <div className={styles.pickers}>
+          {surfaces.length >= FIND_FROM && shared && <Picker label="Show" value={filter} options={FILTERS} onChange={(value) => setFilter(value as Filter)} />}
+          {surfaces.length >= FIND_FROM && <Picker label="Sort by" value={sort} options={SORTS} onChange={(value) => setSort(value as Sort)} />}
+          {surfaces.length > 0 && <ViewSwitch view={view} onChange={chooseView} />}
         </div>
-      )}
+      </div>
       {children}
       {groups.map((group, g) => (
         <div key={group.title ?? 'all'} className={styles.group}>
           {group.title && <h2 className={styles.groupTitle}>{group.title}</h2>}
-          <ul className={styles.grid}>
+          <ul className={view === 'tiles' ? `${styles.grid} ${styles.tiles}` : styles.grid}>
             {group.items.map((item, index) => (
               <SurfaceCard key={item.id} item={item} index={g * 4 + index} />
             ))}
@@ -167,6 +174,24 @@ export function SurfaceList({ surfaces, children }: { surfaces: SurfaceSummary[]
       ))}
       {surfaces.length > 0 && !shown.length && <p className={styles.none}>No surface by that name.</p>}
     </>
+  );
+}
+
+/** List or tiles, each drawn as what it gives. */
+function ViewSwitch({ view, onChange }: { view: SurfaceView; onChange: (view: SurfaceView) => void }) {
+  return (
+    <span className={styles.views} role="group" aria-label="Show surfaces as">
+      <button type="button" aria-pressed={view === 'list'} aria-label="List" title="List" onClick={() => onChange('list')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 6.5h3M10 6.5h10M4 12h3M10 12h10M4 17.5h3M10 17.5h10" />
+        </svg>
+      </button>
+      <button type="button" aria-pressed={view === 'tiles'} aria-label="Tiles" title="Tiles" onClick={() => onChange('tiles')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z" />
+        </svg>
+      </button>
+    </span>
   );
 }
 

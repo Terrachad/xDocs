@@ -3821,6 +3821,24 @@ html.kind-phone .surface-offline {
   background: linear-gradient(to top, var(--ink) var(--voice, 0%), color-mix(in oklab, var(--ink) 28%, transparent) var(--voice, 0%));
 }
 
+/* Someone live in the call: their pointer is MeetSphere's point, the one mark that means live there (#3372ff,
+   the call's only colour), with its quiet ring; the voice bar beside the name stays. */
+.in-call .peer.is-live svg {
+  visibility: hidden;
+}
+
+.in-call .peer.is-live::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: -7px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #3372ff;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #3372ff 24%, transparent);
+}
+
 /* A sticky on a page moves under a finger instead of the page scrolling. */
 .sheet .page-sticky {
   touch-action: none;
