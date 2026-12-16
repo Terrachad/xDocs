@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { isAnchor } from '@/lib/anchors';
+import { cleanAnchor, isAnchor } from '@/lib/anchors';
 import { deleteComment, editComment, listThreads, reply, resolveThread, startThread } from '@/server/comments';
 import { getViewer } from '@/server/session';
 
@@ -31,7 +31,7 @@ export async function POST(request: Request, { params }: Params) {
   if (!input || typeof input !== 'object') return NextResponse.json({ error: 'Nothing to do.' }, { status: 400 });
   const text = (value: unknown) => (typeof value === 'string' ? value : '');
   let done: boolean | string | null = false;
-  if (input.action === 'start' && isAnchor(input.anchor)) done = await startThread(id, viewer.id, input.anchor, text(input.body));
+  if (input.action === 'start' && isAnchor(input.anchor)) done = await startThread(id, viewer.id, cleanAnchor(input.anchor), text(input.body));
   else if (input.action === 'reply') done = await reply(text(input.threadId), viewer.id, text(input.body), id);
   else if (input.action === 'resolve') done = await resolveThread(text(input.threadId), viewer.id, Boolean(input.resolved), id);
   else if (input.action === 'edit') done = await editComment(text(input.commentId), viewer.id, text(input.body), id);

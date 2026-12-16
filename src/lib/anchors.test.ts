@@ -1,4 +1,4 @@
-import { isAnchor, locateQuote, textAnchor } from './anchors';
+import { cleanAnchor, isAnchor, locateQuote, textAnchor } from './anchors';
 
 describe('comment anchors', () => {
   it('accept only well-formed places', () => {
@@ -9,6 +9,16 @@ describe('comment anchors', () => {
     expect(isAnchor({ kind: 'board', space: 'root', x: Infinity, y: 0 })).toBe(false);
     expect(isAnchor({ kind: 'page' })).toBe(false);
     expect(isAnchor(null)).toBe(false);
+    expect(isAnchor({ kind: 'board', space: 'root', x: 10, y: 20, item: 's-1', fx: 0.25, fy: 1 })).toBe(true);
+    expect(isAnchor({ kind: 'board', space: 'root', x: 10, y: 20, item: 's-1', fx: 1.5, fy: 0 })).toBe(false);
+    expect(isAnchor({ kind: 'board', space: 'root', x: 10, y: 20, item: 's-1' })).toBe(false);
+    expect(isAnchor({ kind: 'board', space: 'root', x: 10, y: 20, fx: 0.5, fy: 0.5 })).toBe(false);
+  });
+
+  it('keep only the fields an anchor is made of', () => {
+    const sent = { kind: 'board', space: 'root', x: 1, y: 2, item: 's-1', fx: 0.5, fy: 0.5, extra: 'x'.repeat(5000) } as const;
+    expect(cleanAnchor(sent)).toEqual({ kind: 'board', space: 'root', x: 1, y: 2, item: 's-1', fx: 0.5, fy: 0.5 });
+    expect(cleanAnchor({ kind: 'board', space: 'root', x: 1, y: 2 })).toEqual({ kind: 'board', space: 'root', x: 1, y: 2 });
   });
 
   it('tell two copies of a short quote apart by the words around them', () => {

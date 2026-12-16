@@ -264,12 +264,19 @@ function SurfaceCard({ item, index }: { item: SurfaceSummary; index: number }) {
 
   return (
     <li className={`${styles.item} ${styles.rise}`} style={{ '--i': index } as React.CSSProperties} data-pinned={item.pinned || undefined}>
-      <Link href={`/s/${item.id}`} className={styles.card} aria-label={item.title} tabIndex={renaming ? -1 : undefined} onClick={stepIn}>
-        {item.preview ? <Miniature preview={item.preview} /> : <span className={styles.blank}>Nothing here yet</span>}
+      {/* Named by what it shows: its name, then who it is for and when it changed. */}
+      <Link href={`/s/${item.id}`} className={styles.card} tabIndex={renaming ? -1 : undefined} onClick={stepIn}>
+        {item.preview ? (
+          <Miniature preview={item.preview} />
+        ) : (
+          <span className={styles.blank} aria-hidden="true">
+            Nothing here yet
+          </span>
+        )}
         <span className={styles.cardText}>
           <span className={styles.cardName} data-name>
             {renaming ? ' ' : item.title}
-          </span>
+          </span>{' '}
           <span className={styles.meta}>
             {ACCESS_LABELS[item.access]} · {when}
           </span>

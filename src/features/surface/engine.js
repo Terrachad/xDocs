@@ -36,6 +36,11 @@ export function mountSurface(host, { pages: seedPages, board: seedBoard = null, 
 let pages = [];
 let destroyed = false;
 const cleanups = [];
+// Things on a board with a comment pin on them: when one is drawn again (moved, sized), its pins follow.
+const pinnedItems = new Set();
+let pinsFrame = 0;
+// The actions of a board picked between a page's paragraphs, made the first time one is picked.
+let boardBlockActions = null;
 function listen(target, type, handler, options) {
   target.addEventListener(type, handler, options);
   cleanups.push(() => target.removeEventListener(type, handler, options));
@@ -794,6 +799,7 @@ function scaleDoc(data, factor, fix = (v) => v) {
   data.width = layout.W;
   data.cards = data.cards.map((c) => ({ x: s(c.x), y: s(c.y) }));
   for (const space of Object.values(data.spaces)) {
+    if (space.frame) space.frame = { x: s(space.frame.x), y: s(space.frame.y), w: s(space.frame.w), h: s(space.frame.h) };
     for (const item of space.items) {
       for (const key of ['x', 'y', 'w', 'h', 'size']) if (typeof item[key] === 'number') item[key] = s(item[key]);
       if (item.points) item.points = item.points.map(([x, y]) => [s(x), s(y)]);
@@ -1085,13 +1091,24 @@ function waitForBoard() {
 
 function commit() {
   const now = flatten(recordsDoc(doc), syncedRecords);
+  const lost = [];
   // Someone else may have changed a record since this screen last drew it (a move that arrived while this person
   // was writing on the same sticky, say). Only the fields this person changed are written over theirs.
-  const merged = diff(syncedRecords, now, owned).map((change) => {
+  const merged = diff(syncedRecords, now, owned).flatMap((change) => {
     const current = storeRecords.get(change.key);
+    // Someone deleted it while this person was still writing on it or moving it: it stays deleted, and is offered
+    // back with Undo, rather than coming back on its own without what went with it.
+    if (change.before !== undefined && change.after !== undefined && current === undefined) {
+      lost.push(change);
+      return [];
+    }
     const after = mergeRecord(change.before, change.after, current);
-    return after === change.after ? change : { key: change.key, before: current, after };
+    return [after === change.after ? change : { key: change.key, before: current, after }];
   });
+  if (lost.length) {
+    offerBack(lost, now);
+    remoteDirty = true;
+  }
   // A value the store already holds (an undo that has not been drawn yet, say) is never written again:
   // writing it would be a step of its own and would cost the redo after it.
   const changes = merged.filter((change) => !same(storeRecords.get(change.key), change.after));
@@ -1105,6 +1122,57 @@ function commit() {
   if (fresh.length) store.ensureTexts(fresh);
   onChange(recordsDoc(doc));
   if (remoteDirty) scheduleSync();
+}
+
+/** Who else is here, for a note about what someone did: their name when there is one other person, else Someone. */
+function someoneElse() {
+  const names = [...new Set(peers.map((peer) => peer.name).filter(Boolean))];
+  return names.length === 1 ? names[0] : 'Someone';
+}
+
+const NOUNS = { sticky: 'sticky', shape: 'shape', text: 'text', section: 'section', board: 'board', link: 'connector', image: 'image', ink: 'drawing', sticker: 'sticker', embed: 'embed' };
+
+/**
+ * Things someone else deleted while this person was writing on them or moving them (`lost`, as this person left
+ * them, their words included) are offered back with Undo, together with what went with them: the connectors on
+ * them, and a board's own contents. `drawn` is every record as this screen still shows it.
+ */
+function offerBack(lost, drawn) {
+  const back = new Map(lost.map((change) => [change.key, change.after]));
+  const gone = (key) => !storeRecords.has(key);
+  const withSpace = (spaceId) => {
+    for (const [key, value] of drawn) {
+      if (!gone(key) || back.has(key)) continue;
+      if (key === `space/${spaceId}`) back.set(key, value);
+      else if (key.startsWith(`item/${spaceId}/`)) {
+        back.set(key, value);
+        if (value.type === 'board') withSpace(value.space);
+      }
+    }
+  };
+  for (const change of lost) {
+    const [type, spaceId, id] = change.key.split('/');
+    if (type !== 'item') continue;
+    for (const [key, value] of drawn) {
+      const end = (side) => value[side] && value[side].item === id;
+      if (key.startsWith(`item/${spaceId}/`) && value.type === 'link' && (end('from') || end('to')) && gone(key)) back.set(key, value);
+    }
+    if (change.after.type === 'board') withSpace(change.after.space);
+  }
+  const kind = lost.length === 1 ? NOUNS[lost[0].after.type] ?? (lost[0].key.startsWith('mark/') ? 'sticky' : '') : '';
+  const what = lost.length > 1 ? 'what you were changing' : kind ? `this ${kind}` : 'this';
+  say(`${someoneElse()} deleted ${what}`, { label: 'Undo', run: () => bringBack(back) });
+}
+
+/** Writes records back as they were, in one step of undo, and draws them. */
+function bringBack(records) {
+  if (viewOnly) return;
+  const changes = [...records].filter(([key]) => !storeRecords.has(key)).map(([key, after]) => ({ key, before: undefined, after }));
+  if (!changes.length) return;
+  applyChanges(storeRecords, changes);
+  store.apply(changes);
+  remoteDirty = true;
+  scheduleSync();
 }
 
 /** The texts that new pages, blocks, rows and columns need, so they exist before anyone types in them. */
@@ -1277,7 +1345,10 @@ function applyCamera(id = activeId) {
   rt.world.style.transform = `translate(${x}px, ${y}px) scale(${z})`;
   rt.world.style.setProperty('--z', String(z));
   if (id === activeId && rt.dots) renderDots();
-  if (id === activeId) zoomLevel.textContent = `${Math.round(z * 100)}%`;
+  if (id === activeId && zoomLevel.textContent !== `${Math.round(z * 100)}%`) {
+    zoomLevel.textContent = `${Math.round(z * 100)}%`;
+    zoomLevel.setAttribute('aria-label', `${zoomLevel.textContent}, actual size (Ctrl+0)`);
+  }
   if (id === activeId && gridEverywhere) placeGuides();
   if (id === activeId && inCall) sendView();
   if (id === activeId && !selectionBar.hidden) positionSelectionBar();
@@ -1305,6 +1376,10 @@ function spaceBounds(id) {
     // The surface's name is in the header, so the board fits what is on it and nothing else.
     doc.cards.forEach((c) => rects.push({ x: c.x, y: c.y, w: W, h: layout.clipHeight + W * (BOARD.labelGap + BOARD.labelHeight) }));
   }
+  // A board inside the board keeps the frame it was made with, so its picture and its first view show things
+  // where they were put; the frame only grows to take in what goes past it.
+  const frame = id !== ROOT && spaceData(id).frame;
+  if (frame) rects.push(frame);
   if (!rects.length) return { x: 0, y: 0, w: W * BOARD.emptyBounds[0], h: W * BOARD.emptyBounds[1], empty: true };
   const minX = Math.min(...rects.map((r) => r.x));
   const minY = Math.min(...rects.map((r) => r.y));
@@ -1805,6 +1880,12 @@ function setEditableText(node, text) {
 }
 
 function renderItem(spaceId, item) {
+  if (pinnedItems.has(item.id) && !pinsFrame) {
+    pinsFrame = requestAnimationFrame(() => {
+      pinsFrame = 0;
+      if (!destroyed) renderPins();
+    });
+  }
   const p = parts(spaceId, item);
   const selected = isSelected(spaceId, item.id);
   if (item.type === 'section') {
@@ -1965,7 +2046,9 @@ function updateChrome() {
   // One way out, always in the same place: up a level from a page or a board inside the board (Esc and a phone's
   // Back do the same), and to every surface from the surface itself.
   const up = reading || inBoard;
-  const backLabel = up ? `Back to ${backTarget() || 'the board'}` : 'All surfaces';
+  // Its name holds the word it shows (Board, Surfaces), so it can be asked for by what it says.
+  const target = up ? backTarget() : '';
+  const backLabel = up ? `Back to the board${target ? `, ${target}` : ''}` : 'All surfaces';
   backButton.querySelector('.back-label').textContent = up ? 'Board' : 'Surfaces';
   backButton.setAttribute('aria-label', backLabel);
   backButton.title = up ? `${backLabel} (Esc)` : backLabel;
@@ -2360,8 +2443,8 @@ function finishLeaveBoard({ frame, prt, el }) {
     enterReading();
   } else {
     prt.camera = { ...frame.returnCamera };
-    applyCamera(frame.parent);
     mode = 'board';
+    applyCamera(frame.parent);
     mountChildren(frame.parent);
     setTool('select');
     updateChrome();
@@ -2613,6 +2696,7 @@ function endZoomGesture() {
         leave.prt.world.style.display = 'none';
         leave.prt.world.style.opacity = '';
         mode = 'board';
+        renderPeers();
         mountChildren(leave.frame.child);
         updateChrome();
       });
@@ -2754,6 +2838,8 @@ function placeBesideZoom() {
 }
 
 function buildToolbar(set) {
+  // A board's actions on a page go with its pick, and with the page.
+  if (boardBlockActions) syncBoardBlockActions();
   measureZoom();
   requestAnimationFrame(() => {
     markToolbarEdges();
@@ -3816,9 +3902,15 @@ function addItem(item) {
   return item;
 }
 
+/** A new board: nothing on it yet, and the frame its empty view shows. */
+function newSpace() {
+  const id = newId('b');
+  doc.spaces[id] = { id, title: '', items: [], frame: { x: 0, y: 0, w: layout.W * BOARD.emptyBounds[0], h: layout.W * BOARD.emptyBounds[1] } };
+  return id;
+}
+
 function createBoardItem(x, y, w, h) {
-  const space = newId('b');
-  doc.spaces[space] = { id: space, title: '', items: [] };
+  const space = newSpace();
   const item = addItem({ id: newId('i'), type: 'board', x, y, w, h, space, title: '' });
   mount(space, runtime(activeId).els.get(item.id).el.querySelector(':scope > .thumb'), runtime(activeId).camera.z);
   return item;
@@ -3871,7 +3963,15 @@ function onPointerDown(event) {
   if (tool === 'comment' && event.button === 0) {
     event.preventDefault();
     const k = CANON / layout.W;
-    startDraft({ kind: 'board', space: activeId, x: toThousandths(at.x * k), y: toThousandths(at.y * k) });
+    const spot = { kind: 'board', space: activeId, x: toThousandths(at.x * k), y: toThousandths(at.y * k) };
+    // Left on a thing, the pin goes where the thing goes; on the bare board it stays put.
+    const on = event.target.closest('[data-item]');
+    const thing = on && on.dataset.space === activeId ? findItem(activeId, on.dataset.item) : null;
+    const r = thing && thing.type !== 'link' ? itemRect(activeId, thing) : null;
+    if (r && r.w > 0 && r.h > 0) {
+      Object.assign(spot, { item: thing.id, fx: toThousandths(clamp((at.x - r.x) / r.w, 0, 1)), fy: toThousandths(clamp((at.y - r.y) / r.h, 0, 1)) });
+    }
+    startDraft(spot);
     setTool('select');
     return;
   }
@@ -4907,7 +5007,7 @@ function cloneSpaceFrom(clip, oldId, spaceMap, into = doc.spaces) {
     if (copy.type !== 'link') continue;
     for (const key of ['from', 'to']) if (copy[key].item !== undefined) copy[key].item = itemMap.get(copy[key].item);
   }
-  into[id] = { id, title: source.title, items };
+  into[id] = { id, title: source.title, items, ...(source.frame ? { frame: { ...source.frame } } : {}) };
   return id;
 }
 
@@ -5024,8 +5124,8 @@ function animateCamera(target) {
     applyCamera(activeId);
   }, () => {
     rt.camera = { ...target };
-    applyCamera(activeId);
     mode = 'board';
+    applyCamera(activeId);
     gliding = false;
     const step = stepAfterGlide;
     stepAfterGlide = null;
@@ -5536,6 +5636,10 @@ hereRow.setAttribute('aria-label', 'Also here');
 host.append(peerLayer, hereRow);
 const peerEls = new Map();
 let peers = [];
+/** The board is what is on screen, still or being zoomed by hand: other people's pointers and comment pins show. */
+function onBoardView() {
+  return mode === 'board' || (mode === 'zoom' && Boolean(zoomGesture) && zoomGesture.kind === 'free');
+}
 const PEER_ARROW = 'M2 2 L2 17 L6.6 12.8 L9.6 19.4 L12.4 18.1 L9.5 11.7 L15.6 11.4 Z';
 
 function renderPeers() {
@@ -5544,7 +5648,7 @@ function renderPeers() {
   const { x, y, z } = runtime(activeId).camera;
   const scale = (layout.W / CANON) * z;
   const shown = new Set();
-  for (const peer of mode === 'board' ? peers : []) {
+  for (const peer of onBoardView() ? peers : []) {
     if (!peer.cursor || peer.cursor.space !== activeId) continue;
     let el = peerEls.get(peer.key);
     if (!el) {
@@ -8431,11 +8535,12 @@ function renderComments() {
 
 function renderPins() {
   if (!layout || !doc) return;
-  const list = mode === 'board' ? threads.filter((t) => t.anchor.kind === 'board' && t.anchor.space === activeId && visible(t)) : [];
-  const draft = mode === 'board' && cardFor && cardFor.draft && cardFor.draft.kind === 'board' && cardFor.draft.space === activeId ? cardFor.draft : null;
+  const list = onBoardView() ? threads.filter((t) => t.anchor.kind === 'board' && t.anchor.space === activeId && visible(t)) : [];
+  const draft = onBoardView() && cardFor && cardFor.draft && cardFor.draft.kind === 'board' && cardFor.draft.space === activeId ? cardFor.draft : null;
   const { x, y, z } = runtime(activeId).camera;
   const scale = (layout.W / CANON) * z;
   const shown = new Set();
+  pinnedItems.clear();
   const place = (key, anchor, make) => {
     let el = pinEls.get(key);
     if (!el) {
@@ -8443,7 +8548,9 @@ function renderPins() {
       pinEls.set(key, el);
       commentPins.append(el);
     }
-    el.style.transform = `translate(${Math.round(anchor.x * scale + x)}px, ${Math.round(anchor.y * scale + y)}px)`;
+    if (anchor.item) pinnedItems.add(anchor.item);
+    const at = pinSpot(anchor);
+    el.style.transform = `translate(${Math.round(at.x * scale + x)}px, ${Math.round(at.y * scale + y)}px)`;
     shown.add(key);
     return el;
   };
@@ -8470,6 +8577,15 @@ function renderPins() {
     }
   }
   if (cardFor && !threadCard.hidden) positionThreadCard();
+}
+
+/** Where a board pin is now, in canonical units: on its thing, wherever that has gone, or at its spot. */
+function pinSpot(anchor) {
+  const item = anchor.item && doc.spaces[anchor.space] ? findItem(anchor.space, anchor.item) : null;
+  if (!item || item.type === 'link') return anchor;
+  const r = itemRect(anchor.space, item);
+  const k = CANON / layout.W;
+  return { x: (r.x + r.w * anchor.fx) * k, y: (r.y + r.h * anchor.fy) * k };
 }
 
 /** Marks the words each page thread sits on, without touching the words themselves. */
@@ -8988,6 +9104,8 @@ function renderPageMarks(i) {
   const marks = pageMarks(i);
   const svg = sheet.querySelector('.page-marks');
   const blocksById = new Map(contentBlocks(i).map((el) => [el.dataset.block, el]));
+  // Boards after the same paragraph stand one under another, in their order.
+  const lastAfter = new Map();
   for (const block of marks.blocks) {
     let el = sheet.querySelector(`.board-block[data-id="${block.id}"]`);
     if (!el) {
@@ -9001,9 +9119,10 @@ function renderPageMarks(i) {
       el.append(thumb, caption);
     }
     // Placed after its paragraph every time, as paragraphs come and go above it.
-    const after = blocksById.get(String(block.after));
+    const after = lastAfter.get(String(block.after)) || blocksById.get(String(block.after));
     if (after && after.nextElementSibling !== el) after.after(el);
     else if (!after && el.parentElement !== sheet) sheet.append(el);
+    if (after) lastAfter.set(String(block.after), el);
     setEditableText(el.querySelector('.board-block-title'), block.title);
     el.querySelector(':scope > .thumb').setAttribute('aria-label', block.title ? `Open the board ${block.title}` : 'Open this board');
     el.classList.toggle('is-selected', isMarkSelected(i, block.id));
@@ -9012,6 +9131,7 @@ function renderPageMarks(i) {
     if (!marks.blocks.some((b) => b.id === el.dataset.id)) el.remove();
   }
   measurePage(i);
+  if (boardBlockActions) syncBoardBlockActions();
   svg.replaceChildren();
   for (const stroke of marks.ink) {
     const anchor = blocksById.get(String(stroke.block));
@@ -9075,6 +9195,7 @@ function selectPageMark(i, id, { add = false } = {}) {
   if (previous && previous.page !== i) renderSelection(previous);
   renderPageMarks(i);
   buildToolbar(currentTools());
+  syncBoardBlockActions();
 }
 
 // Words written on a page's note or board name go to the one that is there when the writing ends, found by
@@ -9111,6 +9232,125 @@ function editBlockTitle(i, block) {
   });
 }
 
+/**
+ * Moves a board between paragraphs one step up or down the page: past the board beside it after the same
+ * paragraph, or to the other side of the paragraph next to it. It keeps its words and everything on it.
+ */
+function moveBoardBlock(i, id, dir) {
+  if (viewOnly) return false;
+  const marks = pageMarks(i);
+  const board = marks.blocks.find((b) => b.id === id);
+  const step = board && boardStep(i, board, dir);
+  if (!step) return false;
+  const rest = marks.blocks.filter((b) => b !== board);
+  if (step.past) {
+    // Past its neighbour after the same paragraph.
+    rest.splice(rest.indexOf(step.past) + (dir > 0 ? 1 : 0), 0, board);
+  } else {
+    // Over a paragraph: up, to the end of the boards after the one before it; down, to the start of its own.
+    const group = rest.filter((b) => String(b.after) === step.to);
+    const index = group.length ? rest.indexOf(dir < 0 ? group[group.length - 1] : group[0]) + (dir < 0 ? 1 : 0) : rest.length;
+    board.after = step.to;
+    rest.splice(index, 0, board);
+  }
+  marks.blocks = rest;
+  renderPageMarks(i);
+  commit();
+  const el = sheetEls[i].querySelector(`.board-block[data-id="${id}"]`);
+  if (el) el.scrollIntoView({ block: 'nearest', behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+  return true;
+}
+
+/**
+ * Where a board between paragraphs goes one step up or down, as the page reads (each paragraph, then the boards
+ * after it): past the board beside it ({ past }), or after another paragraph ({ to }). Null at either end.
+ */
+function boardStep(i, board, dir) {
+  const marks = pageMarks(i);
+  const order = [];
+  for (const el of contentBlocks(i)) {
+    // Nothing goes between a page's title and the line under it.
+    if (el.dataset.block === 'title' && !marks.blocks.some((b) => b.after === 'title')) continue;
+    order.push({ para: el.dataset.block });
+    for (const b of marks.blocks) if (String(b.after) === el.dataset.block) order.push({ board: b });
+  }
+  const at = order.findIndex((entry) => entry.board === board);
+  const next = order[at + dir];
+  if (at < 0 || !next) return null;
+  if (next.board) return { past: next.board };
+  if (dir > 0) return { to: next.para };
+  const before = order.slice(0, at - 1).reverse().find((entry) => entry.para);
+  return before ? { to: before.para } : null;
+}
+
+function pickedBoardBlock() {
+  if (mode !== 'reading' || viewOnly || !selection || selection.page !== focus || selection.ids.length !== 1) return null;
+  return pageMarks(focus).blocks.find((b) => b.id === selection.ids[0]) || null;
+}
+
+// A picked board between paragraphs: its actions stand beside it, as a picked block's do.
+function syncBoardBlockActions() {
+  const board = pickedBoardBlock();
+  const figure = board && sheetEls[focus].querySelector(`.board-block[data-id="${board.id}"]`);
+  if (!figure) {
+    if (boardBlockActions) boardBlockActions.hidden = true;
+    return;
+  }
+  if (!boardBlockActions) makeBoardBlockActions();
+  const keys = preciseKeys();
+  const list = element('div', 'actions-list');
+  const rows = [
+    ['up', 'Move up', 'Alt+↑', !boardStep(focus, board, -1)],
+    ['down', 'Move down', 'Alt+↓', !boardStep(focus, board, 1)],
+    ['rename', 'Rename', '', false],
+    ['delete', 'Delete', 'Del', false],
+  ];
+  for (const [action, label, hint, off] of rows) {
+    const item = element('button', `choice${action === 'delete' ? ' is-danger' : ''}`);
+    item.type = 'button';
+    item.setAttribute('role', 'menuitem');
+    item.dataset.action = action;
+    if (off) item.disabled = true;
+    item.append(element('span', 'name', label));
+    if (keys && hint) item.append(element('kbd', '', hint));
+    list.append(item);
+  }
+  boardBlockActions.replaceChildren(element('p', 'actions-head', board.title || 'Board'), list);
+  boardBlockActions.hidden = false;
+  const w = boardBlockActions.offsetWidth;
+  const sheetBox = sheetEls[focus].getBoundingClientRect();
+  const box = figure.getBoundingClientRect();
+  // With room beside the page, in its margin next to the board; else over the board's top corner.
+  if (window.innerWidth - sheetBox.right >= w + 32) {
+    placeOver(boardBlockActions, { left: sheetBox.right + 16, right: sheetBox.right + 16 + w, width: w, top: box.top - 6, bottom: box.top - 6, height: 0 }, true);
+  } else {
+    placeOver(boardBlockActions, { left: box.left, right: box.left + w, width: w, top: box.top, bottom: box.top, height: 0 }, true);
+  }
+}
+
+function makeBoardBlockActions() {
+  boardBlockActions = element('div', 'block-menu block-actions');
+  boardBlockActions.setAttribute('role', 'menu');
+  boardBlockActions.setAttribute('aria-label', 'Board');
+  boardBlockActions.hidden = true;
+  host.append(boardBlockActions);
+  boardBlockActions.addEventListener('pointerdown', (event) => event.preventDefault());
+  boardBlockActions.addEventListener('click', (event) => {
+    const item = event.target.closest('[data-action]');
+    const board = pickedBoardBlock();
+    if (!item || item.disabled || !board) return;
+    const action = item.dataset.action;
+    if (action === 'up' || action === 'down') moveBoardBlock(focus, board.id, action === 'up' ? -1 : 1);
+    else if (action === 'rename') {
+      boardBlockActions.hidden = true;
+      editBlockTitle(focus, board);
+    } else if (action === 'delete') deleteSelection();
+  });
+  listen(window, 'scroll', () => {
+    if (!boardBlockActions.hidden) syncBoardBlockActions();
+  }, { passive: true });
+}
+
 /** A board between paragraphs: after the given block, or after the one in the middle of the screen. */
 function addBoardBlock(afterId) {
   if (mode !== 'reading') return;
@@ -9122,8 +9362,7 @@ function addBoardBlock(afterId) {
     const blocks = contentBlocks(i);
     anchor = blocks.slice(blocks.indexOf(anchor) + 1).find((el) => !/^H[2-4]$/.test(el.tagName)) || anchor;
   }
-  const space = newId('b');
-  doc.spaces[space] = { id: space, title: '', items: [] };
+  const space = newSpace();
   const block = { id: newId('o'), after: anchor.dataset.block, space, title: '' };
   pageMarks(i).blocks.push(block);
   renderPageMarks(i);
@@ -9365,6 +9604,11 @@ listen(window, 'keydown', (event) => {
       setTool(entry.tool);
       return;
     }
+  }
+  if (event.altKey && !mod && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && pickedBoardBlock()) {
+    event.preventDefault();
+    moveBoardBlock(focus, pickedBoardBlock().id, event.key === 'ArrowUp' ? -1 : 1);
+    return;
   }
   if (event.altKey) return;
   const focused = document.activeElement;

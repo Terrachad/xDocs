@@ -631,3 +631,50 @@ test('a frame moves by its rim as by its name, its name stays in reach under a s
   await drag(label.x + 12, label.y + label.height / 2, 0, 80);
   expect(Math.round((await at()).y - box.y)).toBeGreaterThan(50);
 });
+
+test('a board keeps the places things were put inside it: its picture and its opening view hold the frame it was made with', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(page);
+  await page.keyboard.press('b');
+  await page.mouse.move(500, 300);
+  await page.mouse.down();
+  await page.mouse.move(800, 520, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.type('Inner');
+  await page.keyboard.press('Escape');
+  const thumb = page.locator('.world > .board-card .thumb').first();
+  const open = async () => {
+    const box = (await thumb.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.locator('.back')).toHaveAttribute('aria-label', /^Back to the board/);
+    await page.waitForTimeout(900);
+  };
+  await open();
+
+  // A sticky put in the top left of the new board's view, well inside it.
+  await page.keyboard.press('s');
+  await page.mouse.click(650, 300);
+  await page.keyboard.type('Corner');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  const inside = page.locator('.viewport > .world:not([style*="display: none"]) > .sticky');
+  const placed = (await inside.boundingBox())!;
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.back')).toHaveAttribute('aria-label', 'All surfaces');
+  await page.waitForTimeout(900);
+
+  // In the board's picture it sits in the top left quarter, not in the middle, blown up.
+  const picture = (await thumb.boundingBox())!;
+  const mini = (await thumb.locator('.sticky').boundingBox())!;
+  expect(mini.x + mini.width / 2).toBeLessThan(picture.x + picture.width / 2);
+  expect(mini.y + mini.height / 2).toBeLessThan(picture.y + picture.height / 2);
+  expect(mini.width).toBeLessThan(picture.width / 3);
+
+  // Opened again, the board shows it where it was put.
+  await open();
+  const again = (await inside.boundingBox())!;
+  expect(Math.abs(again.x - placed.x)).toBeLessThan(4);
+  expect(Math.abs(again.y - placed.y)).toBeLessThan(4);
+});

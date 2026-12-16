@@ -365,6 +365,62 @@ test('words written on a sticky and a move of it made at the same time by someon
   expect((await record(owner)).x).toBe((await record(other)).x);
 });
 
+test('a sticky deleted while someone writes on it stays deleted, and their Undo brings it back with their words and its connector', async ({ browser }) => {
+  const owner = await account(browser, 'Ada');
+  await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(owner);
+  const link = await shareLink(owner, 'Can edit');
+  const other = await account(browser, 'Bea');
+  await other.goto(link);
+  await ready(other);
+
+  for (const [x, words] of [[600, 'One'], [1000, 'Two']] as const) {
+    await owner.keyboard.press('s');
+    await owner.mouse.click(x, 400);
+    await owner.keyboard.type(words);
+    await owner.keyboard.press('Escape');
+  }
+  await owner.mouse.click(1400, 750);
+  await owner.mouse.move(600, 400);
+  const dot = owner.locator('.connect-dot[data-side="right"]');
+  const at = (await dot.boundingBox())!;
+  await owner.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await owner.mouse.down();
+  await owner.mouse.move(1000, 400, { steps: 12 });
+  await owner.mouse.up();
+  const stickies = (page: Page) => page.locator('.world > .sticky');
+  const links = (page: Page) => page.locator('.world .marks .link');
+  await expect(links(other)).toHaveCount(1);
+  await expect(stickies(other)).toHaveText(['One', 'Two']);
+
+  // Ada writes on One while Bea deletes it, which takes its connector with it.
+  await stickies(owner).first().dblclick();
+  await owner.keyboard.press('End');
+  await owner.keyboard.type(' more');
+  await stickies(other).first().click();
+  await other.keyboard.press('Delete');
+  await expect(stickies(other)).toHaveText(['Two']);
+  await expect(links(other)).toHaveCount(0);
+  await owner.waitForTimeout(800);
+  await owner.keyboard.press('Escape');
+
+  // It stays deleted for both, and Ada is told who deleted it.
+  await expect(owner.locator('.toast')).toContainText('Bea deleted this sticky');
+  await expect(stickies(owner)).toHaveText(['Two']);
+  await expect(links(owner)).toHaveCount(0);
+  await owner.waitForTimeout(800);
+  await expect(stickies(other)).toHaveText(['Two']);
+
+  // Her Undo brings it back for both, with her words and its connector.
+  await owner.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  const words = (page: Page) => async () => (await stickies(page).allTextContents()).sort();
+  await expect.poll(words(owner)).toEqual(['One more', 'Two']);
+  await expect(links(owner)).toHaveCount(1);
+  await expect.poll(words(other)).toEqual(['One more', 'Two']);
+  await expect(links(other)).toHaveCount(1);
+});
+
 test('a note being written on a page keeps its words while someone else changes the board', async ({ browser }) => {
   const owner = await account(browser, 'Ada');
   await owner.getByRole('button', { name: 'New surface' }).click();

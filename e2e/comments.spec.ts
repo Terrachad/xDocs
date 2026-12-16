@@ -123,6 +123,75 @@ test('a pin on a board: the comment tool drops it, and it opens its thread', asy
   await expect(card.locator('.thread-body')).toHaveText(['Room for the timeline here']);
 });
 
+test('a pin left on a sticky goes where the sticky goes, and a pin on the bare board stays put', async ({ browser }) => {
+  const page = await account(browser, 'Grace');
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(page);
+  await page.keyboard.press('s');
+  await page.mouse.click(700, 400);
+  await page.keyboard.type('Move me');
+  await page.keyboard.press('Escape');
+  await page.mouse.click(1400, 760);
+
+  const card = page.getByRole('dialog', { name: 'Comment thread' });
+  for (const [x, y, words] of [[720, 380, 'On the sticky'], [1200, 650, 'On the board']] as const) {
+    await page.keyboard.press('c');
+    await page.mouse.click(x, y);
+    await card.getByRole('textbox', { name: 'Comment' }).fill(words);
+    await card.getByRole('button', { name: 'Comment' }).click();
+    await expect(card.locator('.thread-body')).toHaveText([words]);
+    await page.keyboard.press('Escape');
+    await expect(card).toBeHidden();
+  }
+  const pins = page.locator('.comment-pin');
+  await expect(pins).toHaveCount(2);
+  const where = async () => {
+    const boxes = await pins.evaluateAll((els) => els.map((el) => ({ label: el.getAttribute('aria-label'), ...el.getBoundingClientRect().toJSON() })));
+    const find = (words: string) => boxes.find((box) => box.label!.includes(words))!;
+    return { onSticky: find('On the sticky'), onBoard: find('On the board') };
+  };
+  const before = await where();
+
+  // The sticky is moved by a corner, away from its pin.
+  await page.mouse.move(650, 450);
+  await page.mouse.down();
+  await page.mouse.move(950, 500, { steps: 10 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.round((await where()).onSticky.x - before.onSticky.x)).toBeGreaterThan(280);
+  const after = await where();
+  expect(Math.abs(after.onSticky.y - before.onSticky.y - 50)).toBeLessThan(6);
+  expect(after.onBoard.x).toBeCloseTo(before.onBoard.x, 0);
+  expect(after.onBoard.y).toBeCloseTo(before.onBoard.y, 0);
+
+  // Undo takes the sticky back, and its pin with it; a reload keeps the pin on it.
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => Math.round((await where()).onSticky.x - before.onSticky.x)).toBe(0);
+  await page.keyboard.press('Control+Shift+z');
+  await expect.poll(async () => Math.round((await where()).onSticky.x - before.onSticky.x)).toBeGreaterThan(280);
+  // After a reload the board may open at another zoom. The way from the board's pin to the sticky's, in sticky
+  // widths, is the same at any zoom: the sticky's pin is where it was on the sticky.
+  const onIt = async () => {
+    const sticky = (await page.locator('.world > .sticky').boundingBox())!;
+    const { onSticky, onBoard } = await where();
+    return [Math.round(((onSticky.x - onBoard.x) / sticky.width) * 50), Math.round(((onSticky.y - onBoard.y) / sticky.height) * 50)];
+  };
+  // Pins stay on screen through a zoom by hand and after a glide (Fit to screen).
+  await page.mouse.move(900, 500);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -240);
+  await page.keyboard.up('Control');
+  await expect(pins).toHaveCount(2);
+  await page.keyboard.press('Shift+Digit1');
+  await page.waitForTimeout(700);
+  await expect(pins).toHaveCount(2);
+  const kept = await onIt();
+  await page.reload();
+  await ready(page);
+  await expect(pins).toHaveCount(2);
+  await expect.poll(onIt).toEqual(kept);
+});
+
 test('someone who can comment comments but cannot write; a viewer can do neither', async ({ browser }) => {
   const owner = await account(browser, 'Owner');
   await owner.getByRole('button', { name: 'New surface' }).click();

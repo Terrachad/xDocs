@@ -5,8 +5,12 @@
  * and where they started then. The words around tell two copies of the same quote apart.
  */
 export type TextAnchor = { kind: 'text'; page: string; text: string; quote: string; before: string; after: string; at: number };
-/** On a board: the board and the spot, in the surface's canonical units. */
-export type BoardAnchor = { kind: 'board'; space: string; x: number; y: number };
+/**
+ * On a board: the board and the spot, in the surface's canonical units. Left on a thing, it also names the thing
+ * and where on it, as a share of its width and height, and goes where the thing goes; the spot is kept for when
+ * the thing is gone.
+ */
+export type BoardAnchor = { kind: 'board'; space: string; x: number; y: number; item?: string; fx?: number; fy?: number };
 export type Anchor = TextAnchor | BoardAnchor;
 
 export const CONTEXT = 24;
@@ -22,8 +26,19 @@ export function isAnchor(value: unknown): value is Anchor {
   if (a.kind === 'text') {
     return id(a.page) && id(a.text) && typeof a.quote === 'string' && a.quote.trim().length > 0 && a.quote.length <= MAX_QUOTE && context(a.before) && context(a.after) && finite(a.at) && (a.at as number) >= 0;
   }
-  if (a.kind === 'board') return id(a.space) && finite(a.x) && finite(a.y);
+  if (a.kind === 'board') {
+    const share = (value: unknown) => typeof value === 'number' && value >= 0 && value <= 1;
+    const on = a.item === undefined ? a.fx === undefined && a.fy === undefined : id(a.item) && share(a.fx) && share(a.fy);
+    return id(a.space) && finite(a.x) && finite(a.y) && on;
+  }
   return false;
+}
+
+/** The anchor with only the fields it is made of, so nothing else sent with it is kept. */
+export function cleanAnchor(a: Anchor): Anchor {
+  if (a.kind === 'text') return { kind: 'text', page: a.page, text: a.text, quote: a.quote, before: a.before, after: a.after, at: a.at };
+  const spot: BoardAnchor = { kind: 'board', space: a.space, x: a.x, y: a.y };
+  return a.item === undefined ? spot : { ...spot, item: a.item, fx: a.fx, fy: a.fy };
 }
 
 /** The anchor for words selected in a text: the quote and the words around it. */

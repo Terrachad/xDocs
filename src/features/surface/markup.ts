@@ -45,7 +45,7 @@ export function surfaceMarkup(options: { title: string; intro?: string; canShare
 </div>
 <div class="zoom-control" role="group" aria-label="Zoom">
   <button type="button" data-zoom="out" aria-label="Zoom out (Ctrl+-)" title="Zoom out (Ctrl+-)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
-  <button type="button" class="zoom-level" data-zoom="actual" aria-label="Actual size (Ctrl+0)" title="Actual size (Ctrl+0)">100%</button>
+  <button type="button" class="zoom-level" data-zoom="actual" aria-label="100%, actual size (Ctrl+0)" title="Actual size (Ctrl+0)">100%</button>
   <button type="button" data-zoom="in" aria-label="Zoom in (Ctrl+=)" title="Zoom in (Ctrl+=)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
   <button type="button" data-zoom="grid" aria-pressed="false" aria-label="Grid only around what moves (Shift+G)" title="Grid only around what moves (Shift+G)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.5h15v15h-15zM9.5 4.5v15M14.5 4.5v15M4.5 9.5h15M4.5 14.5h15"/></svg></button>
   <button type="button" data-zoom="fit" aria-label="Fit to screen (Shift+1)" title="Fit to screen (Shift+1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15"/></svg></button>
@@ -75,6 +75,7 @@ export function surfaceMarkup(options: { title: string; intro?: string; canShare
     <div><dt>/</dt><dd>Insert a block: headings, lists, to-dos, quote, code, callout, divider, board</dd></div>
     <div><dt>Alt+P, M, E, S</dt><dd>Pen, highlighter, eraser and sticky on the page</dd></div>
     <div><dt>Alt+G, Alt+B</dt><dd>Pick a block; a board after this paragraph</dd></div>
+    <div><dt>Alt+↑, Alt+↓</dt><dd>Move the picked block, or the picked board, up or down</dd></div>
     <div><dt>Ctrl+B, I, U, E</dt><dd>Bold, italic, underline, inline code</dd></div>
     <div><dt>Ctrl+Shift+X, Ctrl+Shift+H</dt><dd>Strikethrough, highlight</dd></div>
     <div><dt>Ctrl+K</dt><dd>Link the selected words; Ctrl+click opens a link</dd></div>

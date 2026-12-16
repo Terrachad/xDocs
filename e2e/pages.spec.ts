@@ -113,6 +113,61 @@ test('the page menu counts words, exports Markdown, copies the page and deletes 
   await expect(page.locator('.label .t')).toHaveText(['Export me']);
 });
 
+test('a board between paragraphs moves up and down the page by its menu and Alt with the arrows, and undo puts it back', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(page);
+  await page.keyboard.press('n');
+  await page.locator('.card').click();
+  await reading(page);
+  await page.waitForTimeout(900);
+  await page.keyboard.type('Moves');
+  for (const words of ['First', 'Second', 'Third']) {
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(words);
+  }
+  await page.locator('.card.is-open .sheet > [data-block]', { hasText: 'First' }).click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Alt+KeyB');
+  await page.keyboard.type('Sketches');
+  await page.keyboard.press('Escape');
+  const order = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.card.is-open .sheet > [data-block]:not([data-block="title"]):not([data-block="meta"]), .card.is-open .sheet > .board-block')].map((el) =>
+        el.matches('.board-block') ? 'Board' : el.textContent,
+      ),
+    );
+  await expect.poll(order).toEqual(['First', 'Board', 'Second', 'Third']);
+
+  // Picked, it shows its actions beside it.
+  await page.locator('.card.is-open .board-block-title').click();
+  const actions = page.getByRole('menu', { name: 'Board' });
+  await expect(actions).toBeVisible();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect.poll(order).toEqual(['First', 'Second', 'Board', 'Third']);
+  await actions.getByRole('menuitem', { name: /^Move down/ }).click();
+  await expect.poll(order).toEqual(['First', 'Second', 'Third', 'Board']);
+  await expect(actions.getByRole('menuitem', { name: /^Move down/ })).toBeDisabled();
+  for (let k = 0; k < 3; k += 1) await page.keyboard.press('Alt+ArrowUp');
+  await expect.poll(order).toEqual(['Board', 'First', 'Second', 'Third']);
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect.poll(order).toEqual(['Board', 'First', 'Second', 'Third']);
+  await expect(actions.getByRole('menuitem', { name: /^Move up/ })).toBeDisabled();
+  await expect(page.locator('.card.is-open .board-block-title')).toHaveText('Sketches');
+
+  // Undo takes the moves back one by one; the place stays after a reload.
+  await page.keyboard.press('Escape');
+  await expect(actions).toBeHidden();
+  await page.keyboard.press('Control+z');
+  await expect.poll(order).toEqual(['First', 'Board', 'Second', 'Third']);
+  await page.reload();
+  await ready(page);
+  await page.locator('.card').click();
+  await reading(page);
+  await expect.poll(order).toEqual(['First', 'Board', 'Second', 'Third']);
+});
+
 test('the line under a page title is written like any text, shows on its card and stays after a reload', async ({ page }) => {
   await signUp(page);
   await page.getByRole('button', { name: 'New surface' }).click();
