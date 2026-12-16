@@ -286,7 +286,8 @@ test('a tab still running code from before the sync version is turned away and a
   await owner.routeWebSocket(/\/rooms\//, (socket) => socket.close({ code: 4426, reason: 'outdated' }));
   await owner.getByRole('button', { name: 'New surface' }).click();
   await owner.getByRole('button', { name: 'Blank surface' }).click();
-  await expect(owner.locator('.surface-failed')).toContainText('xDocs has been updated. Reload the page to keep working.');
+  await expect(owner.locator('.surface-failed')).toContainText('xDocs has been updated. Reload to keep working.');
+  await expect(owner.locator('.surface-failed').getByRole('link', { name: 'Reload' })).toHaveAttribute('href', new URL(owner.url()).pathname);
 });
 
 test('the line under a page title, edited by one person, reaches the other while they read, and later changes still follow', async ({ browser }) => {

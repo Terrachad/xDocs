@@ -176,3 +176,30 @@ test("a meeting's link opens its board for whoever was let in, asks the signed-o
   await expect(other).toHaveURL(`/s/${opened.open}`);
   await other.context().close();
 });
+
+test('a board in a call on older code reloads its own frame once, the call page untouched, then says so', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: /^Brainstorm/ }).click();
+  await expect(page).toHaveURL(/\/s\/\w+$/);
+  const address = `${page.url()}?call=1`;
+  await page.context().routeWebSocket(/\/rooms\//, (socket) => socket.close({ code: 4426, reason: 'outdated' }));
+  await page.goto('/manifest.webmanifest');
+  let loads = 0;
+  page.on('framenavigated', (frame) => {
+    if (frame !== page.mainFrame() && frame.url().includes('call=1')) loads += 1;
+  });
+  await page.evaluate((src) => {
+    (window as Window & { callPage?: boolean }).callPage = true;
+    document.body.replaceChildren();
+    const frame = document.createElement('iframe');
+    frame.src = src;
+    frame.style.cssText = 'position:fixed;inset:0;width:1100px;height:640px;border:0';
+    document.body.append(frame);
+  }, address);
+  await expect.poll(() => loads, { timeout: 20_000 }).toBe(2);
+  const frame = page.frames().find((entry) => entry.url().includes('call=1'))!;
+  await expect(frame.locator('.surface-failed')).toContainText('xDocs has been updated. Reload to keep working.');
+  expect(await page.evaluate(() => (window as Window & { callPage?: boolean }).callPage)).toBe(true);
+  expect(loads).toBe(2);
+});

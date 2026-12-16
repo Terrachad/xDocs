@@ -29,13 +29,27 @@ const PREVIEW_EVERY_MS = 4000;
 const FIRST_PREVIEW_MS = 600;
 /** Going home waits this long at most for the miniature to be saved. */
 const PREVIEW_WAIT_MS = 1200;
+const OUTDATED_RELOAD_KEY = 'xdocs:outdated-reload';
+const OUTDATED_RELOAD_MS = 60_000;
+/**
+ * Inside a call, a board whose code is older than the sync server's reloads its own frame, at most once a minute:
+ * the call hands the frame a new pass when it is ready, so nobody leaves the call for it.
+ */
+function reloadsItself(why: Lost | undefined, inCall: boolean) {
+  if (why !== 'outdated' || !inCall) return false;
+  const last = Number(window.sessionStorage.getItem(OUTDATED_RELOAD_KEY)) || 0;
+  if (Date.now() - last < OUTDATED_RELOAD_MS) return false;
+  window.sessionStorage.setItem(OUTDATED_RELOAD_KEY, String(Date.now()));
+  return true;
+}
+
 const FAILURES: Record<'offline' | Lost, string> = {
   offline: 'This surface could not connect. Check your connection, then reload the page.',
   deleted: 'This surface was deleted.',
   'no-access': 'You no longer have access to this surface.',
   changed: 'What you can do on this surface changed. Reload the page to carry on.',
   'signed-out': 'You were signed out. Sign in again to carry on.',
-  outdated: 'xDocs has been updated. Reload the page to keep working.',
+  outdated: 'xDocs has been updated. Reload to keep working.',
 };
 
 /** Reads a FigJam board through the app, which holds the Figma token; the answer says what went wrong, if anything. */
@@ -124,7 +138,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
           (why) => {
             if (cancelled) return;
             // Opened again, the page brings the tools the new access allows (and its note, for a viewer).
-            if (why === 'changed') window.location.reload();
+            if (why === 'changed' || reloadsItself(why, Boolean(callOrigins))) window.location.reload();
             else setFailed(why);
           },
           { keep },
@@ -196,7 +210,9 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
       // A copy starts clean of comments (they belong to the conversation on the original), and says so.
       if (copied) (host.current as HTMLElement & { say?: (message: string) => void }).say?.('This is your copy. Comments stay with the original.');
     })().catch((error: { lost?: Lost }) => {
-      if (!cancelled) setFailed(error.lost ?? 'offline');
+      if (cancelled) return;
+      if (reloadsItself(error.lost, Boolean(callOrigins))) window.location.reload();
+      else setFailed(error.lost ?? 'offline');
     });
 
     return () => {
@@ -265,7 +281,14 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
     return (
       <p className="surface-failed" role="alert">
         {FAILURES[failed]}{' '}
-        {failed === 'signed-out' ? <Link href={`/sign-in?next=${encodeURIComponent(`/s/${id}`)}`}>Sign in</Link> : <Link href="/surfaces">Back to your surfaces</Link>}
+        {failed === 'signed-out' ? (
+          <Link href={`/sign-in?next=${encodeURIComponent(`/s/${id}`)}`}>Sign in</Link>
+        ) : failed === 'outdated' ? (
+          // A full load, for the new code: a page of the app's own, not a step inside it.
+          <a href={`/s/${id}${callOrigins ? '?call=1' : ''}`}>Reload</a>
+        ) : (
+          <Link href="/surfaces">Back to your surfaces</Link>
+        )}
       </p>
     );
   }
