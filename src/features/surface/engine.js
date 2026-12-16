@@ -6,7 +6,7 @@ import { locateQuote, textAnchor } from '@/lib/anchors';
 import { askText, confirmAction } from '@/lib/confirm';
 import { figJamEmbed, figJamLink } from '@/lib/figjam';
 import { randomId } from '@/lib/ids';
-import { fileName, pageToMarkdown, wordCount } from './export';
+import { blocksToMarkdown, fileName, pageToMarkdown, wordCount } from './export';
 import { blocksFromHtml, blocksFromText } from './paste';
 import { applyChanges, diff, flatten, isKnown, mergeRecord, same, unflatten } from './records';
 import { asRich, attrsForTyping, fromPlain, rangeHas, rangeValue, richLength, richText, safeHref, sliceRich } from './rich';
@@ -161,6 +161,9 @@ const BOARD = {
 
 const PAGE_MARKS = {
   stickySize: 0.24,
+  // A sticker on a page, and the shortest tape or arrow a drag leaves, in page widths.
+  stickerSize: 0.09,
+  lineMin: 0.03,
   blockHeight: 0.5,
 };
 
@@ -202,12 +205,24 @@ const SPACE_TOOLS = [
 // On a phone the dock keeps these in reach, on a board and on a page; the other tools wait behind More,
 // with their names.
 const PHONE_FIRST = { board: new Set(['select', 'sticky', 'shape', 'pen', 'text']), page: new Set(['select', 'insert', 'blocks']) };
-const SHEET_NAMES = { hand: 'Hand', eraser: 'Eraser', tape: 'Tape', connector: 'Connector', section: 'Section', pen: 'Pen', marker: 'Highlighter', sticky: 'Sticky', sticker: 'Sticker', image: 'Image', board: 'Board', comment: 'Comment', page: 'New page' };
+const SHEET_NAMES = { hand: 'Hand', eraser: 'Eraser', tape: 'Tape', connector: 'Connector', arrow: 'Arrow', section: 'Section', pen: 'Pen', marker: 'Highlighter', sticky: 'Sticky', sticker: 'Sticker', image: 'Image', board: 'Board', comment: 'Comment', page: 'New page' };
 
 // What someone who may only comment can pick on a board.
 const COMMENT_TOOLS = [SPACE_TOOLS[0], SPACE_TOOLS[SPACE_TOOLS.length - 1]];
 // The surface's own board also makes pages.
 const ROOT_TOOLS = [...SPACE_TOOLS, { tool: 'page', key: 'n', label: 'New page', action: true }];
+
+// A page's tools on a wide screen: a column at the side with the ones used most, and ⋯ for the full row along the
+// bottom, which has its own way back to the column. Each browser keeps its choice.
+const PAGE_SIDE = new Set(['select', 'insert', 'blocks', 'pen', 'marker', 'eraser', 'sticky', 'board']);
+const PAGE_BAR_KEY = 'xdocs-page-bar';
+let pageBar = (() => {
+  try {
+    return localStorage.getItem(PAGE_BAR_KEY) === 'full' ? 'full' : 'side';
+  } catch {
+    return 'side';
+  }
+})();
 
 /** On a page only the block chooser and Select answer a bare key; the other tools take Alt with their letter. */
 const pageNeedsAlt = (key) => mode === 'reading' && key !== '/' && key !== 'v';
@@ -217,8 +232,12 @@ const PAGE_TOOLS = [
   { tool: 'blocks', key: 'g', label: 'Select a block', action: true },
   { tool: 'pen', key: 'p', label: 'Pen on the page' },
   { tool: 'marker', key: 'm', label: 'Highlighter on the page' },
+  { tool: 'arrow', key: 'l', label: 'Arrow on the page, drag from where it starts' },
+  { tool: 'tape', key: 'w', label: 'Tape on the page, drag where it goes' },
   { tool: 'eraser', key: 'e', label: 'Eraser on the page' },
   { tool: 'sticky', key: 's', label: 'Sticky note on the page' },
+  { tool: 'sticker', key: 'k', label: 'Sticker on the page, pick one from the row' },
+  { tool: 'image', key: 'i', label: 'Image after this paragraph', action: true },
   { tool: 'board', key: 'b', label: 'Add a board after this paragraph', action: true },
 ];
 
@@ -228,6 +247,7 @@ const ICONS = {
   open: '<path d="M13.5 4.5h6v6M19.5 4.5l-8 8M10 5.5H5.5v13h13V14"/>',
   style: '<circle cx="12" cy="12" r="7"/>',
   more: '<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/>',
+  'to-side': '<rect x="4" y="5" width="16" height="14" rx="3"/><path d="M9.5 5v14"/>',
   undo: '<path d="M9 7 4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 0 10h-3"/>',
   redo: '<path d="M15 7l4.5 4.5L15 16M19 11.5h-9a5 5 0 0 0 0 10h3"/>',
   page: '<path d="M5.5 3.5h8.2a4.8 4.8 0 0 1 4.8 4.8v12.2h-13z"/><path d="M9 10h6M9 14h4"/>',
@@ -235,6 +255,7 @@ const ICONS = {
   hand: '<path d="M8 13.5V6.5a1.5 1.5 0 0 1 3 0V12M11 11.5V5a1.5 1.5 0 0 1 3 0v6.5M14 11.5V6.5a1.5 1.5 0 0 1 3 0V14c0 4-2.5 6.5-6 6.5-2.6 0-4.4-1.3-5.4-3.6l-1.3-3a1.4 1.4 0 0 1 2.5-1.3L8 14"/>',
   eraser: '<path d="M8.5 19.5 3.8 14.8a1.5 1.5 0 0 1 0-2.1l8.9-8.9a1.5 1.5 0 0 1 2.1 0l5.4 5.4a1.5 1.5 0 0 1 0 2.1L12 19.5zM8 9.5l6.5 6.5M12 19.5h8"/>',
   tape: '<path d="M3.8 10.2 18.6 5.6l.6 1.6-.7 1.2.9 1.4L5.6 14.4l-.6-1.6.7-1.2z"/>',
+  arrow: '<path d="M5 19 17.5 6.5M9.5 5.5h9v9"/>',
   grid: '<path d="M4.5 4.5h15v15h-15zM9.5 4.5v15M14.5 4.5v15M4.5 9.5h15M4.5 14.5h15"/>',
   insert: '<path d="M12 5v14M5 12h14"/>',
   blocks: '<circle cx="9" cy="6.5" r="1.4"/><circle cx="15" cy="6.5" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="17.5" r="1.4"/><circle cx="15" cy="17.5" r="1.4"/>',
@@ -384,7 +405,7 @@ let clipboard = null;
 let pointerAt = null;
 let hoverTarget = null;
 let viewOnly = readOnly;
-const toolColours = { sticky: 'lemon', shape: 'sky', section: 'mint', pen: 'ink', marker: 'lemon', tape: 'lemon' };
+const toolColours = { sticky: 'lemon', shape: 'sky', section: 'mint', pen: 'ink', marker: 'lemon', tape: 'lemon', arrow: 'ink' };
 // Pen and highlighter lines come thin or thick; thin unless chosen.
 const toolSizes = { pen: 'thin', marker: 'thin' };
 let stickerKind = 'plus';
@@ -548,6 +569,20 @@ function blockElements(page) {
       add(box, block.id);
     } else if (block.kind === 'divider') {
       add(element('hr'), block.id);
+    } else if (block.kind === 'image') {
+      // A picture between paragraphs, at its own shape, never wider than the page's words or than itself.
+      const figure = element('figure', 'image-block');
+      const w = Number(block.w) || 4;
+      const h = Number(block.h) || 3;
+      figure.style.setProperty('--ratio', `${w} / ${h}`);
+      figure.style.setProperty('--natural', `${w}px`);
+      const img = element('img');
+      img.alt = typeof block.alt === 'string' ? block.alt : '';
+      img.draggable = false;
+      img.decoding = 'async';
+      if (typeof block.src === 'string') img.src = block.src;
+      figure.append(img);
+      add(figure, block.id);
     } else if (block.kind === 'table') {
       add(tableElement(page, block), block.id);
     } else if (block.kind === 'list') {
@@ -705,6 +740,9 @@ function measureLayout() {
   const pageLeft = Math.round((vw - W) / 2);
   const outlineFits = kind === 'desktop' && vw - (pageLeft + W) >= L.outlineRoom;
   setRootVar('--outline-left', `${pageLeft + W + L.outlineGap}px`);
+  // Where an open page stands: its tools keep beside its left edge, level with its top.
+  setRootVar('--page-left', `${pageLeft}px`);
+  setRootVar('--page-top', `${L.pageTop}px`);
 
   const previousWidth = layout ? layout.W : W;
   layout = { kind, L, vw, vh, W, clipHeight: Math.round(W * L.cardRatio), pageLeft, pageTop: L.pageTop, outlineFits };
@@ -1697,8 +1735,9 @@ function erasePageAlong(i, g, at) {
       if (g.ids.has(stroke.id)) continue;
       const anchor = sheet.querySelector(`:scope > [data-block="${CSS.escape(String(stroke.block))}"]`);
       if (!anchor) continue;
-      const points = stroke.points.map(([px, py]) => [anchor.offsetLeft + px, anchor.offsetTop + py]);
-      if (!nearStroke(points, x, y, BOARD.eraserPx)) continue;
+      const half = stroke.kind === 'sticker' ? (layout.W * PAGE_MARKS.stickerSize) / 2 : 0;
+      const points = stroke.points.map(([px, py]) => [anchor.offsetLeft + px + half, anchor.offsetTop + py + half]);
+      if (!nearStroke(points, x, y, BOARD.eraserPx + half)) continue;
       g.ids.add(stroke.id);
       sheet.querySelector(`.page-ink[data-mark="${CSS.escape(stroke.id)}"]`)?.classList.add('is-erasing');
     }
@@ -1706,7 +1745,32 @@ function erasePageAlong(i, g, at) {
   g.last = [at.x, at.y];
 }
 
-const inkClass = (stroke, base) => [base, stroke.kind === 'marker' && 'is-marker', stroke.kind === 'tape' && 'is-tape', stroke.size === 'thick' && 'is-thick'].filter(Boolean).join(' ');
+const inkClass = (stroke, base) =>
+  [base, stroke.kind === 'marker' && 'is-marker', stroke.kind === 'tape' && 'is-tape', stroke.kind === 'arrow' && 'is-arrow', stroke.size === 'thick' && 'is-thick'].filter(Boolean).join(' ');
+
+/**
+ * A mark on a page drawn into its group: a pen or highlighter line, a strip of tape, or an arrow with a solid head
+ * (the line stopping inside it, as a connector's does). `points` are on the page.
+ */
+function drawPageMark(g, stroke, points) {
+  if (stroke.kind === 'tape') {
+    const d = tapePath(points, layout.W * BOARD.tapeWidth * 0.8);
+    g.append(svgElement('path', { d, class: 'stroke' }), svgElement('path', { d, class: 'hit' }));
+    return;
+  }
+  if (stroke.kind === 'arrow' && points.length >= 2) {
+    const [a, b] = [points[0], points[points.length - 1]];
+    const span = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const [ux, uy] = [(b[0] - a[0]) / span, (b[1] - a[1]) / span];
+    const head = Math.min(layout.W * 0.026, span * 0.35);
+    const end = [b[0] - ux * headInset(head), b[1] - uy * headInset(head)];
+    const line = `M${a[0]} ${a[1]}L${end[0]} ${end[1]}`;
+    g.append(svgElement('path', { d: line, class: 'stroke' }), svgElement('path', { d: arrowHead({ x: b[0], y: b[1] }, ux, uy, head), class: 'head' }), svgElement('path', { d: `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`, class: 'hit' }));
+    return;
+  }
+  const d = inkPath(points);
+  g.append(svgElement('path', { d, class: 'stroke' }), svgElement('path', { d, class: 'hit' }));
+}
 const strokePath = (stroke, points) => (stroke.kind === 'tape' ? tapePath(points, layout.W * BOARD.tapeWidth) : inkPath(points));
 
 function inkPath(points) {
@@ -2908,7 +2972,7 @@ function buildToolbar(set) {
   });
   const target = swatchTarget();
   const trayHost = layout && layout.kind === 'phone' ? toolTray : toolbar;
-  const signature = set.map((t) => t.tool).join(',') + `|${shapeKind}|${connectorStyle}|${tool}|${target ? target.colour : '-'}|${stickerKind}|${toolSizes[tool] || ''}|${vivid}|${layout ? layout.vw : 0}|${dockStrip}`;
+  const signature = set.map((t) => t.tool).join(',') + `|${shapeKind}|${connectorStyle}|${tool}|${target ? target.colour : '-'}|${stickerKind}|${toolSizes[tool] || ''}|${vivid}|${layout ? layout.vw : 0}|${dockStrip}|${pageBar}`;
   if (toolbar.dataset.signature === signature) return;
   toolbar.dataset.signature = signature;
   toolbar.replaceChildren();
@@ -2917,10 +2981,17 @@ function buildToolbar(set) {
   const first = set === PAGE_TOOLS ? PHONE_FIRST.page : set === SPACE_TOOLS || set === ROOT_TOOLS ? PHONE_FIRST.board : null;
   // A phone, or any window too short for two rows of controls (a phone held sideways), gets the compact dock; so
   // does a wide one whose bottom line has no room for every tool (the comments open beside the board, say).
+  // A page's column stands at the side, where width is no matter; its class goes on first, so the row is measured
+  // as the row it will be.
+  const pageDesk = set === PAGE_TOOLS && Boolean(layout && layout.kind === 'desktop' && layout.vh >= BOARD.shortPx);
+  root.classList.toggle('page-bar-side', pageDesk && pageBar === 'side');
   const cell = (parseFloat(getComputedStyle(root).getPropertyValue('--tool')) || 40) + (parseFloat(getComputedStyle(toolbar).columnGap) || 0);
-  const crowded = Boolean(layout && layout.kind === 'desktop' && first && set.length * cell > dockRoom());
+  const crowded = Boolean(layout && layout.kind === 'desktop' && first && !(pageDesk && pageBar === 'side') && set.length * cell > dockRoom());
   const docked = Boolean(layout && (layout.kind === 'phone' || layout.kind === 'tablet' || layout.vh < BOARD.shortPx || crowded) && first);
   root.classList.toggle('has-dock', docked);
+  const pageRow = pageDesk && !docked;
+  const side = pageRow && pageBar === 'side';
+  root.classList.toggle('page-bar-side', side);
   if (docked) {
     buildDock(set);
     return;
@@ -2930,7 +3001,9 @@ function buildToolbar(set) {
   // Narrower than the dock with undo and redo (a call's frame on a small phone): they wait behind More.
   const historyInSheet = docked && layout.vw < BOARD.dockFullPx;
   const iconOf = (entry) => (entry.tool === 'shape' ? `shape-${shapeKind}` : entry.tool === 'connector' ? `connector-${connectorStyle}` : entry.tool);
-  for (const entry of docked ? set.filter((item) => first.has(item.tool)) : set) {
+  // The column holds the tools used most, and the one in use whatever it is.
+  const shown = side ? set.filter((item) => PAGE_SIDE.has(item.tool) || (item.tool === tool && !item.action)) : set;
+  for (const entry of docked ? set.filter((item) => first.has(item.tool)) : shown) {
     const button = element('button');
     button.type = 'button';
     button.dataset.tool = entry.tool;
@@ -2940,6 +3013,17 @@ function buildToolbar(set) {
     button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[iconOf(entry)]}</svg>`;
     if (!entry.action) button.setAttribute('aria-pressed', String(entry.tool === tool));
     toolbar.append(button);
+  }
+  if (pageRow) {
+    const toggle = element('button', 'bar-toggle');
+    toggle.type = 'button';
+    toggle.dataset.barToggle = '';
+    const label = side ? 'All page tools along the bottom' : 'Page tools at the side';
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+    toggle.setAttribute('aria-expanded', String(!side));
+    toggle.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[side ? 'more' : 'to-side']}</svg>`;
+    toolbar.append(toggle);
   }
   toolSheet.replaceChildren();
   if (rest.length || historyInSheet) {
@@ -2987,7 +3071,7 @@ function buildToolbar(set) {
       toolbar.append(button);
     }
   }
-  if (tool === 'sticker' && (set === SPACE_TOOLS || set === ROOT_TOOLS)) {
+  if (tool === 'sticker' && (set === SPACE_TOOLS || set === ROOT_TOOLS || set === PAGE_TOOLS)) {
     const tray = element('div', 'swatches stickers');
     tray.setAttribute('role', 'group');
     tray.setAttribute('aria-label', 'Stickers');
@@ -3011,6 +3095,7 @@ function buildToolbar(set) {
     sizes.append(...inkSizeButtons());
     trayHost.append(sizes);
   }
+  if (side) for (const group of toolbar.querySelectorAll(':scope > .swatches')) toolTray.append(group);
   toolTray.hidden = !toolTray.childElementCount;
   root.classList.toggle('has-tool-tray', !toolTray.hidden);
   if (!target) return;
@@ -3019,9 +3104,9 @@ function buildToolbar(set) {
   swatches.setAttribute('aria-label', 'Colour');
   swatches.append(...colourButtons(target.colour, false));
   trayHost.append(swatches);
-  // Tools and colours wider than the window: the colours move up into the tray, where all of them show.
-  const vertical = set === PAGE_TOOLS && layout && layout.kind === 'desktop';
-  if (trayHost === toolbar && !vertical && layout && toolbar.offsetWidth > roomBesideZoom()) {
+  // Tools and colours wider than the window: the colours move up into the tray, where all of them show. Beside
+  // a page's column every choice for the tool in use stands in the tray, out to the right.
+  if (trayHost === toolbar && layout && (side || toolbar.offsetWidth > roomBesideZoom())) {
     for (const group of toolbar.querySelectorAll(':scope > .swatches')) toolTray.append(group);
   }
   toolTray.hidden = !toolTray.childElementCount;
@@ -3413,6 +3498,7 @@ function setTool(next) {
     if (next === 'insert' && mode === 'reading') openInsertMenu(insertTarget(), toolbar.querySelector('[data-tool="insert"]').getBoundingClientRect(), 'tools');
     if (next === 'blocks' && mode === 'reading') pickBlocks(insertTarget(), { actions: true, box: toolbar.querySelector('[data-tool="blocks"]').getBoundingClientRect(), from: 'tools' });
     if (next === 'image' && mode === 'board') imagePicker.click();
+    if (next === 'image' && mode === 'reading') askImageBlock(insertTarget());
     if (next === 'page' && mode === 'board' && activeId === ROOT) createPage();
     return;
   }
@@ -3469,6 +3555,17 @@ function toolbarClick(event) {
     if (target) target.apply(swatch.dataset.colour);
     noteColour();
     settle();
+    return;
+  }
+  if (event.target.closest('[data-bar-toggle]')) {
+    pageBar = pageBar === 'side' ? 'full' : 'side';
+    try {
+      localStorage.setItem(PAGE_BAR_KEY, pageBar);
+    } catch {
+      // Without storage the choice lasts until the page is left.
+    }
+    buildToolbar(currentTools());
+    toolbar.querySelector('[data-bar-toggle]')?.focus({ preventScroll: true });
     return;
   }
   if (event.target.closest('[data-more]')) {
@@ -5305,8 +5402,56 @@ imagePicker.addEventListener('change', () => {
   const files = [...imagePicker.files];
   imagePicker.value = '';
   imagePicker.blur();
-  placeImages(files, { x: layout.vw / 2, y: layout.vh / 2 });
+  const forPage = imagePickFor;
+  imagePickFor = null;
+  if (forPage && mode === 'reading') insertImageBlocks(files, forPage.slug, forPage.after);
+  else placeImages(files, { x: layout.vw / 2, y: layout.vh / 2 });
 });
+imagePicker.addEventListener('cancel', () => {
+  imagePickFor = null;
+});
+
+// An image between a page's paragraphs: shrunk and kept with the surface as a board's images are, then put after
+// the block it was asked for, as one step that undo takes back.
+let imagePickFor = null;
+function askImageBlock(afterId) {
+  if (viewOnly || mode !== 'reading' || focus < 0) return;
+  imagePickFor = { slug: pages[focus].slug, after: afterId };
+  imagePicker.click();
+}
+
+async function insertImageBlocks(files, slug, afterId) {
+  const images = files.filter((file) => file.type.startsWith('image/'));
+  if (!images.length || viewOnly) return;
+  const made = [];
+  let refused = 0;
+  for (const file of images) {
+    try {
+      const { blob, canvas, w, h } = await readImage(file);
+      const src = uploadImage ? await uploadImage(blob) : canvas.toDataURL('image/webp', BOARD.imageQuality);
+      if (!src) {
+        refused += 1;
+        continue;
+      }
+      made.push({ id: newId('b'), kind: 'image', src, w, h });
+    } catch {
+      // A file that is not a readable image is skipped.
+    }
+  }
+  if (refused) say(refused === 1 ? "That image couldn't be uploaded. Try again in a moment." : `${refused} images couldn't be uploaded. Try again in a moment.`);
+  const i = pageIndexOf(slug);
+  if (!made.length || i < 0) return;
+  const page = pages[i];
+  store.group(() => {
+    const at = afterId && afterId !== 'title' && afterId !== 'meta' ? blockIndex(page, afterId) : -1;
+    page.blocks.splice(at + 1, 0, ...made);
+    // A picture is never the page's last block: there is always a line after it to go on writing in.
+    if (page.blocks[page.blocks.length - 1] === made[made.length - 1]) page.blocks.push({ id: newId('b'), kind: 'p' });
+    commit();
+  });
+  fillSheet(i);
+  say(made.length === 1 ? 'Image added' : `${made.length} images added`);
+}
 
 function readImage(file) {
   return new Promise((resolve, reject) => {
@@ -5369,11 +5514,17 @@ async function placeImages(files, screenPoint) {
 }
 
 viewport.addEventListener('dragover', (event) => {
-  if (mode === 'board' && [...event.dataTransfer.types].includes('Files')) event.preventDefault();
+  if ((mode === 'board' || mode === 'reading') && [...event.dataTransfer.types].includes('Files')) event.preventDefault();
 });
 viewport.addEventListener('drop', (event) => {
-  if (mode !== 'board' || viewOnly) return;
+  if ((mode !== 'board' && mode !== 'reading') || viewOnly) return;
   event.preventDefault();
+  if (mode === 'reading' && focus >= 0) {
+    // On a page, after the paragraph it is dropped on.
+    const anchor = blockAnchor(focus, sheetPoint(focus, event).y);
+    insertImageBlocks([...event.dataTransfer.files], pages[focus].slug, anchor && anchor.dataset.block);
+    return;
+  }
   placeImages([...event.dataTransfer.files], { x: event.clientX, y: event.clientY });
 });
 
@@ -6289,6 +6440,7 @@ const BLOCK_CHOICES = [
   { id: 'callout', group: 'Blocks', label: 'Callout', about: 'A note that stands out', hint: '', glyph: '', shape: { kind: 'callout' }, words: 'callout note aside info' },
   { id: 'table', group: 'Insert', label: 'Table', about: 'Rows and columns', hint: '', glyph: '', shape: { kind: 'table' }, words: 'table grid rows columns spreadsheet', insert: true },
   { id: 'divider', group: 'Insert', label: 'Divider', about: 'A line between parts', hint: '---', glyph: '', shape: { kind: 'divider' }, words: 'divider line rule hr separator', insert: true },
+  { id: 'image', group: 'Insert', label: 'Image', about: 'A picture from your files', hint: '', glyph: '', shape: { kind: 'image' }, words: 'image picture photo screenshot upload img', insert: true },
   { id: 'board', group: 'Insert', label: 'Board', about: 'Draw and pin things here', hint: '', glyph: '', shape: { kind: 'board' }, words: 'board canvas sketch whiteboard drawing', insert: true },
 ];
 const BLOCK_GROUPS = ['Text', 'Lists', 'Blocks', 'Insert'];
@@ -7111,11 +7263,88 @@ function pickKey(event) {
     clearPick();
     if (textElementOf(i, last)) focusText(i, last, wordsOf(textKey(pages[i], last)).length);
   } else if (event.key === 'Escape') clearPick();
+  else if (event.key.length === 1 && !mod && !event.altKey) replaceBlocks(i, ids, event.key);
   else return false;
   event.preventDefault();
   event.stopPropagation();
   return true;
 }
+
+/**
+ * Typing over picked blocks: they go, and a paragraph with what was typed stands where they began, as one step that
+ * undo takes back. What was drawn on them stays with the paragraph before.
+ */
+function replaceBlocks(i, ids, text) {
+  if (viewOnly || !ids.length) return;
+  const page = pages[i];
+  const gone = new Set(ids);
+  const first = page.blocks.findIndex((b) => gone.has(b.id));
+  if (first < 0) return;
+  const id = newId('b');
+  store.group(() => {
+    for (const block of page.blocks) if (gone.has(block.id)) for (const key of blockTextKeys(page, block)) store.dropText(key);
+    const before = page.blocks.slice(0, first).filter((b) => !gone.has(b.id)).pop();
+    for (let k = page.blocks.length - 1; k >= 0; k -= 1) if (gone.has(page.blocks[k].id)) page.blocks.splice(k, 1);
+    page.blocks.splice(first, 0, { id, kind: 'p' });
+    reanchorMarks(i, gone, before ? before.id : id);
+    commit();
+    store.editText(textKey(page, id), { index: 0, remove: 0, insert: text });
+  });
+  blockPick = null;
+  closeBlockActions();
+  fillSheet(i);
+  focusText(i, id, text.length);
+}
+
+const escapeHtml = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+// Picked blocks copy and cut as they read: Markdown for anything, and plain paragraphs for apps that take HTML.
+function copyPicked(event) {
+  if (!blockPick || mode !== 'reading' || blockPick.i !== focus || isEditing() || !event.clipboardData) return false;
+  const page = pages[blockPick.i];
+  const picked = page.blocks.filter((block) => blockPick.ids.includes(block.id));
+  if (!picked.length) return false;
+  const richOfBlock = (id) => richOf(textKey(page, id));
+  event.clipboardData.setData('text/plain', blocksToMarkdown(picked, richOfBlock));
+  const html = picked
+    .flatMap((block) => blockTextKeys(page, block).map((key) => `<p>${escapeHtml(wordsOf(key))}</p>`))
+    .join('');
+  if (html) event.clipboardData.setData('text/html', html);
+  event.preventDefault();
+  return true;
+}
+listen(document, 'copy', (event) => {
+  if (copyPicked(event)) say(blockPick.ids.length === 1 ? 'Block copied' : `${blockPick.ids.length} blocks copied`);
+});
+listen(document, 'cut', (event) => {
+  if (viewOnly || !copyPicked(event)) return;
+  deleteBlocks(blockPick.i, blockPick.ids);
+});
+
+// A drag that starts in a paragraph's words and goes on into another block picks the blocks it passes over, as a
+// whole: words cannot be chosen across two of them, so the blocks themselves are.
+let textSweep = null;
+listen(window, 'pointermove', (event) => {
+  if (!textSweep || !(event.buttons & 1) || mode !== 'reading' || focus !== textSweep.i) return;
+  const under = document.elementFromPoint(event.clientX, event.clientY)?.closest('.sheet > [data-block]');
+  if (!under || !sheetEls[focus].contains(under) || isHead(under.dataset.block)) return;
+  if (!textSweep.picking && under.dataset.block === textSweep.from) return;
+  if (!textSweep.picking) {
+    textSweep.picking = true;
+    root.classList.add('is-sweeping');
+    pickBlocks(textSweep.from);
+  }
+  pickBlocks(under.dataset.block, { extend: true });
+  document.getSelection()?.removeAllRanges();
+}, { passive: true });
+listen(window, 'pointerup', () => {
+  if (!textSweep) return;
+  textSweep = null;
+  root.classList.remove('is-sweeping');
+});
+listen(document, 'selectstart', (event) => {
+  if (textSweep && textSweep.picking) event.preventDefault();
+});
 
 /** The menu opened from the + beside a block, or from the page tools: what is chosen goes in after that block. */
 function openInsertMenu(afterId, box, from = 'plus') {
@@ -7145,6 +7374,10 @@ function insertChoice(i, afterId, choice) {
   const shape = choice.shape;
   if (shape.kind === 'board') {
     addBoardBlock(afterId === 'title' ? null : afterId);
+    return;
+  }
+  if (shape.kind === 'image') {
+    askImageBlock(afterId);
     return;
   }
   const target = page.blocks.find((b) => b.id === afterId) || null;
@@ -7199,6 +7432,10 @@ function chooseBlock(choice) {
   }
   if (choice.shape.kind === 'board') {
     addBoardBlock(at.block.id);
+    return;
+  }
+  if (choice.shape.kind === 'image') {
+    askImageBlock(at.block.id);
     return;
   }
   if (choice.shape.kind === 'table') {
@@ -7517,6 +7754,19 @@ listen(
       }
       return;
     }
+    // Shift with an arrow, the words already chosen to the block's end (or start): the choice goes on as blocks.
+    if (event.shiftKey && !mod && !event.altKey && at.block && !isCell(at) && (key === 'ArrowDown' || key === 'ArrowUp')) {
+      const down = key === 'ArrowDown';
+      const length = el.textContent.length;
+      const all = pickableIds(at.i);
+      const next = all[all.indexOf(at.block.id) + (down ? 1 : -1)];
+      if (next && (down ? range.end === length : range.start === 0)) {
+        handled();
+        pickBlocks(at.block.id);
+        pickBlocks(next, { extend: true });
+        return;
+      }
+    }
     if (!mod && !event.altKey && !event.shiftKey && range.start === range.end) {
       const edge =
         (key === 'ArrowUp' && caretOnEdgeLine(el, 'first')) ||
@@ -7568,6 +7818,13 @@ listen(
     if (!el || viewOnly || !event.clipboardData) return;
     const at = locate(el);
     if (!at) return;
+    // A picture pasted while writing goes in after the block being written in.
+    const pictures = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'));
+    if (pictures.length && !isCell(at)) {
+      event.preventDefault();
+      insertImageBlocks(pictures, at.page.slug, isHead(at.id) ? null : at.id);
+      return;
+    }
     const html = event.clipboardData.getData('text/html');
     const plain = event.clipboardData.getData('text/plain');
     if (!html && !plain) return;
@@ -9201,13 +9458,41 @@ function renderPageMarks(i) {
   for (const stroke of marks.ink) {
     const anchor = blocksById.get(String(stroke.block));
     if (!anchor) continue;
+    if (stroke.kind === 'sticker') continue;
     const points = stroke.points.map(([x, y]) => [anchor.offsetLeft + x, anchor.offsetTop + y]);
     const g = svgElement('g', { class: inkClass(stroke, 'page-ink'), 'data-mark': stroke.id });
     if (isMarkSelected(i, stroke.id)) g.classList.add('is-selected');
     setColour(g, stroke.color, true);
-    const d = inkPath(points);
-    g.append(svgElement('path', { d, class: 'stroke' }), svgElement('path', { d, class: 'hit' }));
+    drawPageMark(g, stroke, points);
     svg.append(g);
+  }
+  // Stickers on the page: pictures of their own, with a name for whoever cannot see them.
+  const stickerMarks = marks.ink.filter((stroke) => stroke.kind === 'sticker');
+  for (const el of sheet.querySelectorAll('.page-sticker')) {
+    if (!stickerMarks.some((mark) => mark.id === el.dataset.mark)) el.remove();
+  }
+  const stickerSize = layout.W * PAGE_MARKS.stickerSize;
+  for (const mark of stickerMarks) {
+    const anchor = blocksById.get(String(mark.block));
+    if (!anchor || !mark.points.length) continue;
+    let el = sheet.querySelector(`.page-sticker[data-mark="${CSS.escape(mark.id)}"]`);
+    if (!el) {
+      el = element('div', 'page-ink page-sticker');
+      el.dataset.mark = mark.id;
+      el.setAttribute('role', 'img');
+      sheet.append(el);
+    }
+    if (el.dataset.kind !== mark.sticker) {
+      const sticker = STICKERS[mark.sticker] || STICKERS.plus;
+      el.dataset.kind = mark.sticker;
+      el.setAttribute('aria-label', sticker.label);
+      el.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${sticker.art}</svg>`;
+    }
+    const [x, y] = mark.points[0];
+    el.style.width = `${stickerSize}px`;
+    el.style.height = `${stickerSize}px`;
+    el.style.transform = `translate(${anchor.offsetLeft + x}px, ${anchor.offsetTop + y}px) rotate(${mark.tilt || 0}deg)`;
+    el.classList.toggle('is-selected', isMarkSelected(i, mark.id));
   }
   for (const el of sheet.querySelectorAll('.page-sticky')) {
     if (!marks.stickies.some((s) => s.id === el.dataset.id)) el.remove();
@@ -9516,6 +9801,10 @@ function onPagePointerDown(event) {
     }
     return;
   }
+  if (tool === 'select' && event.pointerType === 'mouse' && !viewOnly) {
+    const from = event.target.closest('.sheet > [data-block]');
+    textSweep = from && !isHead(from.dataset.block) ? { i, from: from.dataset.block, picking: false } : null;
+  }
   if (tool === 'select' && event.target.closest('[contenteditable]:not([contenteditable="false"]), .check')) return;
   // A click on the page below its last words carries on writing there.
   if (tool === 'select' && event.target === sheet && event.pointerType !== 'touch' && writeAtEnd(i, event)) return;
@@ -9548,6 +9837,11 @@ function onPagePointerDown(event) {
   } else if (tool === 'pen' || tool === 'marker') {
     const anchor = blockAnchor(i, at.y);
     gesture = { type: 'page-ink', kind: tool, anchor, points: [[at.x, at.y]], start: { x: event.clientX, y: event.clientY }, moved: false };
+  } else if (tool === 'tape' || tool === 'arrow') {
+    const anchor = blockAnchor(i, at.y);
+    gesture = { type: 'page-line', kind: tool, anchor, a: [at.x, at.y], b: [at.x, at.y], start: { x: event.clientX, y: event.clientY }, moved: false };
+  } else if (tool === 'sticker') {
+    gesture = { type: 'page-sticker-place', at, start: { x: event.clientX, y: event.clientY }, moved: false };
   } else if (tool === 'eraser') {
     gesture = { type: 'page-erase', ids: new Set(), last: [at.x, at.y], start: { x: event.clientX, y: event.clientY }, moved: false };
     erasePageAlong(i, gesture, at);
@@ -9575,6 +9869,15 @@ function onPagePointerMove(event) {
     renderPageMarks(i);
   } else if (gesture.type === 'page-erase') {
     erasePageAlong(i, gesture, sheetPoint(i, event));
+  } else if (gesture.type === 'page-line') {
+    const at = sheetPoint(i, event);
+    gesture.b = [at.x, at.y];
+    const svg = sheetEls[i].querySelector('.page-marks');
+    svg.querySelector('.page-line-draft')?.remove();
+    const draft = svgElement('g', { class: `${inkClass({ kind: gesture.kind }, 'page-ink')} page-line-draft` });
+    setColour(draft, toolColours[gesture.kind], true);
+    drawPageMark(draft, { kind: gesture.kind }, [gesture.a, gesture.b]);
+    svg.append(draft);
   } else if (gesture.type === 'page-ink') {
     const at = sheetPoint(i, event);
     const last = gesture.points[gesture.points.length - 1];
@@ -9605,6 +9908,25 @@ function onPagePointerUp(event) {
   } else if (g.type === 'page-erase') {
     if (g.ids.size) deletePageMarks(i, [...g.ids]);
     else renderPageMarks(i);
+  } else if (g.type === 'page-line') {
+    sheetEls[i].querySelector('.page-line-draft')?.remove();
+    const { anchor } = g;
+    const rel = ([x, y]) => [Math.round((x - anchor.offsetLeft) * 10) / 10, Math.round((y - anchor.offsetTop) * 10) / 10];
+    if (Math.hypot(g.b[0] - g.a[0], g.b[1] - g.a[1]) >= layout.W * PAGE_MARKS.lineMin) {
+      marks.ink.push({ id: newId('k'), kind: g.kind, block: anchor.dataset.block, points: [rel(g.a), rel(g.b)], color: toolColours[g.kind] });
+      commit();
+    }
+    renderPageMarks(i);
+  } else if (g.type === 'page-sticker-place') {
+    if (!g.moved) {
+      const size = layout.W * PAGE_MARKS.stickerSize;
+      const anchor = blockAnchor(i, g.at.y);
+      const tilt = Math.round((Math.random() * 2 - 1) * BOARD.stickerTilt);
+      const corner = [Math.round((g.at.x - size / 2 - anchor.offsetLeft) * 10) / 10, Math.round((g.at.y - size / 2 - anchor.offsetTop) * 10) / 10];
+      marks.ink.push({ id: newId('k'), kind: 'sticker', sticker: stickerKind, block: anchor.dataset.block, points: [corner], tilt });
+      renderPageMarks(i);
+      commit();
+    }
   } else if (g.type === 'page-ink') {
     const anchor = g.anchor;
     const points = simplify(g.points, BOARD.inkSimplifyPx).map(([x, y]) => [Math.round((x - anchor.offsetLeft) * 10) / 10, Math.round((y - anchor.offsetTop) * 10) / 10]);

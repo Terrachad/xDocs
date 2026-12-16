@@ -894,6 +894,99 @@ html.tool-select .page-sticky {
   margin: var(--gap-8) 0 var(--gap-8);
 }
 
+/* A picture between paragraphs: its own shape, as wide as the words at most and never past its own size, with the
+   board's rounded corners. */
+.image-block {
+  position: relative;
+  width: min(100%, var(--natural, 100%));
+  margin: var(--gap-6) 0;
+  aspect-ratio: var(--ratio, 4 / 3);
+  overflow: hidden;
+  border-radius: calc(var(--page-w) * 0.02);
+  background: var(--rule-on-paper);
+}
+
+.image-block img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* A sticker stuck on a page: the board's cut-out look, at the page's size. */
+.page-sticker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  transform-origin: 50% 50%;
+}
+
+.page-sticker svg {
+  --cut: calc(var(--page-w) * 0.0032);
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: none;
+  filter: drop-shadow(var(--cut) 0 0 #fff) drop-shadow(calc(var(--cut) * -1) 0 0 #fff) drop-shadow(0 var(--cut) 0 #fff) drop-shadow(0 calc(var(--cut) * -1) 0 #fff) drop-shadow(0 calc(var(--cut) * 1.4) calc(var(--cut) * 2) rgba(0, 0, 0, 0.28));
+}
+
+html:not(.is-vivid) .page-sticker svg {
+  filter: grayscale(1) contrast(1.08) drop-shadow(var(--cut) 0 0 #fff) drop-shadow(calc(var(--cut) * -1) 0 0 #fff) drop-shadow(0 var(--cut) 0 #fff) drop-shadow(0 calc(var(--cut) * -1) 0 #fff) drop-shadow(0 calc(var(--cut) * 1.4) calc(var(--cut) * 2) rgba(0, 0, 0, 0.28));
+}
+
+.page-sticker.is-selected {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 4px;
+  border-radius: 26%;
+}
+
+.page-sticker.is-erasing {
+  opacity: 0.2;
+}
+
+html.tool-select .page-sticker {
+  cursor: pointer;
+}
+
+/* Tape on a page: a see-through strip with torn ends, as on the board. */
+.page-marks .page-ink.is-tape .stroke {
+  fill: color-mix(in srgb, var(--ink) 18%, transparent);
+  stroke: none;
+}
+
+html.is-vivid .page-marks .page-ink.is-tape .stroke {
+  fill: color-mix(in srgb, var(--c, var(--lemon)) 72%, transparent);
+  stroke: none;
+  mix-blend-mode: multiply;
+}
+
+.page-marks .page-ink.is-tape .hit {
+  fill: transparent;
+  stroke: none;
+  pointer-events: all;
+}
+
+/* An arrow on a page: a line with round ends and a solid head. */
+.page-marks .page-ink.is-arrow .stroke {
+  stroke-width: 2.5px;
+  stroke-linecap: round;
+}
+
+.page-marks .page-ink.is-arrow .head {
+  fill: var(--ink);
+  stroke: var(--ink);
+  stroke-width: 1px;
+  stroke-linejoin: round;
+}
+
+html.is-vivid .page-marks .page-ink.is-arrow .head {
+  fill: var(--c, var(--ink));
+  stroke: var(--c, var(--ink));
+}
+
 .board-block .thumb {
   position: relative;
   height: var(--block-h);
@@ -2387,6 +2480,15 @@ html.is-view-only .sheet a[href] {
   background: currentColor;
 }
 
+.block-menu .glyph.is-image::before {
+  content: "";
+  width: 18px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-radius: 3px;
+  background: linear-gradient(135deg, transparent 52%, currentColor 52%) bottom / 100% 60% no-repeat;
+}
+
 .block-menu .glyph.is-board::before {
   content: "";
   width: 18px;
@@ -2805,6 +2907,12 @@ html:not(.is-reading-page) .block-grip {
 }
 
 /* Picked blocks: a soft wash, edge to edge of the words. */
+/* While a drag picks whole blocks, no words show as chosen under it. */
+html.is-sweeping .sheet,
+html.is-sweeping .sheet * {
+  user-select: none;
+}
+
 .sheet > [data-block].is-picked {
   border-radius: 6px;
   background: rgba(79, 140, 255, 0.14);

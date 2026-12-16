@@ -73,9 +73,11 @@ export function surfaceMarkup(options: { title: string; intro?: string; canShare
   <h3>Writing on a page</h3>
   <dl>
     <div><dt>/</dt><dd>Insert a block: headings, lists, to-dos, quote, code, callout, divider, board</dd></div>
-    <div><dt>Alt+P, M, E, S</dt><dd>Pen, highlighter, eraser and sticky on the page</dd></div>
+    <div><dt>Alt+P, M, L, W</dt><dd>Pen, highlighter, arrow and tape on the page</dd></div>
+    <div><dt>Alt+E, S, K, I</dt><dd>Eraser, sticky, sticker and an image after this paragraph</dd></div>
     <div><dt>Alt+G, Alt+B</dt><dd>Pick a block; a board after this paragraph</dd></div>
     <div><dt>Alt+↑, Alt+↓</dt><dd>Move the picked block, or the picked board, up or down</dd></div>
+    <div><dt>Shift+↑, Shift+↓</dt><dd>At a block's first or last word, pick it and the next; typing then replaces them</dd></div>
     <div><dt>Ctrl+B, I, U, E</dt><dd>Bold, italic, underline, inline code</dd></div>
     <div><dt>Ctrl+Shift+X, Ctrl+Shift+H</dt><dd>Strikethrough, highlight</dd></div>
     <div><dt>Ctrl+K</dt><dd>Link the selected words; Ctrl+click opens a link</dd></div>

@@ -341,6 +341,40 @@ html.in-call {
 
 
 
+/* Reading a page on a wide screen: the tools used most stand in a column just beside the page's left edge, level
+   with its top (at the window's edge only where the page leaves no room), with ⋯ for every page tool along the
+   bottom. The chosen tool's colours, sizes or stickers open out to its right. */
+html.is-reading-page.kind-desktop.page-bar-side .dock-stack {
+  left: max(var(--edge), calc(var(--page-left, 0px) - var(--gap-4) - var(--tool) - 2 * var(--panel-pad) - 2px));
+  right: auto;
+  top: var(--page-top, calc(var(--band-top) + var(--control-h) + var(--gap-8)));
+  bottom: auto;
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+html.is-reading-page.kind-desktop.page-bar-side .toolbar {
+  flex-direction: column;
+}
+
+html.is-reading-page.kind-desktop.page-bar-side .tool-tray {
+  order: 3;
+  flex-wrap: wrap;
+  max-width: min(640px, calc(100vw - 2 * var(--edge) - var(--tool) * 2));
+}
+
+html.is-reading-page.kind-desktop .toolbar .bar-toggle {
+  margin: 0;
+}
+
+html.is-reading-page.kind-desktop.page-bar-side .toolbar .bar-toggle {
+  margin-top: var(--gap-1);
+}
+
+html.is-reading-page.kind-desktop:not(.page-bar-side) .toolbar .bar-toggle {
+  margin-left: var(--gap-1);
+}
+
 /* Colours or stickers for the chosen tool, when the tool bar has no room for them. */
 .tool-tray {
   display: flex;

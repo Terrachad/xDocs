@@ -98,3 +98,54 @@ test('a right click picks a page card without opening it, and the bar deletes it
   await page.keyboard.press('Control+z');
   await expect(card).toHaveCount(1);
 });
+
+test('a drag from one paragraph into others picks them all, and typing, Shift with the arrows, copy and cut act on them', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(page);
+  await page.keyboard.press('n');
+  await page.locator('.card').click();
+  await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
+  await page.waitForTimeout(900);
+  await page.keyboard.type('Across');
+  await page.keyboard.press('Enter');
+  for (const [k, words] of ['One', 'Two', 'Three', 'Four'].entries()) {
+    if (k) await page.keyboard.press('Enter');
+    await page.keyboard.insertText(words);
+  }
+  await expect.poll(() => blocks(page)).toEqual(['One', 'Two', 'Three', 'Four']);
+  const at = async (words: string) => (await page.locator('.card.is-open .sheet > [data-block]').filter({ hasText: new RegExp(`^${words}$`) }).first().boundingBox())!;
+  const picked = () => page.evaluate(() => [...document.querySelectorAll('.card.is-open .sheet > [data-block].is-picked')].map((el) => el.textContent));
+
+  // A drag from the words of One down into Three picks One, Two and Three, whole.
+  const one = await at('One');
+  const three = await at('Three');
+  await page.mouse.move(one.x + 12, one.y + one.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(three.x + 20, three.y + three.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(picked).toEqual(['One', 'Two', 'Three']);
+
+  // Copied, they paste back as three paragraphs; typing over them leaves one paragraph with what was typed.
+  await page.keyboard.press('Control+c');
+  await page.keyboard.type('N');
+  await expect.poll(() => blocks(page)).toEqual(['N', 'Four']);
+  await page.keyboard.type('ew');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+v');
+  await expect.poll(() => blocks(page)).toEqual(['New', 'One', 'Two', 'Three', 'Four']);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => blocks(page)).toEqual(['New', '', 'Four']);
+
+  // Shift with the down arrow at the end of a paragraph picks it and the next; cut takes them away.
+  const four = await at('Four');
+  await page.mouse.click(four.x + four.width - 4, four.y + four.height / 2);
+  await page.keyboard.press('End');
+  await page.keyboard.press('Shift+ArrowUp');
+  await page.keyboard.press('Shift+ArrowUp');
+  await expect.poll(picked).toEqual(['', 'Four']);
+  await page.keyboard.press('Control+x');
+  await expect.poll(() => blocks(page)).toEqual(['New']);
+});

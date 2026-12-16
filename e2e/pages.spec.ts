@@ -197,3 +197,102 @@ test('the line under a page title is written like any text, shows on its card an
   await ready(page);
   await expect(page.locator('.label .m')).toHaveText('March to April, then live');
 });
+
+test('on a page an image goes in from the chooser, and arrows, tape and stickers go on it, kept after a reload', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(page);
+  await page.keyboard.press('n');
+  await page.locator('.card').click();
+  await reading(page);
+  await page.waitForTimeout(900);
+  await page.keyboard.type('Notes');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('What we saw');
+  await page.keyboard.press('Enter');
+
+  // An image from the chooser: it goes in after the paragraph, and the page goes on after it.
+  await page.keyboard.type('/image');
+  await expect(page.locator('.block-menu .choice[aria-selected="true"]')).toContainText('Image');
+  const picked = page.waitForEvent('filechooser');
+  await page.keyboard.press('Enter');
+  await (await picked).setFiles('e2e/fixtures/gradient.png');
+  const image = page.locator('.card.is-open .image-block img');
+  await expect(image).toHaveAttribute('src', /^\/api\/surfaces\/\w+\/images\/[0-9a-f]{64}$/);
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(64);
+
+  // An arrow and tape drawn by dragging, and a sticker stamped, with the words out of focus.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const sheet = (await page.locator('.card.is-open .sheet').boundingBox())!;
+  const drag = async (from: [number, number], to: [number, number]) => {
+    await page.mouse.move(sheet.x + from[0], sheet.y + from[1]);
+    await page.mouse.down();
+    await page.mouse.move(sheet.x + to[0], sheet.y + to[1], { steps: 6 });
+    await page.mouse.up();
+  };
+  await page.keyboard.press('Alt+KeyL');
+  await drag([500, 200], [380, 260]);
+  await page.keyboard.press('Alt+KeyW');
+  await drag([90, 120], [260, 110]);
+  await page.keyboard.press('Alt+KeyK');
+  await page.mouse.click(sheet.x + 600, sheet.y + 150);
+  const marks = () =>
+    page.evaluate(() => ({
+      arrows: document.querySelectorAll('.card.is-open .page-ink.is-arrow .head').length,
+      tape: document.querySelectorAll('.card.is-open .page-ink.is-tape').length,
+      stickers: [...document.querySelectorAll('.card.is-open .page-sticker')].map((el) => el.getAttribute('aria-label')),
+    }));
+  await expect.poll(marks).toEqual({ arrows: 1, tape: 1, stickers: ['+1'] });
+
+  await page.reload();
+  await ready(page);
+  await page.locator('.card').click();
+  await reading(page);
+  await expect.poll(marks).toEqual({ arrows: 1, tape: 1, stickers: ['+1'] });
+  await expect(page.locator('.card.is-open .image-block img')).toHaveCount(1);
+
+  // A sticker is picked and deleted like any mark on the page.
+  await page.keyboard.press('Alt+KeyV');
+  await page.locator('.card.is-open .page-sticker').click();
+  await expect(page.locator('.card.is-open .page-sticker.is-selected')).toHaveCount(1);
+  await page.keyboard.press('Delete');
+  await expect.poll(marks).toEqual({ arrows: 1, tape: 1, stickers: [] });
+});
+
+test("on a wide screen a page's tools stand in a column at the side, and ⋯ brings every tool to the bottom row, kept", async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(page);
+  await page.keyboard.press('n');
+  await page.locator('.card').click();
+  await reading(page);
+  const tools = () => page.locator('.toolbar [data-tool]').evaluateAll((buttons) => buttons.map((b) => (b as HTMLElement).dataset.tool));
+  const bar = page.locator('.toolbar');
+  await expect(page.locator('html')).toHaveClass(/page-bar-side/);
+  await expect.poll(tools).toEqual(['select', 'insert', 'blocks', 'pen', 'marker', 'eraser', 'sticky', 'board']);
+  // Just beside the page's left edge, level with its top.
+  const column = (await bar.boundingBox())!;
+  const sheet = (await page.locator('.card.is-open .sheet').boundingBox())!;
+  expect(column.x + column.width).toBeLessThanOrEqual(sheet.x);
+  expect(sheet.x - (column.x + column.width)).toBeLessThan(40);
+  expect(Math.abs(column.y - sheet.y)).toBeLessThan(12);
+  expect(column.height).toBeGreaterThan(column.width * 3);
+
+  await page.getByRole('button', { name: 'All page tools along the bottom' }).click();
+  await expect(page.locator('html')).not.toHaveClass(/page-bar-side/);
+  await expect.poll(tools).toEqual(['select', 'insert', 'blocks', 'pen', 'marker', 'arrow', 'tape', 'eraser', 'sticky', 'sticker', 'image', 'board']);
+  const row = (await bar.boundingBox())!;
+  expect(row.width).toBeGreaterThan(row.height * 5);
+  expect(row.y).toBeGreaterThan(700);
+
+  // Kept for the next page read in this browser.
+  await page.reload();
+  await ready(page);
+  await page.locator('.card').click();
+  await reading(page);
+  await expect(page.locator('html')).not.toHaveClass(/page-bar-side/);
+  await page.getByRole('button', { name: 'Page tools at the side' }).click();
+  await expect(page.locator('html')).toHaveClass(/page-bar-side/);
+});

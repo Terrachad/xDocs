@@ -38,10 +38,19 @@ const cellMarkdown = (rich) => inlineToMarkdown(rich).replace(/ {2}\n/g, '<br>')
 export function pageToMarkdown(page, richOf, boards = []) {
   const out = [`# ${escapeText(page.title || 'Untitled')}`];
   if (page.meta) out.push(`_${escapeText(page.meta)}_`);
+  return blocksInto(out, page.blocks, richOf, boards);
+}
+
+/** Some of a page's blocks as Markdown, as they would read in the page: what a copy of picked blocks carries. */
+export function blocksToMarkdown(blocks, richOf) {
+  return blocksInto([], blocks, richOf, []);
+}
+
+function blocksInto(out, blocks, richOf, boards) {
   const counters = [];
   let previousList = false;
   const boardsAfter = (id) => boards.filter((board) => String(board.after) === String(id)).map((board) => `[Board: ${escapeText(board.title || 'Untitled board')}]`);
-  for (const block of page.blocks) {
+  for (const block of blocks) {
     const indent = Math.max(0, Math.min(4, Number(block.indent) || 0));
     const pad = '  '.repeat(indent);
     const list = ['bullet', 'number', 'todo'].includes(block.kind);
@@ -68,6 +77,7 @@ export function pageToMarkdown(page, richOf, boards = []) {
       const fence = code.includes('```') ? '````' : '```';
       line(`${fence}\n${code}\n${fence}`);
     } else if (block.kind === 'divider') line('---');
+    else if (block.kind === 'image' && typeof block.src === 'string' && !block.src.startsWith('data:')) line(`![${escapeText(String(block.alt || ''))}](${block.src.replace(/\)/g, '%29')})`);
     else if (block.kind === 'table') {
       const rows = (block.rows || []).map((row) => (block.cols || []).map((col) => cellMarkdown(richOf(`${block.id}:${row.id}:${col.id}`))));
       if (rows.length && rows[0].length) {
