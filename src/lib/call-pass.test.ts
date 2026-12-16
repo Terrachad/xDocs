@@ -13,7 +13,9 @@ const pass = (change: Partial<CallPass> = {}): CallPass => ({
 
 describe('call passes', () => {
   it('reads back what was signed, names in any script included', async () => {
-    expect(await readCallPass(await signCallPass(pass(), SECRET), SECRET)).toEqual(pass());
+    // One pass, so its expiry is the same second on both sides.
+    const sent = pass();
+    expect(await readCallPass(await signCallPass(sent, SECRET), SECRET)).toEqual(sent);
   });
 
   it('refuses a pass signed with another secret', async () => {

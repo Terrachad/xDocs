@@ -195,9 +195,10 @@ test('a board in a call on older code reloads its own frame once, the call page 
   const address = `${page.url()}?call=1`;
   await page.context().routeWebSocket(/\/rooms\//, (socket) => socket.close({ code: 4426, reason: 'outdated' }));
   await page.goto('/manifest.webmanifest');
+  // Loads of the frame's page itself; a change of address inside the page is not one.
   let loads = 0;
-  page.on('framenavigated', (frame) => {
-    if (frame !== page.mainFrame() && frame.url().includes('call=1')) loads += 1;
+  page.on('request', (request) => {
+    if (request.resourceType() === 'document' && request.frame() !== page.mainFrame() && request.url().includes('call=1')) loads += 1;
   });
   await page.evaluate((src) => {
     (window as Window & { callPage?: boolean }).callPage = true;

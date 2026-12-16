@@ -20,10 +20,21 @@ test('a finger picks, moves, resizes and deletes on the board, and holding a pag
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/surfaces');
   await page.getByRole('button', { name: 'New surface' }).click();
-  await page.locator('[data-template="plan"]').click();
+  await page.getByRole('button', { name: /^Blank surface/ }).click();
   await expect(page).toHaveURL(/\/s\//);
   await page.waitForFunction(() => !document.documentElement.classList.contains('is-loading') && document.querySelector('.toolbar button'));
   await page.waitForTimeout(800);
+  // A page, and a sticky under it, to work on: on a board of their own they are big enough for a finger.
+  await page.keyboard.press('n');
+  await expect(page.locator('.world > .card')).toHaveCount(1);
+  await page.waitForTimeout(900);
+  const page1 = (await page.locator('.world > .card').boundingBox())!;
+  await page.keyboard.press('s');
+  await page.touchscreen.tap(page1.x + page1.width / 2, page1.y + page1.height + 90);
+  await page.keyboard.type('Plan');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(900);
 
   const cdp = await page.context().newCDPSession(page);
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number }[]) =>
@@ -51,10 +62,12 @@ test('a finger picks, moves, resizes and deletes on the board, and holding a pag
   await expect(page.locator('.selection-bar')).toBeVisible();
   await expect(page.locator('.toolbar')).toBeHidden();
 
-  // A drag moves it.
-  await drag(before, { x: before.x, y: before.y - 70 });
+  // A drag moves it, from where it is now: the board may have slid to keep it clear of its actions.
+  await page.waitForTimeout(500);
+  const start = await box(sticky);
+  await drag(start, { x: start.x, y: start.y - 70 });
   const moved = await box(sticky);
-  expect(before.top - moved.top).toBeGreaterThan(40);
+  expect(start.top - moved.top).toBeGreaterThan(40);
 
   // The handle resizes it.
   const handle = await box('.resize-handle');

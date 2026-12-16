@@ -21,6 +21,57 @@ function Lines({ x, y, widths, gap = 12 }: { x: number; y: number; widths: numbe
 export function TemplateArt({ template }: { template: Template }) {
   return (
     <svg viewBox="0 0 240 150" className={styles.templateSvg} aria-hidden="true">
+      {template === 'sprint' && (
+        <>
+          <g className={styles.artBack}>
+            <path d={sheet(14, 22, 74, 116, 22)} className={styles.sheet} />
+            <rect x="26" y="36" width="42" height="7" rx="3.5" className={styles.sheetInk} />
+            <Lines x={26} y={52} widths={[48, 40]} gap={10} />
+            <rect x="26" y="76" width="50" height="30" rx="4" className={styles.sheetTable} />
+            <path d="M26 86h50M26 96h50M48 76v30" className={styles.sheetRule} />
+          </g>
+          <g className={styles.artFront}>
+            {[104, 138, 172, 206].map((x, k) => (
+              <rect key={x} x={x} y="30" width="26" height="18" rx="5" className={`${styles.sticky} ${styles[k === 2 ? 'coral' : 'sky']}`} />
+            ))}
+            <path d="M131 39h5M165 39h5M199 39h5" className={styles.artLink} />
+            <ellipse cx="185" cy="39" rx="21" ry="16" className={styles.artLink} />
+            {[104, 136, 168].map((x, k) => (
+              <g key={x} transform={`rotate(${k % 2 ? -4 : 3} ${x + 14} ${92})`}>
+                <rect x={x} y="78" width="28" height="28" rx="3" className={`${styles.sticky} ${styles.lemon}`} />
+                <rect x={x + 6} y="86" width="14" height="4" rx="2" className={styles.stickyLine} />
+              </g>
+            ))}
+            <path d="M216 76l18 18-18 18-18-18z" className={`${styles.sticky} ${styles.mint}`} />
+          </g>
+        </>
+      )}
+      {template === 'journey' && (
+        <>
+          <g className={styles.artBack}>
+            <path d={sheet(14, 22, 74, 116, 22)} className={styles.sheet} />
+            <rect x="26" y="36" width="42" height="7" rx="3.5" className={styles.sheetInk} />
+            <Lines x={26} y={52} widths={[48, 40, 44, 30]} gap={10} />
+          </g>
+          <g className={styles.artFront}>
+            {[102, 136, 170, 204].map((x) => (
+              <path key={x} d={`M${x + 5} 20h28l-5 12h-28z`} className={styles.artLabel} />
+            ))}
+            <path d="M104 66c10-10 16-8 22-2s12 22 22 20 14-14 22-18 22-12 32-14" className={styles.artLink} />
+            {[
+              [118, 'lilac'],
+              [150, 'lilac'],
+              [182, 'lilac'],
+              [214, 'lilac'],
+            ].map(([x, tone], k) => (
+              <circle key={x as number} cx={x as number} cy={[60, 84, 66, 50][k]} r="5" className={`${styles.sticky} ${styles[tone as 'lilac']}`} />
+            ))}
+            {[104, 138, 172, 206].map((x) => (
+              <rect key={x} x={x} y="100" width="26" height="26" rx="3" className={`${styles.sticky} ${styles.mint}`} />
+            ))}
+          </g>
+        </>
+      )}
       {template === 'notes' && (
         <>
           <g className={styles.artBack}>

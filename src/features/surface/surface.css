@@ -558,6 +558,19 @@ html.tool-select .frame-edge {
   stroke-linejoin: miter;
 }
 
+/* A connector: a line with round ends and corners, and a solid head, its corners eased by a hairline of its own. */
+.marks .link .line,
+.marks .preview .line {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.marks .head {
+  fill: var(--board-fg);
+  stroke-width: calc(var(--stroke) * 0.5 / var(--z));
+  stroke-linejoin: round;
+}
+
 .marks .ink {
   stroke-linejoin: round;
 }

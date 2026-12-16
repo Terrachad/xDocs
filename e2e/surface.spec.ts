@@ -13,6 +13,7 @@ async function signUp(page: Page) {
 const ready = (page: Page) =>
   page.waitForFunction(() => document.querySelector('.surface-host .viewport') && !document.documentElement.classList.contains('is-loading'));
 const stickies = (page: Page) => page.locator('.world > .sticky');
+const reading = (page: Page) => page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
 
 test('two tabs of one surface follow each other, and the board outlives a reload', async ({ context, page }) => {
   await signUp(page);
@@ -679,4 +680,40 @@ test('a board keeps the places things were put inside it: its picture and its op
   const again = (await inside.boundingBox())!;
   expect(Math.abs(again.x - placed.x)).toBeLessThan(4);
   expect(Math.abs(again.y - placed.y)).toBeLessThan(4);
+});
+
+test('a Design sprint opens on its map, its votes, a board inside the board, and a board and a note on its page', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: /^Design sprint/ }).click();
+  await ready(page);
+  const board = page.locator('.viewport > .world');
+  await expect(board.locator(':scope > .shape-text')).toHaveText(['Hears of it', 'Signs up', 'First board', 'Invites the team', 'Shares a link', 'Five teams on Friday']);
+  await expect(board.locator(':scope > .sticky')).toHaveCount(3);
+  await expect(board.locator(':scope > .sticker')).toHaveCount(5);
+  // The target circled by pen, the winner taped up, and arrows along the map and on to the test.
+  await expect(board.locator(':scope > .marks .ink')).toHaveCount(2);
+  await expect(board.locator(':scope > .marks .ink.is-tape')).toHaveCount(1);
+  await expect(board.locator(':scope > .marks .link')).toHaveCount(5);
+  // The prototype is a board of its own, drawn live in its card.
+  await expect(board.locator(':scope > .board-card .thumb .shape-text')).toHaveText(['Pick your kind of work', 'Your first board, filled in', 'Invite your team']);
+
+  await page.locator('.card').first().click();
+  await reading(page);
+  await expect(page.locator('.card.is-open .board-block-title')).toHaveText('Map sketch');
+  await expect(page.locator('.card.is-open .board-block .thumb .shape-text')).toHaveText(['Hears of it', 'Signs up', 'First board', 'Shares']);
+  await expect(page.locator('.card.is-open .page-sticky')).toHaveText('Ask about phones too');
+});
+
+test('a Customer journey opens on its stages, its lanes and the line of how it feels', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: /^Customer journey/ }).click();
+  await ready(page);
+  const board = page.locator('.viewport > .world');
+  await expect(board.locator(':scope > .shape-text')).toHaveText(['Discover', 'Try', 'Buy', 'Stay']);
+  await expect(board.locator(':scope > .sticky')).toHaveCount(8);
+  await expect(board.locator(':scope > .sticker')).toHaveCount(5);
+  await expect(board.locator(':scope > .marks .ink')).toHaveCount(1);
+  await expect(page.locator('.label .t')).toHaveText(['Journey: a team’s first month']);
 });

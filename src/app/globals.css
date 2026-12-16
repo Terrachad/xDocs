@@ -15,6 +15,11 @@
   --sky: #4fb3ff;
   --mint: #38d996;
   --lilac: #b49bff;
+  --sand: #e9c98f;
+  --rose: #ff9ecb;
+  --ocean: #2f6bff;
+  --forest: #1e9e5a;
+  --slate: #8d97a8;
   --hover-ms: 220ms;
   --hover-curve: cubic-bezier(0.3, 0.7, 0.3, 1);
   --display: var(--font-unbounded), system-ui, sans-serif;

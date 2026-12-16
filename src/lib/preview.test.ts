@@ -23,4 +23,10 @@ describe('buildPreview', () => {
     expect(preview.shapes[0]).toMatchObject({ x: 0, y: 0, c: 'sky' });
     expect(preview.shapes[3]).toMatchObject({ c: 'lemon' });
   });
+
+  it("keeps a shape's own kind, so a diamond is drawn as one", () => {
+    const preview = buildPreview({ cards: {}, spaces: { root: { items: [{ type: 'shape', shape: 'diamond', x: 0, y: 0, w: 100, h: 100 }, { type: 'sticky', x: 200, y: 0, size: 100 }] } } })!;
+    expect(preview.shapes[0]).toMatchObject({ k: 'shape', s: 'diamond' });
+    expect(preview.shapes[1]!.s).toBeUndefined();
+  });
 });

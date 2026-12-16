@@ -20,7 +20,8 @@
     "sync:deploy": "wrangler deploy --config sync/wrangler.toml",
     "prototype": "node prototype/serve.cjs",
     "prototype:check": "node prototype/checks/run.cjs",
-    "screens": "node scripts/screens.cjs"
+    "screens": "node scripts/screens.cjs",
+    "showcase": "node scripts/showcase.cjs"
   },
   "engines": {
     "node": ">=22"

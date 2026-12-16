@@ -2,6 +2,8 @@
 // Their pages and boards live with the engine (features/surface/templates.js).
 
 export const TEMPLATE_NAMES = {
+  sprint: 'Design sprint',
+  journey: 'Customer journey',
   notes: 'Team meeting',
   plan: 'Project plan',
   retro: 'Retrospective',
@@ -19,6 +21,8 @@ export const TEMPLATE_ORDER = Object.keys(TEMPLATE_NAMES) as Template[];
 
 /** What each template holds, in a line short enough to read whole on the narrowest phone. */
 export const TEMPLATE_HINTS: Record<Template, string> = {
+  sprint: 'Map, vote, prototype, test',
+  journey: 'Stages, feelings, ideas',
   notes: 'Agenda, decisions, actions',
   plan: 'Goal, scope, milestones',
   retro: 'Went well, change, try',

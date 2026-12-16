@@ -9,6 +9,11 @@
   --tone-mint: var(--mint);
   --tone-lilac: var(--lilac);
   --tone-tangerine: var(--tangerine);
+  --tone-sand: var(--sand);
+  --tone-rose: var(--rose);
+  --tone-ocean: var(--ocean);
+  --tone-forest: var(--forest);
+  --tone-slate: var(--slate);
   --tone-ink: #141414;
   --sheet: var(--paper);
   --sheet-ink: #141414;
@@ -30,6 +35,11 @@
   --tone-mint: var(--paper);
   --tone-lilac: var(--paper);
   --tone-tangerine: var(--paper);
+  --tone-sand: var(--paper);
+  --tone-rose: var(--paper);
+  --tone-ocean: var(--paper);
+  --tone-forest: var(--paper);
+  --tone-slate: var(--paper);
   --tone-ink: var(--paper);
   --sheet-tick: #141414;
   --picture: rgba(20, 20, 20, 0.13);
@@ -139,6 +149,10 @@
   fill: var(--tone-mint);
 }
 
+.lilac {
+  fill: var(--tone-lilac);
+}
+
 .stickyLine {
   fill: var(--sticky-line);
 }
@@ -191,6 +205,17 @@
   fill: none;
   stroke: var(--board-fg);
   stroke-width: 8;
+}
+
+.miniWords {
+  fill: var(--board-fg);
+  opacity: 0.55;
+}
+
+.miniSticker {
+  fill: var(--tone-lemon);
+  stroke: var(--board-fg);
+  stroke-width: 5;
 }
 
 @media (hover: hover) {

@@ -41,6 +41,21 @@ export function Miniature({ preview }: { preview: Preview }) {
         if (shape.k === 'section') {
           return <rect key={i} x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={14} className={styles.miniSection} style={{ stroke: fill }} />;
         }
+        // Words on the board read as a line of them; a sticker as a dot of colour.
+        if (shape.k === 'text') {
+          const h = Math.min(shape.h * 0.5, 22);
+          return <rect key={i} x={shape.x} y={shape.y + (shape.h - h) / 2} width={shape.w * 0.8} height={h} rx={h / 2} className={styles.miniWords} />;
+        }
+        if (shape.k === 'sticker') {
+          return <circle key={i} cx={shape.x + shape.w / 2} cy={shape.y + shape.h / 2} r={Math.min(shape.w, shape.h) * 0.36} className={styles.miniSticker} />;
+        }
+        if (shape.k === 'shape' && shape.s === 'diamond') {
+          const { x, y, w, h } = shape;
+          return <path key={i} d={`M${x + w / 2} ${y}L${x + w} ${y + h / 2}L${x + w / 2} ${y + h}L${x} ${y + h / 2}Z`} className={styles.miniFill} style={fill ? { fill } : undefined} />;
+        }
+        if (shape.k === 'shape' && shape.s === 'ellipse') {
+          return <ellipse key={i} cx={shape.x + shape.w / 2} cy={shape.y + shape.h / 2} rx={shape.w / 2} ry={shape.h / 2} className={styles.miniFill} style={fill ? { fill } : undefined} />;
+        }
         return (
           <rect
             key={i}
@@ -49,7 +64,7 @@ export function Miniature({ preview }: { preview: Preview }) {
             width={shape.w}
             height={shape.h}
             rx={shape.k === 'board' ? 18 : 6}
-            className={shape.k === 'board' || shape.k === 'image' || shape.k === 'text' ? styles.miniOutline : styles.miniFill}
+            className={shape.k === 'board' || shape.k === 'image' ? styles.miniOutline : styles.miniFill}
             style={fill ? { fill: shape.k === 'board' ? 'none' : fill, stroke: shape.k === 'board' ? fill : undefined } : undefined}
           />
         );

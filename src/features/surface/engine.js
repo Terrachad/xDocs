@@ -105,7 +105,8 @@ const BOARD = {
   labelHeight: 0.26,
   linkGap: 0.03,
   elbowRadius: 0.035,
-  arrowWing: 0.045,
+  // A connector's head, along the line, in page widths; a short connector gets a smaller one, never less than half.
+  arrowLength: 0.034,
   stickySize: 0.4,
   guideStep: 0.05,
   guidePx: [18, 36],
@@ -718,26 +719,55 @@ function measurePage(i) {
   sheet.style.height = previous;
 }
 
-/** A template's board: its own layout of cards and items, in units of the page width. */
+/**
+ * A template's board: its own layout of cards and items, in units of the page width, with boards inside it and
+ * boards and notes on its pages. Every id is fixed, so two screens seeding the same new surface write the same
+ * records.
+ */
 function templateDoc() {
   const W = layout.W;
   const G = Math.round(W * BOARD.gap);
   const top = Math.round(W * BOARD.titleHeight);
+  const spaces = {};
+  const pageMarks = {};
+  const marksOf = (slug) => (pageMarks[slug] ||= { ink: [], stickies: [], blocks: [] });
+  const frame = () => ({ x: 0, y: 0, w: W * BOARD.emptyBounds[0], h: W * BOARD.emptyBounds[1] });
+  // A connector's end: a sticky by its short name (the first templates), a card ({ card }), or any item made here.
+  const end = (ref) => (typeof ref === 'string' ? { item: `s-${ref}` } : ref.card !== undefined ? { card: ref.card } : { item: ref.id });
   const ctx = {
     W,
     G,
     top,
     card: (col, row = 0) => ({ x: G + col * (W + G), y: top + G + row * (layout.clipHeight + G * 3) }),
-    sticky: (id, x, y, text, color) => ({ id: `s-${id}`, type: 'sticky', x, y, size: W * BOARD.stickySize, text, color }),
+    sticky: (id, x, y, text, color, scale = 1) => ({ id: `s-${id}`, type: 'sticky', x, y, size: W * BOARD.stickySize * scale, text, color }),
     section: (id, x, y, w, h, label, color) => ({ id: `f-${id}`, type: 'section', x, y, w, h, label, color }),
-    link: (id, from, to) => ({ id: `l-${id}`, type: 'link', style: 'straight', from: { item: `s-${from}` }, to: { item: `s-${to}` }, label: '' }),
+    shape: (id, x, y, w, h, shape, text, color) => ({ id: `r-${id}`, type: 'shape', shape, x, y, w, h, text, color }),
+    text: (id, x, y, text, size = 'm') => ({ id: `t-${id}`, type: 'text', x, y, text, fs: BOARD.textSizes[size] }),
+    sticker: (id, kind, x, y, tilt = 0, scale = 1) => ({ id: `m-${id}`, type: 'sticker', kind, x, y, size: W * BOARD.stickerSize * scale, tilt }),
+    tape: (id, from, to, color = 'lemon') => ({ id: `k-${id}`, type: 'ink', kind: 'tape', points: [from, to], color }),
+    pen: (id, points, color = 'ink', { kind = 'pen', thick = false } = {}) => ({ id: `k-${id}`, type: 'ink', kind, points, color, ...(thick ? { size: 'thick' } : {}) }),
+    link: (id, from, to, { style = 'straight', heads, label = '' } = {}) => ({ id: `l-${id}`, type: 'link', style, from: end(from), to: end(to), label, ...(heads ? { heads } : {}) }),
+    /** A board inside the board: its items are laid out by `build` in its own space, inside the frame it opens on. */
+    board: (id, x, y, w, h, title, build) => {
+      spaces[`b-${id}`] = { id: `b-${id}`, title, items: build ? build(ctx) : [], frame: frame() };
+      return { id: `i-${id}`, type: 'board', x, y, w, h, space: `b-${id}`, title };
+    },
+    /** A board between a page's paragraphs, after its block number `after` (counted from 1, as written). */
+    pageBoard: (slug, after, id, title, build) => {
+      spaces[`b-${id}`] = { id: `b-${id}`, title, items: build ? build(ctx) : [], frame: frame() };
+      marksOf(slug).blocks.push({ id: `o-${id}`, after: `b${after}`, space: `b-${id}`, title });
+    },
+    /** A note stuck on a page beside its block number `block`, `dx` and `dy` from the block's top left. */
+    pageNote: (slug, block, id, text, color, dx, dy) => {
+      marksOf(slug).stickies.push({ id: `s-${id}`, block: `b${block}`, dx, dy, text, color });
+    },
   };
   const laid = seedBoard(ctx);
   return {
     width: W,
     cards: pages.map((_, i) => laid.cards[i] || ctx.card(i)),
-    spaces: { [ROOT]: { id: ROOT, title, items: laid.items } },
-    pageMarks: {},
+    spaces: { [ROOT]: { id: ROOT, title, items: laid.items }, ...spaces },
+    pageMarks,
   };
 }
 
@@ -1469,13 +1499,20 @@ function rectEdgeToward(rect, toward) {
   return { x: cx + dx * s, y: cy + dy * s };
 }
 
-function arrowHead(tip, ux, uy) {
-  const wing = layout.W * BOARD.arrowWing;
+/**
+ * A connector's head: a solid dart whose tip is the end of the connector, its wings at the angle of the wordmark's
+ * x and its back cut in. Solid, it reads as a head at any zoom; the line stops inside it (headInset), so nothing
+ * of the line shows past the tip.
+ */
+function arrowHead(tip, ux, uy, length) {
   const back = Math.atan2(-uy, -ux);
-  const w1 = { x: tip.x + Math.cos(back + MARK.xStrokeAngle) * wing, y: tip.y + Math.sin(back + MARK.xStrokeAngle) * wing };
-  const w2 = { x: tip.x + Math.cos(back - MARK.xStrokeAngle) * wing, y: tip.y + Math.sin(back - MARK.xStrokeAngle) * wing };
-  return `M${w1.x} ${w1.y}L${tip.x} ${tip.y}L${w2.x} ${w2.y}`;
+  const w1 = { x: tip.x + Math.cos(back + MARK.xStrokeAngle) * length, y: tip.y + Math.sin(back + MARK.xStrokeAngle) * length };
+  const w2 = { x: tip.x + Math.cos(back - MARK.xStrokeAngle) * length, y: tip.y + Math.sin(back - MARK.xStrokeAngle) * length };
+  const notch = { x: tip.x - ux * length * 0.62, y: tip.y - uy * length * 0.62 };
+  return `M${tip.x} ${tip.y}L${w1.x} ${w1.y}L${notch.x} ${notch.y}L${w2.x} ${w2.y}Z`;
 }
+
+const headInset = (length) => length * 0.5;
 
 function roundedPath(points, radius) {
   if (points.length < 3) return `M${points[0].x} ${points[0].y}L${points[points.length - 1].x} ${points[points.length - 1].y}`;
@@ -1526,25 +1563,35 @@ function linkGeometry(spaceId, link) {
   const r2 = endRect(spaceId, link.to);
   const a = endCenter(spaceId, link.from);
   const b = endCenter(spaceId, link.to);
-  const gap = layout.W * BOARD.linkGap;
   const heads = link.heads || 'end';
   const style = link.style || 'straight';
+  // Things close together still get a line between them: the gaps at the ends and the head shrink with the room.
+  const room = (from, to) => Math.hypot(to.x - from.x, to.y - from.y);
+  const gapFor = (span) => Math.min(layout.W * BOARD.linkGap, span * 0.14);
+  const headFor = (span) => Math.min(layout.W * BOARD.arrowLength, Math.max(layout.W * BOARD.arrowLength * 0.5, span * 0.3));
+  const inEnd = heads === 'end' || heads === 'both';
+  const inStart = heads === 'both';
   let line;
   let p1;
   let p2;
   let endDir;
   let startDir;
   let mid;
+  let head;
 
   if (style === 'straight') {
     p1 = r1 ? rectEdgeToward(r1, b) : a;
     p2 = r2 ? rectEdgeToward(r2, a) : b;
-    const length = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
-    const ux = (p2.x - p1.x) / length;
-    const uy = (p2.y - p1.y) / length;
+    const span = room(p1, p2) || 1;
+    const ux = (p2.x - p1.x) / span;
+    const uy = (p2.y - p1.y) / span;
+    const gap = gapFor(span);
     if (r1) p1 = { x: p1.x + ux * gap, y: p1.y + uy * gap };
     if (r2) p2 = { x: p2.x - ux * gap, y: p2.y - uy * gap };
-    line = `M${p1.x} ${p1.y}L${p2.x} ${p2.y}`;
+    head = headFor(room(p1, p2));
+    const s1 = inStart ? { x: p1.x + ux * headInset(head), y: p1.y + uy * headInset(head) } : p1;
+    const s2 = inEnd ? { x: p2.x - ux * headInset(head), y: p2.y - uy * headInset(head) } : p2;
+    line = `M${s1.x} ${s1.y}L${s2.x} ${s2.y}`;
     endDir = [ux, uy];
     startDir = [-ux, -uy];
     mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
@@ -1560,27 +1607,33 @@ function linkGeometry(spaceId, link) {
     const along2 = shared ?? (horizontal ? b.y : b.x);
     p1 = r1 ? sidePoint(r1, side, along1) : { ...a };
     p2 = r2 ? sidePoint(r2, { right: 'left', left: 'right', down: 'up', up: 'down' }[side], along2) : { ...b };
+    // The way out along the side it leaves by: what the gaps and the head have to fit in.
+    const span = Math.abs(horizontal ? p2.x - p1.x : p2.y - p1.y) || room(p1, p2);
+    const gap = gapFor(span);
     if (r1) p1 = { x: p1.x + sx * gap, y: p1.y + sy * gap };
     if (r2) p2 = { x: p2.x - sx * gap, y: p2.y - sy * gap };
+    head = headFor(Math.abs(horizontal ? p2.x - p1.x : p2.y - p1.y) || room(p1, p2));
     endDir = [sx, sy];
     startDir = [-sx, -sy];
+    const s1 = inStart ? { x: p1.x + sx * headInset(head), y: p1.y + sy * headInset(head) } : p1;
+    const s2 = inEnd ? { x: p2.x - sx * headInset(head), y: p2.y - sy * headInset(head) } : p2;
     if (style === 'curve') {
-      const reach = Math.max(Math.abs(horizontal ? p2.x - p1.x : p2.y - p1.y) / 2, layout.W * 0.08);
-      const c1 = { x: p1.x + sx * reach, y: p1.y + sy * reach };
-      const c2 = { x: p2.x - sx * reach, y: p2.y - sy * reach };
-      line = `M${p1.x} ${p1.y}C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${p2.x} ${p2.y}`;
-      mid = { x: 0.125 * p1.x + 0.375 * c1.x + 0.375 * c2.x + 0.125 * p2.x, y: 0.125 * p1.y + 0.375 * c1.y + 0.375 * c2.y + 0.125 * p2.y };
+      const reach = Math.max(Math.abs(horizontal ? s2.x - s1.x : s2.y - s1.y) / 2, layout.W * 0.08);
+      const c1 = { x: s1.x + sx * reach, y: s1.y + sy * reach };
+      const c2 = { x: s2.x - sx * reach, y: s2.y - sy * reach };
+      line = `M${s1.x} ${s1.y}C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${s2.x} ${s2.y}`;
+      mid = { x: 0.125 * s1.x + 0.375 * c1.x + 0.375 * c2.x + 0.125 * s2.x, y: 0.125 * s1.y + 0.375 * c1.y + 0.375 * c2.y + 0.125 * s2.y };
     } else {
       const points = horizontal
-        ? [p1, { x: (p1.x + p2.x) / 2, y: p1.y }, { x: (p1.x + p2.x) / 2, y: p2.y }, p2]
-        : [p1, { x: p1.x, y: (p1.y + p2.y) / 2 }, { x: p2.x, y: (p1.y + p2.y) / 2 }, p2];
+        ? [s1, { x: (p1.x + p2.x) / 2, y: s1.y }, { x: (p1.x + p2.x) / 2, y: s2.y }, s2]
+        : [s1, { x: s1.x, y: (p1.y + p2.y) / 2 }, { x: s2.x, y: (p1.y + p2.y) / 2 }, s2];
       line = roundedPath(points, layout.W * BOARD.elbowRadius);
       mid = { x: (points[1].x + points[2].x) / 2, y: (points[1].y + points[2].y) / 2 };
     }
   }
-  let head = heads === 'none' ? '' : arrowHead(p2, endDir[0], endDir[1]);
-  if (heads === 'both') head += arrowHead(p1, startDir[0], startDir[1]);
-  return { line, head, mid, p1, p2 };
+  let darts = inEnd ? arrowHead(p2, endDir[0], endDir[1], head) : '';
+  if (inStart) darts += arrowHead(p1, startDir[0], startDir[1], head);
+  return { line, head: darts, mid, p1, p2 };
 }
 
 /** Whether a point comes within reach of a line through the given points. */
@@ -1801,6 +1854,8 @@ function parts(spaceId, item) {
     rt.world.append(p.el);
   } else if (item.type === 'sticker') {
     p.el = element('div', 'sticker');
+    // A picture with its name (+1, Love it), for whoever cannot see it.
+    p.el.setAttribute('role', 'img');
     // A sticker that arrives once the board is up (placed here, by someone else, or brought back) lands with a
     // short pop; those already there when the board opens are simply there.
     if (boardUp) {
@@ -3654,9 +3709,15 @@ function closeUpForWriting(spaceId, item) {
     animateCamera({ z, x: layout.vw / 2 - (r.x + width / 2) * z, y: BOARD.writeTopPx - r.y * z });
   };
   come();
+  // Writing that ends while the close-up is still on its way goes back once it has arrived.
+  const goBack = () => {
+    if (!back || activeId !== spaceId) return;
+    if (mode === 'board') animateCamera(back);
+    else if (gliding) requestAnimationFrame(goBack);
+  };
   return () => {
     over = true;
-    if (back && mode === 'board' && activeId === spaceId) animateCamera(back);
+    goBack();
   };
 }
 
@@ -4156,7 +4217,7 @@ function onPointerMove(event) {
     const to = endAt(event.clientX, event.clientY, gesture.from);
     setConnectHighlight(to.x === undefined ? to : null);
     const g = linkGeometry(activeId, { from: gesture.from, to, style: connectorStyle });
-    preview('preview-link', [svgElement('path', { d: g.line }), svgElement('path', { d: g.head })]);
+    preview('preview-link', [svgElement('path', { d: g.line, class: 'line' }), svgElement('path', { d: g.head, class: 'head' })]);
   } else if (gesture.type === 'ink') {
     const last = gesture.points[gesture.points.length - 1];
     // Tape goes straight from where it was pressed to the pointer; pen and highlighter follow the hand.
@@ -9467,12 +9528,16 @@ function onPagePointerDown(event) {
     if (block && event.target.closest('.thumb')) {
       const data = pageMarks(i).blocks.find((b) => b.id === block.dataset.id);
       gesture = { type: 'open-block', data, start: { x: event.clientX, y: event.clientY }, moved: false };
+    } else if (block && event.pointerType === 'touch') {
+      gesture = { type: 'page-pick', id: block.dataset.id, start: { x: event.clientX, y: event.clientY }, moved: false };
     } else if (block) {
       selectPageMark(i, block.dataset.id, { add: event.shiftKey });
       return;
     } else if (stickyEl) {
       const sticky = pageMarks(i).stickies.find((s) => s.id === stickyEl.dataset.id);
       gesture = { type: 'page-sticky', sticky, start: { x: event.clientX, y: event.clientY }, origin: { dx: sticky.dx, dy: sticky.dy }, shift: event.shiftKey, moved: false };
+    } else if (markEl && event.pointerType === 'touch') {
+      gesture = { type: 'page-pick', id: markEl.dataset.mark, start: { x: event.clientX, y: event.clientY }, moved: false };
     } else if (markEl) {
       selectPageMark(i, markEl.dataset.mark, { add: event.shiftKey });
       return;
@@ -9532,6 +9597,8 @@ function onPagePointerUp(event) {
   const marks = pageMarks(i);
   if (g.type === 'open-block') {
     if (!g.moved && g.data) openBoard({ space: g.data.space, block: g.data, page: i });
+  } else if (g.type === 'page-pick') {
+    if (!g.moved) selectPageMark(i, g.id);
   } else if (g.type === 'page-sticky') {
     if (g.moved) commit();
     else selectPageMark(i, g.sticky.id, { add: g.shift });

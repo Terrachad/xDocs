@@ -1,10 +1,11 @@
 // A surface's miniature for the home screen: the shapes on its own board, small enough to keep in the database.
 
 export type PreviewKind = 'page' | 'sticky' | 'shape' | 'section' | 'board' | 'image' | 'sticker' | 'text';
-export type PreviewShape = { k: PreviewKind; x: number; y: number; w: number; h: number; c?: string };
+/** `s` is a shape's own kind (diamond, ellipse…), so its miniature is drawn as it is. */
+export type PreviewShape = { k: PreviewKind; x: number; y: number; w: number; h: number; c?: string; s?: string };
 export type Preview = { w: number; h: number; shapes: PreviewShape[] };
 
-type Box = { x?: unknown; y?: unknown; w?: unknown; h?: unknown; size?: unknown; type?: unknown; color?: unknown };
+type Box = { x?: unknown; y?: unknown; w?: unknown; h?: unknown; size?: unknown; type?: unknown; color?: unknown; shape?: unknown };
 type DocLike = { cards?: Record<string, { x: number; y: number }>; spaces?: Record<string, { items?: Box[] }> };
 
 /** Canonical sizes (a page card is 760 wide) for items that carry only a position. */
@@ -25,7 +26,8 @@ export function buildPreview(doc: DocLike): Preview | null {
     const size = num(item.size, 0);
     const w = num(item.w, size || TEXT.w);
     const h = num(item.h, size || TEXT.h);
-    shapes.push({ k: kind, x: num(item.x, 0), y: num(item.y, 0), w, h, ...(typeof item.color === 'string' ? { c: item.color } : {}) });
+    const own = kind === 'shape' && typeof item.shape === 'string' && item.shape.length <= 12 ? { s: item.shape } : {};
+    shapes.push({ k: kind, x: num(item.x, 0), y: num(item.y, 0), w, h, ...(typeof item.color === 'string' ? { c: item.color } : {}), ...own });
   }
   if (!shapes.length) return null;
   const minX = Math.min(...shapes.map((s) => s.x));
