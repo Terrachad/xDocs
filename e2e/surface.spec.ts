@@ -578,3 +578,56 @@ test('a resize keeps your place: the middle of the board stays in the middle at 
   await page.waitForTimeout(800);
   expect(await page.evaluate(() => scrollY)).toBe(0);
 });
+
+test('a frame moves by its rim as by its name, its name stays in reach under a sticky, and a press inside it passes through', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(page);
+  await page.keyboard.press('f');
+  await page.mouse.move(400, 300);
+  await page.mouse.down();
+  await page.mouse.move(800, 600, { steps: 6 });
+  await page.mouse.up();
+  await page.keyboard.type('Plan');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  const frame = page.locator('.world > .frame');
+  const at = async () => (await frame.boundingBox())!;
+  const drag = async (x: number, y: number, dx: number, dy: number) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 8 });
+    await page.mouse.up();
+    await page.keyboard.press('Escape');
+  };
+
+  // By its rim: the top edge, and the right one.
+  let box = await at();
+  await drag(box.x + box.width / 2, box.y, 60, 40);
+  let moved = await at();
+  expect(Math.round(moved.x - box.x)).toBeGreaterThan(40);
+  expect(Math.round(moved.y - box.y)).toBeGreaterThan(20);
+  box = moved;
+  await drag(box.x + box.width, box.y + box.height / 2, -50, 0);
+  moved = await at();
+  expect(Math.round(box.x - moved.x)).toBeGreaterThan(30);
+
+  // A press inside it is the board's: a box selection, not a move.
+  box = moved;
+  await drag(box.x + box.width / 2, box.y + box.height / 2, 30, 30);
+  expect((await at()).x).toBeCloseTo(box.x, 0);
+
+  // A sticky over its name: the name is still on top, and still moves the frame.
+  const label = (await page.locator('.world > .frame-label').boundingBox())!;
+  await page.keyboard.press('s');
+  await page.mouse.click(label.x + 20, label.y + label.height / 2);
+  await page.keyboard.type('Over');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  const top = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.className, { x: label.x + 12, y: label.y + label.height / 2 });
+  expect(top).toContain('frame-label');
+  box = await at();
+  await drag(label.x + 12, label.y + label.height / 2, 0, 80);
+  expect(Math.round((await at()).y - box.y)).toBeGreaterThan(50);
+});

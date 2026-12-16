@@ -1643,11 +1643,16 @@ function stackSpace(id) {
   const space = spaceData(id);
   if (!rt || !space) return;
   let z = STACK_FROM;
+  const set = (node) => {
+    if (node && node.style.zIndex !== String(z)) node.style.zIndex = String(z);
+  };
   const place = (item) => {
     const p = rt.els.get(item.id);
     if (!p) return;
     z += 1;
-    for (const node of [p.svg, p.el, p.label]) if (node && node.style.zIndex !== String(z)) node.style.zIndex = String(z);
+    set(p.svg);
+    set(p.el);
+    if (item.type !== 'section') set(p.label);
   };
   for (const item of space.items) if (item.type === 'section') place(item);
   if (id === ROOT) {
@@ -1656,6 +1661,12 @@ function stackSpace(id) {
     rt.world.style.setProperty('--card-z', String(z - 1));
   }
   for (const item of space.items) if (item.type !== 'section') place(item);
+  // Frames' names last: whatever lies over a frame, its name stays in sight and in reach.
+  for (const item of space.items) {
+    if (item.type !== 'section') continue;
+    z += 1;
+    set(rt.els.get(item.id)?.label);
+  }
 }
 
 /** Restacks a board once the current change is done, before anything is painted. */
@@ -1688,12 +1699,14 @@ function parts(spaceId, item) {
   if (p) return p;
   p = {};
   if (item.type === 'section') {
+    // The frame takes a press on its rim, never inside, where the board and what is on it stay in reach. Its name
+    // stands apart, above everything on the board (stackSpace), so a frame can always be taken by its name.
     p.el = element('div', 'frame');
-    const box = element('div', 'frame-box');
-    const label = element('div', 'frame-label');
-    label.dataset.edit = 'label';
-    p.el.append(box, label);
+    p.el.append(element('div', 'frame-box'), ...['top', 'right', 'bottom', 'left'].map((side) => element('div', `frame-edge is-${side}`)));
     rt.world.insertBefore(p.el, rt.marks);
+    p.label = element('div', 'frame-label');
+    p.label.dataset.edit = 'label';
+    rt.world.append(p.label);
   } else if (item.type === 'text') {
     p.el = element('div', 'note');
     p.el.dataset.edit = 'text';
@@ -1798,7 +1811,8 @@ function renderItem(spaceId, item) {
     p.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
     p.el.style.width = `${item.w}px`;
     p.el.style.height = `${item.h}px`;
-    setEditableText(p.el.querySelector('.frame-label'), item.label);
+    p.label.style.transform = `translate(${item.x}px, ${item.y}px) translateY(-100%)`;
+    setEditableText(p.label, item.label);
   } else if (item.type === 'text') {
     p.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
     p.el.style.setProperty('--fs', String(item.fs || 1));
@@ -1864,6 +1878,7 @@ function renderItem(spaceId, item) {
     for (const path of p.group.querySelectorAll('path')) path.setAttribute('d', d);
   }
   if (COLOURED.has(item.type)) setColour(item.type === 'shape' || item.type === 'ink' ? p.group : p.el, item.color);
+  if (item.type === 'section') setColour(p.label, item.color);
   for (const node of [p.el, p.group, p.label]) node?.classList.toggle('is-selected', Boolean(selected));
 }
 
@@ -3564,7 +3579,7 @@ function editItem(spaceId, item) {
   if (!p) return;
   clearSelection();
   const field = { section: 'label', text: 'text', sticky: 'text', shape: 'text', board: 'title', link: 'label' }[item.type];
-  const node = item.type === 'section' ? p.el.querySelector('.frame-label')
+  const node = item.type === 'section' ? p.label
     : item.type === 'sticky' || item.type === 'shape' ? p.el.firstChild
       : item.type === 'board' ? p.el.querySelector(':scope > .board-label')
         : item.type === 'link' ? p.label : p.el;

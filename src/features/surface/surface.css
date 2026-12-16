@@ -475,7 +475,7 @@ html.tool-select .note {
 .frame-label {
   position: absolute;
   left: 0;
-  bottom: 100%;
+  top: 0;
   padding-bottom: calc(var(--page-w) * 0.026);
   font-weight: 500;
   font-size: calc(var(--page-w) * 0.07);
@@ -488,6 +488,48 @@ html.tool-select .note {
 }
 
 html.tool-select .frame-label {
+  cursor: grab;
+}
+
+/* A frame's rim takes a press (to move or pick it) along a band a little wider than the line; inside, presses
+   go through to the board and to what is on it. */
+.frame-edge {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.frame-edge.is-top,
+.frame-edge.is-bottom {
+  left: calc(-6px / var(--z));
+  right: calc(-6px / var(--z));
+  height: calc(12px / var(--z));
+}
+
+.frame-edge.is-left,
+.frame-edge.is-right {
+  top: calc(-6px / var(--z));
+  bottom: calc(-6px / var(--z));
+  width: calc(12px / var(--z));
+}
+
+.frame-edge.is-top {
+  top: calc(-6px / var(--z));
+}
+
+.frame-edge.is-bottom {
+  bottom: calc(-6px / var(--z));
+}
+
+.frame-edge.is-left {
+  left: calc(-6px / var(--z));
+}
+
+.frame-edge.is-right {
+  right: calc(-6px / var(--z));
+}
+
+html.tool-select .frame-edge {
   cursor: grab;
 }
 
