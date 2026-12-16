@@ -237,7 +237,7 @@ test('an image the server turns down is not placed, and the board says so', asyn
   await page.route('**/api/surfaces/*/images', (route) => route.fulfill({ status: 503, body: '' }));
   await page.mouse.click(900, 450);
   const picked = page.waitForEvent('filechooser');
-  await page.keyboard.press('i');
+  await page.locator('.toolbar [data-tool="image"]').click();
   await (await picked).setFiles('e2e/fixtures/gradient.png');
   await expect(page.getByRole('status')).toHaveText("That image couldn't be uploaded. Try again in a moment.");
   await expect(page.locator('.world .image')).toHaveCount(0);
