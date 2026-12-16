@@ -11,7 +11,7 @@ import { blocksFromHtml, blocksFromText } from './paste';
 import { applyChanges, diff, flatten, isKnown, mergeRecord, unflatten } from './records';
 import { asRich, attrsForTyping, fromPlain, rangeHas, rangeValue, richLength, richText, safeHref, sliceRich } from './rich';
 import { colourFor, textChange } from './store';
-import { caretOnEdgeLine, caretRect, offsetAtPoint, offsetsIn, pointAt, renderRich, selectIn, showsRich } from './text-dom';
+import { caretOnEdgeLine, caretRect, offsetAtPoint, offsetsIn, pointAt, renderRich, richFromNode, selectIn, showsRich } from './text-dom';
 
 /**
  * @param {HTMLElement} host
@@ -1010,6 +1010,8 @@ function engineDoc(shared) {
   let fallback = null;
   data.cards = pages.map((page, i) => {
     if (data.cards[page.slug]) return data.cards[page.slug];
+    // A page someone else took away while this person reads it keeps its place until they are back on the board.
+    if (heldPages?.has(page.slug) && doc?.cards?.[i]) return { x: (doc.cards[i].x * CANON) / layout.W, y: (doc.cards[i].y * CANON) / layout.W };
     fallback = fallback || initialDoc();
     return { x: (fallback.cards[i].x * CANON) / layout.W, y: (fallback.cards[i].y * CANON) / layout.W };
   });
@@ -1045,7 +1047,36 @@ let unsubscribeStore = null;
 // Records this screen cannot draw (a newer version's, or a line to a page it does not have) are
 // never deleted by its commits.
 let parkedKeys = new Set();
-const owned = (key) => isKnown(key) && !parkedKeys.has(key);
+
+/**
+ * While someone reads a page, pages that came or went wait for the board: the open page is never taken down under
+ * them. Until then the page records (each page's place in the order) and every record of a page that came or went
+ * are left to whoever changed them, and everything else arrives and is written as usual.
+ */
+let heldPages = null;
+/** Words of texts someone else just deleted, as this screen showed them (store.onText), until the next redraw. */
+const droppedWords = new Map();
+const PAGE_PARTS = new Set(['block', 'row', 'col', 'card', 'mark']);
+const held = (key) => {
+  if (!heldPages) return false;
+  const [type, page] = key.split('/', 2);
+  return type === 'page' || (PAGE_PARTS.has(type) && heldPages.has(page));
+};
+const owned = (key) => isKnown(key) && !parkedKeys.has(key) && !held(key);
+let boardWait = 0;
+function waitForBoard() {
+  if (boardWait) return;
+  boardWait = window.setInterval(() => {
+    if (destroyed || (heldPages && mode !== 'board')) {
+      if (destroyed) window.clearInterval(boardWait);
+      return;
+    }
+    window.clearInterval(boardWait);
+    boardWait = 0;
+    remoteDirty = true;
+    scheduleSync();
+  }, MOTION.remoteSyncMs * 4);
+}
 
 function commit() {
   const now = flatten(recordsDoc(doc), syncedRecords);
@@ -1118,10 +1149,33 @@ function scheduleSync() {
     // Only pages coming or going count: a page's title and the line under it arrive as shared text.
     const outline = (list) => JSON.stringify(list.map((page) => page.slug));
     const pagesChanged = outline(nextPages) !== outline(pages);
-    // A page changing under someone who is reading waits until they are back on the board.
-    if (pagesChanged && mode !== 'board') {
-      scheduleSync();
+    // The page being read was deleted by someone else: the reader goes back to the board, with Restore.
+    const open = mode === 'reading' && focus >= 0 ? pages[focus] : null;
+    const openGone = Boolean(open && pagesChanged && !nextPages.some((page) => page.slug === open.slug));
+    // Pages coming or going under someone who is reading wait until they are back on the board; the rest arrives.
+    if (pagesChanged && mode !== 'board' && !openGone) {
+      const here = new Set(pages.map((page) => page.slug));
+      const there = new Set(nextPages.map((page) => page.slug));
+      heldPages = new Set([...here, ...there].filter((slug) => here.has(slug) !== there.has(slug)));
+      remoteDirty = false;
+      syncedRecords = new Map(storeRecords);
+      const bySlug = new Map(nextPages.map((page) => [page.slug, page]));
+      pages.forEach((page, i) => {
+        const next = bySlug.get(page.slug);
+        if (!next) return;
+        const changed = JSON.stringify(next.blocks) !== JSON.stringify(page.blocks) || next.title !== page.title;
+        pages[i] = next;
+        if (changed) fillSheet(i);
+      });
+      restore(engineDoc(shared));
+      waitForBoard();
       return;
+    }
+    heldPages = null;
+    const kept = openGone ? pageSnapshot(focus) : null;
+    if (openGone) {
+      leaveReading();
+      resetToRoot();
     }
     remoteDirty = false;
     syncedRecords = new Map(storeRecords);
@@ -1134,7 +1188,59 @@ function scheduleSync() {
       });
     }
     restore(engineDoc(shared));
+    droppedWords.clear();
+    if (kept) {
+      const names = [...new Set(peers.map((peer) => peer.name).filter(Boolean))];
+      say(`${names.length === 1 ? names[0] : 'Someone'} deleted this page`, { label: 'Restore', run: () => restorePage(kept) });
+    }
   }, MOTION.remoteSyncMs);
+}
+
+/**
+ * A page as this person last had it on their screen: its blocks, its place, its marks and every word in it, the
+ * words someone else's delete just took away included (droppedWords).
+ */
+function pageSnapshot(i) {
+  const page = pages[i];
+  const texts = {};
+  for (const el of sheetEls[i].querySelectorAll('[data-text]')) {
+    const key = textKey(page, el.dataset.text);
+    const words = droppedWords.get(key) ?? richFromNode(el);
+    if (richLength(words)) texts[key] = words;
+  }
+  const saved = recordsDoc(doc);
+  const marks = saved.pageMarks[page.slug];
+  return {
+    at: i,
+    page: { id: page.slug, title: page.title, meta: page.meta || '', blocks: JSON.parse(JSON.stringify(page.blocks)) },
+    card: saved.cards[page.slug],
+    // Boards placed between its paragraphs went with the page; the rest of its marks come back.
+    marks: marks && { ...marks, blocks: marks.blocks.filter((block) => saved.spaces[block.space]) },
+    texts,
+  };
+}
+
+/** Brings back a page someone else deleted, as this person had it, in one step that Undo takes back. */
+function restorePage(kept) {
+  if (viewOnly || pages.some((page) => page.slug === kept.page.id)) return;
+  store.group(() => {
+    editPages((next) => {
+      next.pages.splice(Math.min(kept.at, next.pages.length), 0, kept.page);
+      if (kept.card) next.cards[kept.page.id] = kept.card;
+      if (kept.marks) next.pageMarks[kept.page.id] = kept.marks;
+    });
+    for (const [key, words] of Object.entries(kept.texts)) {
+      const length = richLength(store.readRich(key));
+      if (length) store.editText(key, { index: 0, remove: length, insert: '' });
+      store.insertRich(key, 0, words);
+    }
+  });
+  // This screen's own writing never comes back to it: the page is drawn again with its words.
+  const i = pages.findIndex((page) => page.slug === kept.page.id);
+  if (i >= 0) {
+    fillSheet(i);
+    setLabel(i);
+  }
 }
 
 
@@ -1145,7 +1251,8 @@ const findItem = (spaceId, itemId) => spaceData(spaceId).items.find((item) => it
 function runtime(id) {
   if (spaces.has(id)) return spaces.get(id);
   let world = rootWorld;
-  let marks = rootWorld.querySelector('.marks');
+  // The board's own drawing layer, for what is being drawn, the marquee and other passing marks, over everything.
+  let marks = rootWorld.querySelector(':scope > .marks:not(.item-mark)');
   if (id !== ROOT) {
     world = element('div', 'world is-space');
     world.dataset.space = id;
@@ -1507,10 +1614,60 @@ function renderSpace(id) {
   for (const [itemId, parts] of rt.els) {
     if (live.has(itemId) || itemId.startsWith('preview')) continue;
     parts.el?.remove();
+    parts.svg?.remove();
     parts.group?.remove();
     parts.label?.remove();
     rt.els.delete(itemId);
   }
+  stackSpace(id);
+}
+
+/** Where a board's stack starts: page cards and their labels below it keep the stylesheet's own places. */
+const STACK_FROM = 10;
+
+/**
+ * One stacking order for a board, from its items' drawing order: sections at the back, then the page cards (on the
+ * surface's own board), then every other item, whatever its kind, so a shape can come in front of a sticky and an
+ * image in front of a drawing. Nothing is moved in the page: an embedded board never reloads and words being
+ * written keep their place; each item only takes its place in the stack. Front, back, undo and other people's
+ * changes all come through here.
+ */
+function stackSpace(id) {
+  const rt = spaces.get(id);
+  const space = spaceData(id);
+  if (!rt || !space) return;
+  let z = STACK_FROM;
+  const place = (item) => {
+    const p = rt.els.get(item.id);
+    if (!p) return;
+    z += 1;
+    for (const node of [p.svg, p.el, p.label]) if (node && node.style.zIndex !== String(z)) node.style.zIndex = String(z);
+  };
+  for (const item of space.items) if (item.type === 'section') place(item);
+  if (id === ROOT) {
+    // The page cards, and one place above them for a card being dragged.
+    z += 2;
+    rt.world.style.setProperty('--card-z', String(z - 1));
+  }
+  for (const item of space.items) if (item.type !== 'section') place(item);
+}
+
+/** Restacks a board once the current change is done, before anything is painted. */
+const restacking = new Set();
+function restackSoon(id) {
+  if (restacking.has(id)) return;
+  restacking.add(id);
+  queueMicrotask(() => {
+    restacking.delete(id);
+    stackSpace(id);
+  });
+}
+
+/** A shape's outline, a line or a drawing: its own small drawing layer, so it can stand anywhere in the stack. */
+function markLayer(rt, p) {
+  p.svg = svgElement('svg', { class: 'marks item-mark', width: '1', height: '1', 'aria-hidden': 'true' });
+  p.svg.append(p.group);
+  rt.world.append(p.svg);
 }
 
 function placeCard(i) {
@@ -1543,7 +1700,7 @@ function parts(spaceId, item) {
   } else if (item.type === 'shape') {
     p.group = svgElement('g', { class: 'shape' });
     p.group.append(svgElement('path', { class: 'outline' }), svgElement('path', { class: 'hit fill' }));
-    rt.marks.append(p.group);
+    markLayer(rt, p);
     p.el = element('div', 'shape-text');
     p.el.append(element('div', 'shape-text-inner'));
     p.el.firstChild.dataset.edit = 'text';
@@ -1589,14 +1746,14 @@ function parts(spaceId, item) {
   } else if (item.type === 'link') {
     p.group = svgElement('g', { class: 'link' });
     p.group.append(svgElement('path', { class: 'line' }), svgElement('path', { class: 'head' }), svgElement('path', { class: 'hit' }));
-    rt.marks.append(p.group);
+    markLayer(rt, p);
     p.label = element('div', 'link-label');
     p.label.dataset.edit = 'label';
     rt.world.append(p.label);
   } else if (item.type === 'ink') {
     p.group = svgElement('g', { class: inkClass(item, 'ink') });
     p.group.append(svgElement('path', { class: 'stroke' }), svgElement('path', { class: 'hit' }));
-    rt.marks.append(p.group);
+    markLayer(rt, p);
   }
   for (const node of [p.el, p.group, p.label]) {
     if (!node) continue;
@@ -1608,6 +1765,7 @@ function parts(spaceId, item) {
     p.group.setAttribute('data-space', spaceId);
   }
   rt.els.set(item.id, p);
+  restackSoon(spaceId);
   return p;
 }
 
@@ -4441,17 +4599,7 @@ function reorder(toFront) {
   const picked = space.items.filter((it) => chosen.has(it.id));
   const rest = space.items.filter((it) => !chosen.has(it.id));
   space.items = toFront ? [...rest, ...picked] : [...picked, ...rest];
-  const rt = runtime(activeId);
-  for (const it of toFront ? picked : [...picked].reverse()) {
-    const p = rt.els.get(it.id);
-    if (!p) continue;
-    for (const node of [p.group, p.el, p.label]) {
-      if (!node) continue;
-      const parent = node.parentNode;
-      if (toFront) parent.append(node);
-      else parent.insertBefore(node, parent.firstChild);
-    }
-  }
+  stackSpace(activeId);
   commit();
 }
 
@@ -8718,6 +8866,11 @@ const unsubscribeTexts = store.onText((key, text, changes) => {
   const id = key.slice(cut + 1);
   const el = textElementOf(i, id);
   if (!el) return;
+  // A text someone else's delete took away: its words on this screen are kept a moment, for Restore.
+  if (changes === null && !richLength(store.readRich(key))) {
+    const words = richFromNode(el);
+    if (richLength(words)) droppedWords.set(key, words);
+  }
   // Someone else's words land around the caret, never in the middle of a word being composed here.
   if (!(composing && el === document.activeElement)) settle(el, key, changes);
   if (id === 'title') {

@@ -561,3 +561,122 @@ test('cut off, the note says edits are kept on this device, and leaving the tab 
   await owner.context().setOffline(false);
   await expect(note).toBeHidden({ timeout: 15_000 });
 });
+
+test('bring to front puts a shape over a sticky for everyone, and undo puts it back', async ({ browser }) => {
+  const owner = await account(browser, 'Ada');
+  await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(owner);
+  const link = await shareLink(owner, 'Can edit');
+  const other = await account(browser, 'Bea');
+  await other.goto(link);
+  await ready(other);
+
+  // A shape, then a sticky over part of it: the sticky, made later, is in front.
+  await owner.keyboard.press('r');
+  await owner.mouse.move(560, 280);
+  await owner.mouse.down();
+  await owner.mouse.move(760, 480, { steps: 6 });
+  await owner.mouse.up();
+  await owner.keyboard.press('Escape');
+  await owner.keyboard.press('s');
+  await owner.mouse.click(720, 440);
+  await owner.keyboard.type('On top');
+  await owner.keyboard.press('Escape');
+  await owner.keyboard.press('Escape');
+  const order = (page: Page) =>
+    page.evaluate(() => {
+      const z = (node: Element | null | undefined) => Number(node ? getComputedStyle(node).zIndex : NaN);
+      const sticky = document.querySelector('.world > .sticky');
+      const shape = document.querySelector('.world > .item-mark .shape')?.closest('svg');
+      return z(shape) > z(sticky) ? 'shape in front' : 'sticky in front';
+    });
+  await expect.poll(() => order(owner)).toBe('sticky in front');
+  await expect(other.locator('.world > .sticky')).toHaveText(['On top']);
+  await expect.poll(() => order(other)).toBe('sticky in front');
+
+  await owner.mouse.click(580, 300);
+  await owner.getByRole('button', { name: 'Bring to front' }).click();
+  await expect.poll(() => order(owner)).toBe('shape in front');
+  await expect.poll(() => order(other)).toBe('shape in front');
+  // Where they overlap, the shape is what a press now reaches.
+  expect(await owner.evaluate(() => document.elementFromPoint(720, 440)?.closest('[data-item]')?.classList.contains('shape'))).toBe(true);
+
+  await owner.keyboard.press('Escape');
+  await owner.keyboard.press('Control+z');
+  await expect.poll(() => order(owner)).toBe('sticky in front');
+  await expect.poll(() => order(other)).toBe('sticky in front');
+});
+
+test('someone reading a page still gets ticks while another person adds a page, and the new page waits for the board', async ({ browser }) => {
+  const owner = await account(browser, 'Ada');
+  await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: /^Brainstorm/ }).click();
+  await ready(owner);
+  const link = await shareLink(owner, 'Can edit');
+  const other = await account(browser, 'Bea');
+  await other.goto(link);
+  await ready(other);
+  await other.locator('.card').click();
+  await reading(other);
+
+  await owner.mouse.click(700, 120);
+  await owner.keyboard.press('n');
+  await expect(owner.locator('.card')).toHaveCount(2);
+  await owner.keyboard.press('Escape');
+  await owner.getByRole('link', { name: 'Open Faster first ten minutes' }).click();
+  await reading(owner);
+  const todos = (page: Page) => page.locator('.card.is-open .li.is-todo');
+  await todos(owner).first().locator('.check').click();
+  await expect(todos(owner).first()).toHaveClass(/is-done/);
+
+  // Still reading, Bea gets the tick, and her own reaches Ada; the new page is not taken down around her.
+  await expect(todos(other).first()).toHaveClass(/is-done/);
+  await expect(other.locator('html')).toHaveClass(/is-reading-page/);
+  await todos(other).nth(1).locator('.check').click();
+  await expect(todos(owner).nth(1)).toHaveClass(/is-done/);
+
+  // Back on the board, the new page is there for her, and nothing she wrote took it away from Ada.
+  await other.keyboard.press('Escape');
+  await other.keyboard.press('Escape');
+  await other.waitForFunction(() => !document.documentElement.classList.contains('is-reading-page'));
+  await expect(other.locator('.card')).toHaveCount(2);
+  await expect(owner.locator('.card')).toHaveCount(2);
+});
+
+test('a page deleted while someone writes in it sends them to the board, and Restore brings it back with their words', async ({ browser }) => {
+  const owner = await account(browser, 'Ada');
+  await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: /^Project plan/ }).click();
+  await ready(owner);
+  const link = await shareLink(owner, 'Can edit');
+  const other = await account(browser, 'Bea');
+  await other.goto(link);
+  await ready(other);
+  await owner.locator('.card').click();
+  await reading(owner);
+  const line = (page: Page) => page.locator('.card.is-open .sheet > .meta');
+  await line(owner).click();
+  await owner.keyboard.press('End');
+  await owner.keyboard.type(', kept by Ada');
+
+  await other.locator('.card').click();
+  await reading(other);
+  await expect(line(other)).toContainText('kept by Ada');
+  await other.getByRole('button', { name: 'More', exact: true }).click();
+  await other.getByRole('menu', { name: 'Page' }).getByRole('menuitem', { name: 'Delete page' }).click();
+  await other.getByRole('dialog').getByRole('button', { name: 'Delete page' }).click();
+
+  await owner.waitForFunction(() => !document.documentElement.classList.contains('is-reading-page'));
+  await expect(owner.getByRole('status')).toContainText('Bea deleted this page');
+  await expect(owner.locator('.card')).toHaveCount(0);
+  await owner.getByRole('button', { name: 'Restore' }).click();
+  await expect(owner.locator('.card')).toHaveCount(1);
+  await expect(other.locator('.card')).toHaveCount(1);
+  await owner.locator('.card').click();
+  await reading(owner);
+  await expect(line(owner)).toHaveText('March to April, kept by Ada');
+  await other.locator('.card').click();
+  await reading(other);
+  await expect(line(other)).toHaveText('March to April, kept by Ada');
+});

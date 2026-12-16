@@ -228,13 +228,18 @@ html:not(.tool-select) .viewport.is-reading .sheet {
   touch-action: none;
 }
 
+/*
+ * A board's stack (engine.js stackSpace): sections, then page cards at --card-z, then every other item in its
+ * drawing order, each with its own z-index. Above them all: a page open on the board, what is being drawn, then
+ * the handles.
+ */
 .card,
 .label {
-  z-index: 1;
+  z-index: var(--card-z, 1);
 }
 
 .card.is-open {
-  z-index: 5;
+  z-index: 2000000000;
 }
 
 html.tool-select .card[href] {
@@ -243,11 +248,15 @@ html.tool-select .card[href] {
 
 .card.is-dragging {
   cursor: grabbing;
-  z-index: 2;
+  z-index: calc(var(--card-z, 1) + 1);
 }
 
 .marks {
-  z-index: 3;
+  z-index: 2000000001;
+}
+
+.marks.item-mark {
+  z-index: 11;
 }
 
 .note {
@@ -1194,7 +1203,7 @@ html.is-vivid .page-sticky-text:empty::before {
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 6;
+  z-index: 2000000002;
   box-sizing: border-box;
   width: calc(11px / var(--z));
   height: calc(11px / var(--z));
@@ -1247,7 +1256,7 @@ html.is-vivid .page-sticky-text:empty::before {
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 6;
+  z-index: 2000000002;
 }
 
 .connect-dot {
@@ -1275,7 +1284,7 @@ html.is-vivid .page-sticky-text:empty::before {
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 6;
+  z-index: 2000000002;
 }
 
 .link-handle {
