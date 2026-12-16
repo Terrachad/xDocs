@@ -81,6 +81,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
   const [failed, setFailed] = useState<false | 'offline' | Lost>(false);
   const [sharing, setSharing] = useState(false);
   const [cutOff, setCutOff] = useState(false);
+  const [keepsCopy, setKeepsCopy] = useState(false);
 
   useEffect(() => {
     const html = document.documentElement;
@@ -114,14 +115,19 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
     window.addEventListener('pagehide', sendPreview);
 
     (async () => {
-      const open = async (surfaceId: string) => {
-        if (!live) return { store: localStore(surfaceId), leave: () => {}, onConnection: () => () => {} };
-        return openRoom(surfaceId, (why) => {
-          if (cancelled) return;
-          // Opened again, the page brings the tools the new access allows (and its note, for a viewer).
-          if (why === 'changed') window.location.reload();
-          else setFailed(why);
-        });
+      // keep: this browser keeps a copy, for edits made while cut off; not for an original read once to copy it.
+      const open = async (surfaceId: string, keep = true) => {
+        if (!live) return { store: localStore(surfaceId), leave: () => {}, onConnection: () => () => {}, keepsCopy: false };
+        return openRoom(
+          surfaceId,
+          (why) => {
+            if (cancelled) return;
+            // Opened again, the page brings the tools the new access allows (and its note, for a viewer).
+            if (why === 'changed') window.location.reload();
+            else setFailed(why);
+          },
+          { keep },
+        );
       };
       const opened = await open(id);
       if (cancelled) {
@@ -131,17 +137,25 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
       }
       store = opened.store;
       leave = opened.leave;
+      setKeepsCopy(opened.keepsCopy);
       const identity = callOrigins ? window.sessionStorage.getItem(CALL_IDENTITY_KEY) : null;
       if (identity) store.setCallIdentity(identity);
       // A short drop (a note being renewed, a network hiccup) passes unseen; a longer one is said.
+      // Counted from the first moment without a connection: the tries to make it again do not start it over.
       stopListening = opened.onConnection((connected) => {
-        window.clearTimeout(cutOffTimer);
-        if (connected) setCutOff(false);
-        else cutOffTimer = window.setTimeout(() => !cancelled && setCutOff(true), 2500);
+        if (connected) {
+          window.clearTimeout(cutOffTimer);
+          cutOffTimer = 0;
+          setCutOff(false);
+        } else
+          cutOffTimer ||= window.setTimeout(() => {
+            cutOffTimer = 0;
+            if (!cancelled) setCutOff(true);
+          }, 2500);
       });
       if (copyFrom && !store.records().size) {
         // A fresh copy: everything on the original goes in as this surface's first content, under its new name.
-        const source = await open(copyFrom);
+        const source = await open(copyFrom, false);
         // Images live with their surface: the copy points at its own copies of them (made by the server).
         const images = new RegExp(`/api/surfaces/${copyFrom}/images/`, 'g');
         const records = new Map([...source.store.records()].map(([key, value]) => [key, JSON.parse(JSON.stringify(value).replace(images, `/api/surfaces/${id}/images/`)) as Json]));
@@ -233,13 +247,14 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
     };
   }, [callOrigins]);
 
-  // Edits made while cut off live only in this tab until the connection is back: leaving would lose them.
+  // Edits made while cut off live only in this tab until the connection is back, unless this browser keeps a
+  // copy of the surface: without one, leaving would lose them.
   useEffect(() => {
-    if (!cutOff) return;
+    if (!cutOff || keepsCopy) return;
     const hold = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener('beforeunload', hold);
     return () => window.removeEventListener('beforeunload', hold);
-  }, [cutOff]);
+  }, [cutOff, keepsCopy]);
 
   if (failed) {
     return (
@@ -253,7 +268,9 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
       <div ref={host} className="surface-host" />
       {cutOff && (
         <p className="surface-offline" role="status">
-          Connection lost. Keep this tab open: your changes go through when it is back.
+          {keepsCopy
+            ? 'Connection lost. Your changes are kept on this device and go through once it is back.'
+            : 'Connection lost. Keep this tab open: your changes go through when it is back.'}
         </p>
       )}
       {canShare && <ShareDialog surfaceId={id} open={sharing} onClose={() => setSharing(false)} callStart={callStart} />}

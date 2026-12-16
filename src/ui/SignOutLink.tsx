@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { authClient } from '@/lib/auth-client';
+import { forgetCopies } from '@/lib/device-copies';
 
 /** Sign out, as a quiet link in the top row or a plain button on the account page. */
 export function SignOutLink({ className = 'link-quiet', label = 'Sign out' }: { className?: string; label?: string }) {
@@ -12,6 +13,8 @@ export function SignOutLink({ className = 'link-quiet', label = 'Sign out' }: { 
       className={className}
       onClick={async () => {
         await authClient.signOut();
+        // The surfaces kept in this browser for edits made while cut off go with the person.
+        await forgetCopies();
         router.replace('/sign-in');
         router.refresh();
       }}

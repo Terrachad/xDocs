@@ -2,6 +2,9 @@
 // connection, which reconnects by itself. When the server ends a note, a new one is fetched; when the
 // surface is gone, or access was taken away or changed, the surface is told.
 //
+// Someone who may write keeps a copy of the surface in this browser (IndexedDB), opened before the connection:
+// edits made while cut off outlive a reload or a closed tab, and go to the room on the next connection.
+//
 // A room on the server is billed for every second it is awake, so an open tab that nobody is using sends
 // nothing that would wake it. The library's own clocks are stopped: it would renew this tab's presence every
 // 15 seconds and drop a connection that heard nothing for 30. Presence instead lasts as long as the
@@ -10,8 +13,10 @@
 
 import * as encoding from 'lib0/encoding';
 import * as awarenessProtocol from 'y-protocols/awareness';
+import { IndexeddbPersistence } from 'y-indexeddb';
 import { WebsocketProvider } from 'y-websocket';
 import * as Y from 'yjs';
+import { copyName, forgetCopy } from '@/lib/device-copies';
 import { CLOSE_OUTDATED, SYNC_VERSION } from '@/lib/sync-token';
 import { yjsStore, type SurfaceStore } from './store';
 
@@ -33,15 +38,34 @@ const PONG_WITHIN_MS = 20_000;
 /** Waits between tries for a new note while the app cannot be reached. */
 const RENEW_FIRST_MS = 3_000;
 const RENEW_MOST_MS = 60_000;
+/** How long this browser's copy may take to open; past it, the surface opens without one. */
+const COPY_WAIT_MS = 1500;
 
 /** Why a room is given up: the surface was deleted, access was taken away or changed, or the code is old. */
 export type Lost = 'deleted' | 'no-access' | 'changed' | 'outdated';
 
-async function note(surfaceId: string): Promise<{ url: string; token: string; access: string }> {
+type Note = { url: string; token: string; access: string; user: string };
+
+const writes = (access: string) => access === 'owner' || access === 'edit';
+
+async function note(surfaceId: string): Promise<Note> {
   const response = await fetch(`/api/surfaces/${encodeURIComponent(surfaceId)}/sync`, { cache: 'no-store' });
   if (response.status === 403 || response.status === 401) throw Object.assign(new Error('no access'), { lost: 'no-access' as Lost });
   if (!response.ok) throw new Error('offline');
   return response.json();
+}
+
+/** This browser's copy of the surface, with what it held already put into the document; null where none can be kept. */
+async function keepCopy(name: string, doc: Y.Doc): Promise<IndexeddbPersistence | null> {
+  if (typeof indexedDB === 'undefined') return null;
+  const copy = new IndexeddbPersistence(name, doc);
+  const opened = await Promise.race([
+    copy.whenSynced.then(() => true),
+    new Promise<false>((resolve) => window.setTimeout(() => resolve(false), COPY_WAIT_MS)),
+  ]);
+  if (opened) return copy;
+  await copy.destroy().catch(() => {});
+  return null;
 }
 
 type HeardSocket = WebSocket & { lastHeard: number };
@@ -68,13 +92,24 @@ function heardSocket(): typeof WebSocket {
 export type Room = {
   store: SurfaceStore;
   leave: () => void;
+  /** Whether edits are kept in this browser while cut off, so leaving the tab loses none. */
+  keepsCopy: boolean;
   /** Hears whether the connection to the sync server is up; edits made meanwhile wait in this tab. */
   onConnection: (listener: (connected: boolean) => void) => () => void;
 };
 
-export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = () => {}): Promise<Room> {
+/** `keep` is false for a surface opened only to be read once, as the original of a copy. */
+export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = () => {}, { keep = true } = {}): Promise<Room> {
   const first = await note(surfaceId);
   const doc = new Y.Doc();
+  const name = copyName(first.user, surfaceId);
+  const copy = keep && writes(first.access) ? await keepCopy(name, doc) : null;
+  // A copy that should no longer be here: the surface is gone, or its person may no longer write.
+  const forget = async () => {
+    if (!copy) return;
+    await copy.destroy().catch(() => {});
+    await forgetCopy(name);
+  };
   // Tabs in one browser meet on the server like anyone else, so what is tested is what people get.
   // The note goes as a WebSocket subprotocol, so it never shows in an address or a request log. The version
   // lets the server turn away tabs still running older code.
@@ -152,6 +187,7 @@ export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = 
   // The room is gone for good: the surface is told, and so is the first sync if it is still waiting.
   let failFirst: ((why: Lost) => void) | null = null;
   const lose = (why: Lost) => {
+    if (why === 'deleted' || why === 'no-access') void forget();
     failFirst?.(why);
     onLost(why);
   };
@@ -161,10 +197,11 @@ export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = 
   let renewWait = RENEW_FIRST_MS;
   const renew = () => {
     note(surfaceId).then(
-      (next) => {
+      async (next) => {
         if (left) return;
         // The owner changed what this person may do: the surface is made again for the new access.
         if (next.access !== first.access) {
+          if (!writes(next.access)) await forget();
           lose('changed');
           return;
         }
@@ -225,6 +262,7 @@ export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = 
   return {
     store: yjsStore(doc, provider.awareness),
     leave,
+    keepsCopy: Boolean(copy),
     onConnection: (listener) => {
       connectionListeners.add(listener);
       return () => connectionListeners.delete(listener);

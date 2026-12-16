@@ -438,3 +438,51 @@ test('a pick stays picked while someone else changes the board, and goes only wh
   await expect(mine).toHaveCount(0);
   await expect(bar).toBeHidden();
 });
+
+test('edits made while cut off are kept in the browser: with the tab closed, they reach everyone on the next open', async ({ browser }) => {
+  const owner = await account(browser, 'Ada');
+  // The connection is cut by a route that takes what the tab sends and answers nothing, as a dead network does.
+  let cut = false;
+  const routed: { close: () => Promise<void> }[] = [];
+  await owner.routeWebSocket(/\/rooms\//, (socket) => {
+    if (cut) return;
+    const server = socket.connectToServer();
+    routed.push({ close: async () => (await Promise.all([socket.close(), server.close()]), undefined) });
+  });
+  await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(owner);
+  const surface = new URL(owner.url()).pathname;
+  const link = await shareLink(owner, 'Can edit');
+  const other = await account(browser, 'Bea');
+  await other.goto(link);
+  await ready(other);
+  await expect(other.locator('.here-tag')).toHaveText(['Ada']);
+
+  cut = true;
+  for (const socket of routed.splice(0)) await socket.close();
+  await expect(other.locator('.here-tag')).toHaveCount(0);
+  await owner.keyboard.press('s');
+  await owner.mouse.click(700, 420);
+  await owner.keyboard.type('Kept');
+  await owner.keyboard.press('Escape');
+  await expect(owner.locator('.world > .sticky')).toHaveText(['Kept']);
+  await owner.waitForTimeout(600);
+  const context = owner.context();
+  await owner.close();
+  await expect(other.locator('.world > .sticky')).toHaveCount(0);
+
+  const again = await context.newPage();
+  await again.goto(surface);
+  await ready(again);
+  await expect(again.locator('.world > .sticky')).toHaveText(['Kept']);
+  await expect(other.locator('.world > .sticky')).toHaveText(['Kept']);
+
+  // Signing out takes this browser's copies with it.
+  const copies = () => again.evaluate(async () => (await indexedDB.databases()).filter(({ name }) => name?.startsWith('xdocs-copy:')).length);
+  expect(await copies()).toBe(1);
+  await again.goto('/surfaces');
+  await again.getByRole('button', { name: 'Sign out' }).click();
+  await expect(again).toHaveURL('/sign-in');
+  expect(await copies()).toBe(0);
+});

@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { authClient } from '@/lib/auth-client';
 import { confirmAction } from '@/lib/confirm';
+import { forgetCopies } from '@/lib/device-copies';
 import { authErrorMessage, MIN_PASSWORD_LENGTH } from '@/lib/auth-rules';
 import { Band } from '@/ui/Band';
 import { PageFoot } from '@/ui/PageFoot';
@@ -118,6 +119,7 @@ export function Settings({ name, email, hasPassword }: { name: string; email: st
             if (!(await confirmAction({ title: 'Delete your account?', body: 'Every surface you own goes with it, for everyone it is shared with. This cannot be undone.', confirm: 'Delete account' }))) return null;
             const { error } = await authClient.deleteUser(hasPassword ? { password: confirm } : {});
             if (error) return { tone: 'error', text: error.code === 'INVALID_PASSWORD' ? 'The password is not right.' : error.code === 'SESSION_EXPIRED' ? 'Sign in again first, then delete the account.' : authErrorMessage(error) };
+            await forgetCopies();
             router.replace('/sign-in');
             router.refresh();
             return null;
