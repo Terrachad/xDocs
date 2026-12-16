@@ -8,9 +8,11 @@ import { applyRichEdit, asRich, formatRich, insertRich, richText, sameRich, type
 
 /** A pointer on a board, in the store's canonical units. */
 export type Cursor = { space: string; x: number; y: number };
+/** The part of a board someone has on their screen, in the board's own units: shared in a call, for following them. */
+export type View = { space: string; x: number; y: number; w: number; h: number };
 /** Someone else here now. Their colour is one of the board palette's names. */
 /** call: their id in a MeetSphere call, when the surface is open inside one; it ties their voice to their pointer. */
-export type Peer = { key: string; name: string; colour: string; cursor: Cursor | null; call: string | null };
+export type Peer = { key: string; name: string; colour: string; cursor: Cursor | null; call: string | null; view: View | null };
 
 const PEER_COLOURS = ['coral', 'sky', 'mint', 'lilac', 'tangerine', 'lemon'];
 
@@ -78,6 +80,8 @@ export interface SurfaceStore {
   setCursor(cursor: Cursor | null): void;
   /** This person's id in the call the surface is open in, for the others to match their voice to their pointer. */
   setCallIdentity(identity: string): void;
+  /** What of the board this person sees, in a call, so the others can follow them. */
+  setView(view: View | null): void;
   /** Everyone else here, now and whenever that changes. */
   onPeers(listener: (peers: Peer[]) => void): () => void;
   /** Tells everyone else here that the comments changed, so they fetch them again. */
@@ -293,6 +297,7 @@ export function localStore(surfaceId: string): SurfaceStore {
     // Nobody else can be here without live sync.
     setCursor() {},
     setCallIdentity() {},
+    setView() {},
     onPeers: () => () => {},
     // Other tabs of this browser hear about new comments through storage.
     signalComments() {
@@ -322,6 +327,8 @@ const LOCAL = Symbol('local');
 const SEED = Symbol('seed');
 /** Pointers move often; the room hears about them at most this often. */
 const CURSOR_EVERY_MS = 60;
+/** A view moves with every frame of a pan; the others need it only a few times a second. */
+const VIEW_EVERY_MS = 200;
 
 type Delta = { insert?: unknown; retain?: number; delete?: number; attributes?: Attrs }[];
 
@@ -413,6 +420,8 @@ export function yjsStore(doc: Y.Doc, awareness: Awareness): SurfaceStore {
 
   let cursorTimer: ReturnType<typeof setTimeout> | null = null;
   let nextCursor: Cursor | null = null;
+  let viewTimer: ReturnType<typeof setTimeout> | null = null;
+  let nextView: View | null = null;
   let commentsTick = 0;
 
   return {
@@ -513,19 +522,29 @@ export function yjsStore(doc: Y.Doc, awareness: Awareness): SurfaceStore {
     setCallIdentity(identity) {
       awareness.setLocalStateField('call', identity);
     },
+    setView(view) {
+      nextView = view;
+      if (viewTimer) return;
+      awareness.setLocalStateField('view', nextView);
+      viewTimer = setTimeout(() => {
+        viewTimer = null;
+        if (JSON.stringify(awareness.getLocalState()?.view ?? null) !== JSON.stringify(nextView)) awareness.setLocalStateField('view', nextView);
+      }, VIEW_EVERY_MS);
+    },
     onPeers(listener) {
       const send = () =>
         listener(
           [...awareness.getStates()]
             .filter(([client, state]) => client !== doc.clientID && state && (state as { user?: unknown }).user)
             .map(([client, state]) => {
-              const { user, cursor, call } = state as { user: { id: string; name: string }; cursor?: Cursor | null; call?: unknown };
+              const { user, cursor, call, view } = state as { user: { id: string; name: string }; cursor?: Cursor | null; call?: unknown; view?: View | null };
               return {
                 key: String(client),
                 name: user.name || 'Someone',
                 colour: colourFor(user.id),
                 cursor: cursor ?? null,
                 call: typeof call === 'string' ? call : null,
+                view: view ?? null,
               };
             }),
         );

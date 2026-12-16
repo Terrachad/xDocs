@@ -50,6 +50,8 @@ const MARK = {
 };
 
 const MOTION = {
+  // Following the speaker: each frame the view closes this share of the way to theirs, so it eases in and settles.
+  followEase: 0.16,
   pushInMs: 760,
   pullBackMs: 880,
   pushIn: cubicBezier(0.46, 0, 0.12, 1),
@@ -1161,6 +1163,7 @@ function applyCamera(id = activeId) {
   if (id === activeId && rt.dots) renderDots();
   if (id === activeId) zoomLevel.textContent = `${Math.round(z * 100)}%`;
   if (id === activeId && gridEverywhere) placeGuides();
+  if (id === activeId && inCall) sendView();
   if (id === activeId && !selectionBar.hidden) positionSelectionBar();
   if (id === activeId) renderPeers();
   for (const child of childSpaces(id)) {
@@ -2466,6 +2469,7 @@ listen(window,
     if (mode === 'reading' && !event.ctrlKey) return;
     event.preventDefault();
     if (mode === 'travel') return;
+    letGoOfSpeaker();
     if (event.ctrlKey) {
       const delta = event.deltaY * unit;
       if (mode === 'reading' && delta <= 0) return;
@@ -3708,6 +3712,7 @@ function onPointerDown(event) {
   const dot = event.target.closest('.connect-dot');
   const linkHandle = event.target.closest('.link-handle');
   if (spaceHeld || event.button === 1 || tool === 'hand') {
+    letGoOfSpeaker();
     gesture = { type: 'pan', start, origin: { ...runtime(activeId).camera }, moved: false };
   } else if (tool === 'select' && dot) {
     const from = JSON.parse(dot.parentElement.dataset.target);
@@ -4195,6 +4200,7 @@ function buildSelectionBar() {
   selectionBar.dataset.signature = full;
   selectionBar.replaceChildren();
   selectionBar.classList.toggle('is-docked', docked);
+  root.classList.toggle('pick-docked', docked);
   // Each kind of style is a strip: a wide screen shows them all in its bar, a phone one at a time in its row.
   const strips = {};
   const names = { rect: 'Rectangle', rounded: 'Rounded rectangle', ellipse: 'Ellipse', diamond: 'Diamond', triangle: 'Triangle', slant: 'Slanted' };
@@ -4279,7 +4285,18 @@ function buildSelectionBar() {
  * The phone's pick: one row in the dock's place, every button one line high. Done, then marks for what the pick
  * is for; Colour, Shape, Line, Size and More swap the row for their choices, with a mark to come back.
  */
-function buildDockedPick({ items, cards, strips, align, colourables }) {
+// A narrow row keeps Done, Colour, Delete and More; what it has no room for waits behind More, in this order.
+const PICK_DEMOTE_ORDER = ['write-up', 'duplicate', 'sheet:size', 'sheet:line', 'sheet:shape'];
+let pickDemoted = [];
+let pickDemotedFor = '';
+
+function buildDockedPick(parts) {
+  const { items, cards, strips, align, colourables } = parts;
+  const fitKey = `${JSON.stringify(selection ? selection.ids : [])}|${layout ? layout.vw : 0}`;
+  if (pickDemotedFor !== fitKey) {
+    pickDemoted = [];
+    pickDemotedFor = fitKey;
+  }
   const row = element('div', 'bar-row');
   const more = [];
   if (items.length) {
@@ -4305,11 +4322,19 @@ function buildDockedPick({ items, cards, strips, align, colourables }) {
     row.append(done);
     if (items.length) {
       if (strips.colour) row.append(sheetToggle('colour', 'style', 'Colour', colourValue(colourables[0].color)));
-      if (strips.shape) row.append(sheetToggle('shape', 'shape-rounded', 'Shape'));
-      if (strips.line) row.append(sheetToggle('line', 'connector-curve', 'Line'));
-      if (strips.size) row.append(sheetToggle('size', 'text-m', 'Size'));
-      if (activeId === ROOT && items.some((it) => it.type === 'sticky')) row.append(rowButton('write-up', 'write-up', 'Write up'));
-      row.append(rowButton('duplicate', 'duplicate', 'Duplicate'), rowButton('remove', 'remove', 'Delete'));
+      const placed = [];
+      if (strips.shape) placed.push(sheetToggle('shape', 'shape-rounded', 'Shape'));
+      if (strips.line) placed.push(sheetToggle('line', 'connector-curve', 'Line'));
+      if (strips.size) placed.push(sheetToggle('size', 'text-m', 'Size'));
+      if (activeId === ROOT && items.some((it) => it.type === 'sticky')) placed.push(rowButton('write-up', 'write-up', 'Write up'));
+      placed.push(rowButton('duplicate', 'duplicate', 'Duplicate'));
+      for (const button of placed) {
+        if (pickDemoted.includes(button.dataset.action)) {
+          button.classList.add('has-words');
+          more.unshift(button);
+        } else row.append(button);
+      }
+      row.append(rowButton('remove', 'remove', 'Delete'));
       if (more.length) row.append(sheetToggle('more', 'more', 'More'));
     } else if (cards.length && !viewOnly) {
       if (cards.length === 1) row.append(rowButton('open', 'open', 'Open'), rowButton('rename', 'rename', 'Rename'));
@@ -4319,6 +4344,16 @@ function buildDockedPick({ items, cards, strips, align, colourables }) {
   }
   selectionBar.append(row);
   selectionBar.hidden = false;
+  // Too wide for its row: the next action in line goes behind More, and the row is made again.
+  if (!open && items.length && row.scrollWidth > row.clientWidth + 1) {
+    const next = PICK_DEMOTE_ORDER.find((action) => !pickDemoted.includes(action) && row.querySelector(`[data-action="${action}"]`));
+    if (next) {
+      pickDemoted.push(next);
+      selectionBar.replaceChildren();
+      buildDockedPick(parts);
+      return;
+    }
+  }
   closeToolSheet();
   positionSelectionBar();
   requestAnimationFrame(keepPickedInView);
@@ -4821,6 +4856,7 @@ function animateCamera(target) {
 }
 
 function zoomAround(z) {
+  letGoOfSpeaker();
   const rt = runtime(activeId);
   const cx = layout.vw / 2;
   const cy = layout.vh / 2;
@@ -4830,6 +4866,7 @@ function zoomAround(z) {
 }
 
 function fitView() {
+  letGoOfSpeaker();
   animateCamera(activeId === ROOT ? fitCamera(spaceBounds(ROOT)) : boardCamera(activeId));
 }
 
@@ -5356,10 +5393,77 @@ function renderHere() {
   hereRow.hidden = !peers.length;
 }
 
+// ---- Following the speaker, in a call ------------------------------------------------------------
+// In a call each screen shares what of the board it has in view. Follow the speaker eases this view to the
+// speaker's, as the call names them (held through pauses, so the board and the call's big frame change speaker
+// together); without a view from them the board stays where it is. A pan or zoom of one's own lets go, with a note.
+let followSpeaker = false;
+let callSpeaker = null;
+let followTarget = null;
+let followFrame = 0;
+
+function sendView() {
+  if (!layout || mode !== 'board') return;
+  const { x, y, z } = runtime(activeId).camera;
+  const k = CANON / layout.W;
+  const r = (v) => Math.round(v * 10) / 10;
+  store.setView({ space: activeId, x: r((-x / z) * k), y: r((-y / z) * k), w: r((layout.vw / z) * k), h: r((layout.vh / z) * k) });
+}
+
+function followNow() {
+  if (!followSpeaker || mode !== 'board' || !layout) return;
+  const peer = callSpeaker ? peers.find((entry) => entry.call === callSpeaker) : null;
+  const view = peer && peer.view;
+  if (!view) return;
+  if (view.space !== activeId) {
+    // Into a board inside this one, where the speaker went; back out is theirs to show.
+    if (activeId === ROOT && doc.spaces[view.space]) openLocation({ space: view.space });
+    return;
+  }
+  const k = layout.W / CANON;
+  followTarget = fitCamera({ x: view.x * k, y: view.y * k, w: view.w * k, h: view.h * k }, BOARD.maxZoom);
+  if (!followFrame) followFrame = requestAnimationFrame(stepFollow);
+}
+
+function stepFollow() {
+  followFrame = 0;
+  if (!followSpeaker || !followTarget || mode !== 'board') return;
+  const rt = runtime(activeId);
+  const c = rt.camera;
+  const t = followTarget;
+  const ease = MOTION.followEase;
+  const next = { x: c.x + (t.x - c.x) * ease, y: c.y + (t.y - c.y) * ease, z: c.z + (t.z - c.z) * ease };
+  const settled = Math.abs(t.x - next.x) < 0.5 && Math.abs(t.y - next.y) < 0.5 && Math.abs(t.z - next.z) < 0.0005;
+  rt.camera = settled ? { ...t } : next;
+  applyCamera(activeId);
+  if (!settled) followFrame = requestAnimationFrame(stepFollow);
+}
+
+function chooseFollow(on) {
+  followSpeaker = on;
+  followTarget = null;
+  if (on) {
+    say(callSpeaker ? 'Following the speaker' : 'Following whoever speaks next');
+    followNow();
+  }
+}
+
+function letGoOfSpeaker() {
+  if (!followSpeaker) return;
+  chooseFollow(false);
+  say('Stopped following the speaker');
+}
+
+host.setCallSpeaker = (identity) => {
+  callSpeaker = typeof identity === 'string' && identity ? identity : null;
+  followNow();
+};
+
 const unsubscribePeers = store.onPeers((next) => {
   peers = next;
   renderPeers();
   renderHere();
+  followNow();
 });
 cleanups.push(unsubscribePeers);
 
@@ -7801,6 +7905,15 @@ function openPageMenu() {
   colour.dataset.action = 'colour';
   colour.append(element('span', 'name', inCall ? 'Colour, for everyone in the call' : 'Colour'));
   colour.insertAdjacentHTML('beforeend', '<span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>');
+  const follow = inCall && !reading ? element('button', 'choice colour-row') : null;
+  if (follow) {
+    follow.type = 'button';
+    follow.setAttribute('role', 'menuitemcheckbox');
+    follow.setAttribute('aria-checked', String(followSpeaker));
+    follow.dataset.action = 'follow';
+    follow.append(element('span', 'name', 'Follow the speaker'));
+    follow.insertAdjacentHTML('beforeend', '<span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>');
+  }
   pageMenu.setAttribute('aria-label', reading ? 'Page' : 'Board');
   pageMenu.replaceChildren(
     ...(reading ? [element('p', 'menu-note', `${words} ${words === 1 ? 'word' : 'words'} · ${Math.max(1, Math.round(words / WORDS_PER_MINUTE))} min read`)] : []),
@@ -7813,6 +7926,7 @@ function openPageMenu() {
       return item;
     }),
     element('hr', 'menu-rule'),
+    ...(follow ? [follow] : []),
     colour,
   );
   pageMenu.hidden = false;
@@ -7913,6 +8027,11 @@ pageMenu.addEventListener('click', async (event) => {
   // Colour turns at once and the menu stays, so the change shows with the switch still under the finger.
   if (action === 'colour') {
     chooseColour(!vivid);
+    return;
+  }
+  if (action === 'follow') {
+    chooseFollow(!followSpeaker);
+    item.setAttribute('aria-checked', String(followSpeaker));
     return;
   }
   const i = focus;
@@ -9180,6 +9299,7 @@ listen(window,
         if (mode === 'reading' && factor >= 1) return;
         if (!beginZoomGesture()) return;
         touch.started = true;
+        letGoOfSpeaker();
       }
       if (!zoomGesture) return;
       const id = zoomGesture.kind === 'page-out' ? ROOT : zoomGesture.kind === 'board-out' ? zoomGesture.leave.frame.child : activeId;
@@ -9197,6 +9317,7 @@ listen(window,
       const dx = t.clientX - touch.start.x;
       const dy = t.clientY - touch.start.y;
       if (!touch.moved && Math.hypot(dx, dy) < MOTION.dragThresholdPx) return;
+      if (!touch.moved) letGoOfSpeaker();
       if (touch.pressed) return;
       touch.moved = true;
       clearTimeout(touch.pressTimer);

@@ -93,3 +93,45 @@ test("someone live in the call shows as the call's point where their pointer is,
   // Named no more: after a moment, an ordinary pointer again.
   await expect(pointer).not.toHaveClass(/is-live/, { timeout: 4000 });
 });
+
+test('a board in a call follows the speaker when chosen, to what they have in view, and lets go at a move of its own', async ({ page, context }) => {
+  const frame = await inCall(page);
+  const address = frame.url();
+  const other = await context.newPage();
+  await other.setViewportSize({ width: 1100, height: 640 });
+  await other.addInitScript(() => window.sessionStorage.setItem('xdocs:call-identity', 'call-bea'));
+  await other.goto(address);
+  await other.waitForFunction(() => document.querySelector('.surface-host .viewport') && !document.documentElement.classList.contains('is-loading'));
+
+  // The middle of what each has in view, in the board's own pixels.
+  const centre = (where: Frame | Page) =>
+    where.evaluate(() => {
+      const found = (document.querySelector('.world') as HTMLElement).style.transform.match(/translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([-\d.]+)\)/)!;
+      const [x, y, z] = [Number(found[1]), Number(found[2]), Number(found[3])];
+      return { x: (innerWidth / 2 - x) / z, y: (innerHeight / 2 - y) / z };
+    });
+
+  await page.evaluate(() => (document.querySelector('iframe') as HTMLIFrameElement).contentWindow!.postMessage({ type: 'meetsphere:speaker', identity: 'call-bea' }, location.origin));
+  await frame.locator('.viewport').click({ position: { x: 1000, y: 140 } });
+  await frame.getByRole('button', { name: 'More', exact: true }).click();
+  const follow = frame.getByRole('menuitemcheckbox', { name: 'Follow the speaker' });
+  await follow.click();
+  await expect(follow).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+
+  // Bea moves her view well to the side; ours goes there too.
+  await other.keyboard.press('h');
+  await other.mouse.move(900, 320);
+  await other.mouse.down();
+  await other.mouse.move(250, 320, { steps: 12 });
+  await other.mouse.up();
+  const theirs = await centre(other);
+  await expect.poll(async () => Math.abs((await centre(frame)).x - theirs.x), { timeout: 8000 }).toBeLessThan(40);
+
+  // A move of our own lets go.
+  await page.mouse.move(600, 320);
+  await page.mouse.wheel(0, 200);
+  await expect(frame.getByRole('status')).toHaveText('Stopped following the speaker');
+  await frame.getByRole('button', { name: 'More', exact: true }).click();
+  await expect(frame.getByRole('menuitemcheckbox', { name: 'Follow the speaker' })).toHaveAttribute('aria-checked', 'false');
+});

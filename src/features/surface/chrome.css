@@ -511,9 +511,14 @@ html.has-dock .history {
 /* A phone's pick: its actions take the dock's place, at the dock's height, so the board keeps all the room it
    had and nothing rises under a finger. Done gives the tools back. The styles and the rarer actions open in a
    sheet above the row, on the same panel. */
-html.kind-phone .dock-stack:has(.selection-bar:not([hidden])) .toolbar,
-html.kind-phone:has(.selection-bar:not([hidden])) .tool-tray {
+html.pick-docked .dock-stack:has(.selection-bar:not([hidden])) .toolbar,
+html.pick-docked:has(.selection-bar:not([hidden])) .tool-tray {
   display: none;
+}
+
+/* The docked pick spans its line, on a phone and on one held sideways alike. */
+html.pick-docked .dock-stack:has(.selection-bar:not([hidden])) {
+  align-items: stretch;
 }
 
 .selection-bar.is-docked {

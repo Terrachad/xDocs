@@ -464,3 +464,26 @@ test('a FigJam link shows the board live, double-click works in it, and a copied
   await expect(stickies(page)).toHaveCount(0);
   await expect(card).toHaveCount(1);
 });
+
+test("a pick's actions fit a phone's row at 280 px and on a phone held sideways, Delete always in reach", async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: /^Project plan/ }).click();
+  await ready(page);
+  for (const { width, height } of [{ width: 280, height: 653 }, { width: 844, height: 390 }]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(600);
+    await stickies(page).first().click();
+    const bar = page.locator('.selection-bar.is-docked');
+    await expect(bar).toBeVisible();
+    await expect(page.locator('.toolbar')).toBeHidden();
+    for (const action of ['done', 'remove']) {
+      const box = (await bar.locator(`[data-action="${action}"]`).boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+    const row = bar.locator('.bar-row');
+    expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await bar.locator('[data-action="done"]').click();
+  }
+});

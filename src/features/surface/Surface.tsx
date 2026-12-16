@@ -203,7 +203,12 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
     };
     const onMessage = (event: MessageEvent) => {
       if (event.source !== window.parent || !origins.includes(event.origin)) return;
-      const data = event.data as { type?: unknown; levels?: unknown };
+      const data = event.data as { type?: unknown; levels?: unknown; identity?: unknown };
+      // Who is speaking, as the call holds it: the board follows them when the person here chose to.
+      if (data?.type === 'meetsphere:speaker') {
+        (host.current as (HTMLElement & { setCallSpeaker?: (identity: string | null) => void }) | null)?.setCallSpeaker?.(typeof data.identity === 'string' ? data.identity : null);
+        return;
+      }
       if (data?.type !== 'meetsphere:voices' || !data.levels || typeof data.levels !== 'object') return;
       const levels = data.levels as Record<string, unknown>;
       const now = Date.now();
