@@ -712,3 +712,21 @@ test("Delete row from a table menu opened before someone else's change takes the
     await expect(milestones(page)).not.toContainText(doomed);
   }
 });
+
+test('a session that ends while a surface is open says to sign in again, not that access has gone', async ({ browser }) => {
+  const owner = await account(browser, 'Ada');
+  const routed: { close: () => Promise<void> }[] = [];
+  await owner.routeWebSocket(/\/rooms\//, (socket) => {
+    const server = socket.connectToServer();
+    routed.push({ close: async () => (await Promise.all([socket.close({ code: 4401, reason: 'expired' }), server.close()]), undefined) });
+  });
+  await owner.getByRole('button', { name: 'New surface' }).click();
+  await owner.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(owner);
+  const surface = new URL(owner.url()).pathname;
+  // Signed out elsewhere: the next note the tab asks for is refused as signed out.
+  await owner.context().clearCookies();
+  for (const socket of routed.splice(0)) await socket.close();
+  await expect(owner.locator('.surface-failed')).toContainText('You were signed out. Sign in again to carry on.');
+  await expect(owner.locator('.surface-failed').getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', `/sign-in?next=${encodeURIComponent(surface)}`);
+});

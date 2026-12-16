@@ -320,6 +320,10 @@ test('the + beside a block opens the grouped chooser, inserts after that block, 
 test('on a page a letter typed away from the words does nothing; a tool takes Alt with its letter', async ({ page }) => {
   const sheet = await openNewPage(page);
   await page.keyboard.type('Words');
+  // In the words, Alt with a letter is the keyboard's own (a Mac types characters with it): no tool changes.
+  await page.keyboard.press('Alt+KeyS');
+  await page.keyboard.press('Alt+KeyE');
+  await expect(page.locator('.toolbar button[data-tool="select"]')).toHaveAttribute('aria-pressed', 'true');
   // Out of the words: Escape leaves them, with the paragraph still the one in hand.
   await page.keyboard.press('Escape');
   await page.keyboard.press('b');

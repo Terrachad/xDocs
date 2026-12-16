@@ -82,6 +82,14 @@ test('the page menu counts words, exports Markdown, copies the page and deletes 
   await page.keyboard.press('Escape');
   await expect(page.locator('.card.is-open .page-ink')).toHaveCount(1);
   await expect(page.locator('.card.is-open .page-sticky')).toHaveText('Side note');
+  await page.locator('.card.is-open .sheet .li.is-bullet').click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Alt+KeyB');
+  await page.keyboard.type('Sketches');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.card.is-open .board-block')).toHaveCount(1);
+  const boardOf = () => page.evaluate(() => (document.querySelector('.card.is-open .board-block') as HTMLElement).dataset.id);
+  const originalBoard = await boardOf();
 
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await menu.getByRole('menuitem', { name: 'Duplicate page' }).click();
@@ -93,6 +101,10 @@ test('the page menu counts words, exports Markdown, copies the page and deletes 
   await expect(page.locator('.card.is-open .sheet .li.is-bullet')).toHaveText('an item');
   await expect(page.locator('.card.is-open .page-ink')).toHaveCount(1);
   await expect(page.locator('.card.is-open .page-sticky')).toHaveText('Side note');
+  // The copy's board is a board of its own, under the same name.
+  await expect(page.locator('.card.is-open .board-block')).toHaveCount(1);
+  await expect(page.locator('.card.is-open .board-block-title')).toHaveText('Sketches');
+  expect(await boardOf()).not.toBe(originalBoard);
 
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await menu.getByRole('menuitem', { name: 'Delete page' }).click();

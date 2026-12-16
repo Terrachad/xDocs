@@ -352,6 +352,9 @@ let activeId = ROOT;
 let mode = 'board';
 let focus = -1;
 let pageScroll = 0;
+// Reading, the words at the top of the screen and where they stood (noteReadingTop), for a resize to keep.
+let readingTop = null;
+let readingTopFrame = 0;
 let nav = [];
 let tool = 'select';
 let shapeKind = 'rect';
@@ -1136,7 +1139,7 @@ const writingOnPage = () => {
 };
 // A word being composed on a phone keyboard holds them too: redrawing the page under it would lose its suggestions.
 const busy = () =>
-  Boolean(gesture || zoomGesture || (touch && touch.started) || mode === 'travel' || mode === 'zoom' || composing || (isEditing() && !writingOnPage()));
+  Boolean(gesture || zoomGesture || (touch && touch.started) || mode === 'travel' || mode === 'zoom' || (composing && writingOnPage()) || (isEditing() && !writingOnPage()));
 
 function scheduleSync() {
   if (syncTimer) return;
@@ -1166,7 +1169,7 @@ function scheduleSync() {
       pages.forEach((page, i) => {
         const next = bySlug.get(page.slug);
         if (!next) return;
-        const changed = JSON.stringify(next.blocks) !== JSON.stringify(page.blocks) || next.title !== page.title;
+        const changed = !same(next.blocks, page.blocks) || next.title !== page.title;
         pages[i] = next;
         if (changed) fillSheet(i);
       });
@@ -1185,7 +1188,7 @@ function scheduleSync() {
     if (pagesChanged) rebuildPages(nextPages);
     else {
       nextPages.forEach((page, i) => {
-        const changed = JSON.stringify(page.blocks) !== JSON.stringify(pages[i].blocks) || page.title !== pages[i].title;
+        const changed = !same(page.blocks, pages[i].blocks) || page.title !== pages[i].title;
         pages[i] = page;
         if (changed) fillSheet(i);
       });
@@ -2074,6 +2077,7 @@ function markOpen(i, on) {
 }
 
 function enterReading() {
+  readingTop = null;
   const i = focus;
   const restoreScroll = pageScroll;
   mode = 'reading';
@@ -2110,6 +2114,7 @@ function enterReading() {
 }
 
 function leaveReading() {
+  readingTop = null;
   const i = focus;
   pageScroll = window.scrollY;
   viewport.classList.remove('is-reading');
@@ -9681,7 +9686,9 @@ function relayout() {
   }
   const was = { vw: layout.vw, vh: layout.vh };
   // Reading, the words that were at the top of the screen before the resize stay there (readingTop).
-  const top = mode === 'reading' && readingTop?.el.isConnected && sheetEls[focus]?.contains(readingTop.el) ? readingTop : null;
+  // Only a change of width moves things; a phone's address bar coming and going changes the height alone.
+  const wider = root.clientWidth !== layout.vw;
+  const top = wider && mode === 'reading' && readingTop?.el.isConnected && sheetEls[focus]?.contains(readingTop.el) ? readingTop : null;
   const before = measureLayout();
   if (before !== layout.W) scaleDoc(doc, layout.W / before);
   for (const id of spaces.keys()) renderSpace(id);
@@ -9698,7 +9705,7 @@ function relayout() {
     doc.cards.forEach((_, i) => {
       if (i !== focus) sheetEls[i].style.height = `${layout.clipHeight}px`;
     });
-    if (before !== layout.W || was.vw !== layout.vw || was.vh !== layout.vh) keepPlace(activeId, was, layout.W / before);
+    if (wider) keepPlace(activeId, was, layout.W / before);
     applyCamera(activeId);
   }
   mountChildren(activeId === ROOT || mode === 'reading' ? ROOT : activeId);
@@ -9728,8 +9735,6 @@ listen(window, 'resize', () => {
  * Reading, the words at the top of the screen and where they stood, noted as the page goes by: by the time a resize
  * is handled the browser has already laid the page out anew, so the place has to be known from before.
  */
-let readingTop = null;
-let readingTopFrame = 0;
 function noteReadingTop() {
   readingTopFrame = 0;
   // A scroll the browser makes itself mid-resize (a page grown shorter than the window) is not the reader's.

@@ -557,4 +557,24 @@ test('a resize keeps your place: the middle of the board stays in the middle at 
   await page.setViewportSize({ width: 1200, height: 760 });
   await page.waitForTimeout(800);
   expect(Math.abs((await words.boundingBox())!.y - top)).toBeLessThan(40);
+
+  // A change of height alone (a phone's address bar) moves nothing: scrolling on through it goes on from there.
+  const scrolled = await page.evaluate(() => scrollY);
+  await page.setViewportSize({ width: 1200, height: 700 });
+  await page.mouse.wheel(0, -200);
+  await page.waitForTimeout(800);
+  expect(Math.abs((await page.evaluate(() => scrollY)) - (scrolled - 200))).toBeLessThan(60);
+
+  // Opened again from the top, a page starts from the top whatever was read before.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.documentElement.classList.contains('is-reading-page'));
+  await page.waitForTimeout(900);
+  await page.locator('.card').first().click();
+  await page.waitForFunction(() => document.documentElement.classList.contains('is-reading-page'));
+  await page.waitForTimeout(900);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await page.setViewportSize({ width: 1100, height: 700 });
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
 });
