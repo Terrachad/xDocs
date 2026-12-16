@@ -3,7 +3,7 @@
 
 import type { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
-import { applyChanges, diff, invert, type Change, type Json, type Records } from './records';
+import { applyChanges, diff, invert, same, type Change, type Json, type Records } from './records';
 import { applyRichEdit, asRich, formatRich, insertRich, richText, sameRich, type Attrs, type Rich } from './rich';
 
 /** A pointer on a board, in the store's canonical units. */
@@ -353,13 +353,19 @@ const richFromText = (text: Y.Text): Rich =>
 /** Yjs gives new text the styles of the text before it unless told otherwise, so it is always told. */
 const exactly = (attrs: Attrs | undefined): Attrs => Object.fromEntries(Object.entries(attrs ?? {}).filter(([, value]) => value !== null && value !== false && value !== undefined));
 
+type JsonObject = { [field: string]: Json };
+/** A record kept as a map of its fields: any record that is a plain object. */
+const isFieldMap = (value: Json | undefined): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value);
+/** A record as plain JSON, whether it is kept as a map of fields or, written by older code, as one value. */
+const plain = (value: unknown): Json | undefined => (value instanceof Y.Map ? (value.toJSON() as Json) : (value as Json | undefined));
+
 /**
  * Records and words in a Yjs document kept in step by the sync server. `records` is a map of the
  * surface's records; `texts` a map of shared texts with inline styles. Undo and redo are this person's
  * own, and a run of typing is one step.
  */
 export function yjsStore(doc: Y.Doc, awareness: Awareness): SurfaceStore {
-  const shared = doc.getMap<Json>('records');
+  const shared = doc.getMap<Json | Y.Map<Json>>('records');
   const texts = doc.getMap<Y.Text>('texts');
   const undoManager = new Y.UndoManager([shared, texts], { trackedOrigins: new Set([LOCAL]), captureTimeout: TYPING_STEP_MS });
   const listeners = new Set<(changes: Change[]) => void>();
@@ -383,28 +389,63 @@ export function yjsStore(doc: Y.Doc, awareness: Awareness): SurfaceStore {
     }
     return node;
   };
+  // A record is a map of its fields, so two people changing different fields of one thing in the same instant both
+  // keep theirs, and undoing one field leaves the others. Only the fields a change touches are written. A record
+  // written by older code is one plain value: it is read as it is and becomes a map on its first change here.
   const write = (changes: Change[]) => {
     for (const change of changes) {
-      if (change.after === undefined) shared.delete(change.key);
-      else shared.set(change.key, change.after);
+      const { key, before, after } = change;
+      if (after === undefined) {
+        shared.delete(key);
+        continue;
+      }
+      const current = shared.get(key);
+      if (!isFieldMap(after)) {
+        shared.set(key, after);
+        continue;
+      }
+      if (!(current instanceof Y.Map)) {
+        const fields = new Y.Map<Json>();
+        for (const [field, value] of Object.entries(after)) if (value !== undefined) fields.set(field, value);
+        shared.set(key, fields);
+        continue;
+      }
+      const was = isFieldMap(before) ? before : {};
+      for (const field of new Set([...Object.keys(was), ...Object.keys(after)])) {
+        const value = after[field];
+        if (value === undefined) {
+          if (current.has(field)) current.delete(field);
+        } else if (!same(value, was[field]) || !current.has(field)) current.set(field, value);
+      }
     }
   };
 
   // What this screen wrote itself (its edits, and a new surface's first content) is already on its screen.
   const ownWriting = (transaction: Y.Transaction) => transaction.origin === LOCAL || transaction.origin === SEED;
-  const onRecords = (event: Y.YMapEvent<Json>, transaction: Y.Transaction) => {
+  const onRecords = (events: Y.YEvent<Y.AbstractType<unknown>>[], transaction: Y.Transaction) => {
     if (ownWriting(transaction)) return;
-    const changes: Change[] = [];
-    event.changes.keys.forEach((change, key) => {
-      changes.push({
-        key,
-        before: change.action === 'add' ? undefined : (change.oldValue as Json),
-        after: change.action === 'delete' ? undefined : (shared.get(key) as Json),
+    // Each changed record once, whole: a record replaced or removed, or fields of one changed in place.
+    const before = new Map<string, Json | undefined>();
+    for (const event of events) {
+      if (event.target !== shared) continue;
+      (event as Y.YMapEvent<unknown>).changes.keys.forEach((change, key) => {
+        before.set(key, change.action === 'add' ? undefined : plain(change.oldValue));
       });
-    });
+    }
+    for (const event of events) {
+      const key = event.path[0];
+      if (event.target === shared || typeof key !== 'string' || before.has(key)) continue;
+      const was: JsonObject = { ...(plain(shared.get(key)) as JsonObject) };
+      (event as Y.YMapEvent<unknown>).changes.keys.forEach((change, field) => {
+        if (change.action === 'add') delete was[field];
+        else was[field] = change.oldValue as Json;
+      });
+      before.set(key, was);
+    }
+    const changes: Change[] = [...before].map(([key, was]) => ({ key, before: was, after: plain(shared.get(key)) }));
     if (changes.length) listeners.forEach((listener) => listener(changes));
   };
-  shared.observe(onRecords);
+  shared.observeDeep(onRecords);
 
   const onTexts = (events: Y.YEvent<Y.AbstractType<unknown>>[], transaction: Y.Transaction) => {
     if (ownWriting(transaction)) return;
@@ -440,7 +481,7 @@ export function yjsStore(doc: Y.Doc, awareness: Awareness): SurfaceStore {
 
   return {
     live: true,
-    records: () => new Map(shared.entries()),
+    records: () => new Map([...shared.entries()].map(([key, value]) => [key, plain(value)!])),
     apply(changes) {
       if (changes.length) ownStep(() => write(changes));
     },
@@ -597,7 +638,7 @@ export function yjsStore(doc: Y.Doc, awareness: Awareness): SurfaceStore {
     },
     destroy() {
       if (cursorTimer) clearTimeout(cursorTimer);
-      shared.unobserve(onRecords);
+      shared.unobserveDeep(onRecords);
       texts.unobserveDeep(onTexts);
       undoManager.destroy();
       listeners.clear();

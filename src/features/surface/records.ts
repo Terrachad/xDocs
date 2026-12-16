@@ -215,7 +215,20 @@ export function unflatten(records: Records): SurfaceDoc {
   return doc;
 }
 
-const same = (a: Json | undefined, b: Json | undefined) => a === b || JSON.stringify(a) === JSON.stringify(b);
+/**
+ * Two values are the same whatever order their fields are in: a record read back from the shared document may list
+ * its fields in another order than it was written in. A field set to `undefined` counts as missing, as in JSON.
+ */
+export function same(a: Json | undefined, b: Json | undefined): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, i) => same(value, b[i]));
+  }
+  const fields = (value: JsonObject) => Object.keys(value).filter((field) => value[field] !== undefined);
+  const [left, right] = [fields(a), fields(b)];
+  return left.length === right.length && left.every((field) => Object.hasOwn(b, field) && same(a[field], b[field]));
+}
 
 /**
  * The records that differ between two versions of a document. A record missing from `after` counts

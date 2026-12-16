@@ -62,7 +62,7 @@ describe('localStore words', () => {
 
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import * as Y from 'yjs';
-import { yjsStore } from './store';
+import { yjsStore, type SurfaceStore } from './store';
 
 /** Two screens on one surface, their documents and presence passed straight to each other. */
 function pair() {
@@ -165,5 +165,83 @@ describe('yjsStore', () => {
     expect(signals).toBe(2);
     a!.store.destroy();
     b!.store.destroy();
+  });
+});
+
+/** Two screens that work apart and meet when told to, as two people do between the room's messages. */
+function apart() {
+  const docs = [new Y.Doc(), new Y.Doc()];
+  const stores = docs.map((doc) => yjsStore(doc, new Awareness(doc)));
+  const meet = () => {
+    const [a, b] = docs as [Y.Doc, Y.Doc];
+    const toB = Y.encodeStateAsUpdate(a, Y.encodeStateVector(b));
+    const toA = Y.encodeStateAsUpdate(b, Y.encodeStateVector(a));
+    Y.applyUpdate(b, toB, 'wire');
+    Y.applyUpdate(a, toA, 'wire');
+  };
+  return { docs, stores: stores as [SurfaceStore, SurfaceStore], meet };
+}
+
+describe('records kept field by field', () => {
+  const sticky = { id: 's1', type: 'sticky', x: 10, y: 20, text: '', color: 'lemon', z: 1 };
+  const set = (store: SurfaceStore, change: Record<string, unknown>) => {
+    const before = store.records().get('item/root/s1') as Record<string, unknown>;
+    store.apply([{ key: 'item/root/s1', before: before as never, after: { ...before, ...change } as never }]);
+  };
+
+  it('keeps both of two changes to different fields of one thing made in the same instant', () => {
+    const { stores: [a, b], meet } = apart();
+    a.apply([{ key: 'item/root/s1', before: undefined, after: sticky }]);
+    meet();
+    set(a, { x: 300 });
+    set(b, { text: 'Words', color: 'mint' });
+    meet();
+    for (const store of [a, b]) expect(store.records().get('item/root/s1')).toEqual({ ...sticky, x: 300, text: 'Words', color: 'mint' });
+  });
+
+  it('undoes only this screen’s own field, leaving the other person’s change to the same thing', () => {
+    const { stores: [a, b], meet } = apart();
+    a.apply([{ key: 'item/root/s1', before: undefined, after: sticky }]);
+    meet();
+    set(a, { color: 'coral' });
+    set(b, { x: 500 });
+    meet();
+    a.undo();
+    meet();
+    for (const store of [a, b]) expect(store.records().get('item/root/s1')).toEqual({ ...sticky, x: 500 });
+  });
+
+  it('reads a record written whole by older code, and keeps it field by field from its first change', () => {
+    const { docs, stores: [a, b], meet } = apart();
+    docs[0]!.getMap('records').set('item/root/s1', sticky);
+    meet();
+    expect(b.records().get('item/root/s1')).toEqual(sticky);
+    set(a, { x: 40 });
+    meet();
+    set(a, { y: 60 });
+    set(b, { text: 'Both' });
+    meet();
+    for (const store of [a, b]) expect(store.records().get('item/root/s1')).toEqual({ ...sticky, x: 40, y: 60, text: 'Both' });
+  });
+
+  it('in rounds of changes made apart, each field keeps the value of whoever alone changed it', () => {
+    const { stores: [a, b], meet } = apart();
+    const fields = ['x', 'y', 'w', 'h', 'text', 'color', 'shape', 'label'];
+    a.apply([{ key: 'item/root/s1', before: undefined, after: { id: 's1', z: 1 } }]);
+    meet();
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const expected: Record<string, unknown> = { id: 's1', z: 1 };
+    for (let round = 0; round < 40; round += 1) {
+      for (const field of fields) {
+        const who = random();
+        if (who < 0.4) continue;
+        const value = Math.round(random() * 1000);
+        set(who < 0.7 ? a : b, { [field]: value });
+        expected[field] = value;
+      }
+      meet();
+      for (const store of [a, b]) expect(store.records().get('item/root/s1')).toEqual(expected);
+    }
   });
 });

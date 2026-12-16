@@ -8,7 +8,7 @@ import { figJamEmbed, figJamLink } from '@/lib/figjam';
 import { randomId } from '@/lib/ids';
 import { fileName, pageToMarkdown, wordCount } from './export';
 import { blocksFromHtml, blocksFromText } from './paste';
-import { applyChanges, diff, flatten, isKnown, mergeRecord, unflatten } from './records';
+import { applyChanges, diff, flatten, isKnown, mergeRecord, same, unflatten } from './records';
 import { asRich, attrsForTyping, fromPlain, rangeHas, rangeValue, richLength, richText, safeHref, sliceRich } from './rich';
 import { colourFor, textChange } from './store';
 import { caretOnEdgeLine, caretRect, offsetAtPoint, offsetsIn, pointAt, renderRich, richFromNode, selectIn, showsRich } from './text-dom';
@@ -1089,7 +1089,7 @@ function commit() {
   });
   // A value the store already holds (an undo that has not been drawn yet, say) is never written again:
   // writing it would be a step of its own and would cost the redo after it.
-  const changes = merged.filter((change) => JSON.stringify(storeRecords.get(change.key)) !== JSON.stringify(change.after));
+  const changes = merged.filter((change) => !same(storeRecords.get(change.key), change.after));
   for (const [key, value] of syncedRecords) if (!now.has(key) && !owned(key)) now.set(key, value);
   syncedRecords = now;
   host.lastCommitSize = changes.length;

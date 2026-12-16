@@ -5,9 +5,10 @@
 /**
  * The version of the browser's sync code, sent with each connection. The sync server takes no other: a tab
  * still running older code is told to reload, before any room is reached. Raise it when the browser's side of
- * the protocol changes, and deploy the sync server before the app.
+ * the protocol changes, and deploy the sync server before the app. 3: records are maps of their fields, which
+ * older code would read as broken records.
  */
-export const SYNC_VERSION = '2';
+export const SYNC_VERSION = '3';
 /** Close code for a tab running older sync code; the browser asks to be reloaded. */
 export const CLOSE_OUTDATED = 4426;
 
