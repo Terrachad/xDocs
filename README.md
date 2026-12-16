@@ -74,12 +74,12 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 - New comments reach everyone on the surface as they are posted.
 
 **In a MeetSphere call**
-- A call opens a board for everyone in it: the meeting's own board, or a page or board pasted from xDocs. Whoever opens the meeting's board needs an xDocs account; everyone else in the call edits it, guests included, under their call names, and each pointer carries its person's voice bar.
+- A call opens a board for everyone in it: the meeting's own board, or a page or board pasted from xDocs. Whoever opens the meeting's board needs an xDocs account; everyone else in the call edits it, guests included, under their call names, and each pointer carries its person's voice bar. The meeting's own board stays with the people of the meeting. A surface opened in the call by its address or a link is theirs for the call only: their access runs out 12 hours after the board last opened for them, unless they already had access of their own, which a call never widens.
 - Follow the speaker, a switch in the board's ⋯ menu in a call (off unless chosen): the view eases to what the person speaking has in view, as the call names them and holds them through pauses, and into a board inside the board when they go into one; with nothing in view from them it stays put, and a pan or zoom of one's own lets go, with a note. Each screen in a call shares the part of the board it shows, a few times a second while it moves.
 - Anyone live in the call shows on the board as MeetSphere's point, the mark that means live there, where their pointer is, with their voice bar; a moment after the call stops naming them, the pointer is an ordinary one again.
 - Everyone in the call sees the same board in one look. Whoever opens it first gives it their look, and the Colour switch in the call changes it for everyone; in black and white the board takes the call's tile colour.
 - A press anywhere on the board brings the keys to it, so every shortcut (select all, delete, undo, the tools' letters) works inside the call's frame as it does on xDocs; until its pass arrives, the frame tells the call it is ready every few seconds, so one lost message never leaves the board opening.
-- After the call, `/meeting/<code>` (linked from MeetSphere's past meetings) opens the board last shown in that meeting, for whoever xDocs already lets in: its owner, anyone it was shared with, anyone who was in the call. Anyone else hears the same thing whether the meeting had a board or not, so a code gives nothing away.
+- After the call, `/meeting/<code>` (linked from MeetSphere's past meetings) opens the board last shown in that meeting, or else the meeting's own board, for whoever xDocs already lets in: its owner, anyone it was shared with, anyone who was in the call while their access lasts. Anyone else hears the same thing whether the meeting had a board or not, so a code gives nothing away.
 - The board fits whatever frame the call gives it, down to a small phone: the board sits between its own header and dock, undo and redo move behind More when the frame is narrow, and the board's name leaves a frame held sideways.
 
 **Throughout**
@@ -155,6 +155,7 @@ To connect real services, copy `.env.example` to `.env.local` and fill in what y
 | `SYNC_URL` | The sync server's address, `wss://…`. Set by `npm run dev` on this machine. Empty: each browser keeps its own copy, and its tabs stay in step. |
 | `SYNC_SECRET` | The secret the app and the sync server share, 32 characters or more. Set by `npm run dev` on this machine. |
 | `CALL_BOARD_SECRET`, `CALL_BOARD_ORIGINS` | The board in MeetSphere calls: the secret both apps share, and MeetSphere's addresses. Empty: no call boards. |
+| `CALL_ACCESS_SECONDS` | How long access given by a call to a surface other than the meeting's own board lasts after the board last opened for someone. Empty: 12 hours. The browser tests set it short. |
 | `FIGMA_ACCESS_TOKEN` | A Figma personal access token with `file_content:read`, for copying FigJam boards onto a board. Empty: FigJam boards still show live from their links. |
 
 With a Neon database set, create its tables once, and again after pulling new migrations:

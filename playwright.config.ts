@@ -60,6 +60,8 @@ export default defineConfig({
         // Call mode, framed by a page of the app itself, stands in for a MeetSphere call.
         CALL_BOARD_SECRET: 'call-board-secret-for-local-runs-0123456789',
         CALL_BOARD_ORIGINS: `http://localhost:${PORT}`,
+        // Access given by a call runs out within the test (12 hours on the site).
+        CALL_ACCESS_SECONDS: '6',
       },
     },
   ],

@@ -117,6 +117,11 @@ export const member = pgTable(
     role: text('role').$type<Role>().notNull(),
     /** Kept at the top of this member's home screen. The owner's pin is on the surface itself. */
     pinned: boolean('pinned').notNull().default(false),
+    /**
+     * When access given only for a call ends (call-board.ts); none for access that lasts. Past it, the person is
+     * no longer a member, everywhere at once.
+     */
+    expiresAt: timestamp('expires_at'),
     createdAt: createdAt(),
   },
   (table) => [primaryKey({ columns: [table.surfaceId, table.userId] }), index('member_user_idx').on(table.userId)],

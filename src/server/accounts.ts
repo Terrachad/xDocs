@@ -4,6 +4,7 @@ import { strongerRole } from '@/lib/roles';
 import { getDb } from './db';
 import { account, comment, member, surface } from './db/schema';
 import { deleteRoom, syncEnabled } from './sync';
+import { liveMember } from './surfaces';
 
 /** Whether the person signs in with a password here, rather than only through GitHub or Google. */
 export async function hasPassword(userId: string): Promise<boolean> {
@@ -36,22 +37,24 @@ export async function handOverGuest(guestId: string, accountId: string): Promise
   if (guestId === accountId) return;
   const db = await getDb();
   const joined = await db
-    .select({ surfaceId: member.surfaceId, role: member.role, ownerId: surface.ownerId })
+    .select({ surfaceId: member.surfaceId, role: member.role, expiresAt: member.expiresAt, ownerId: surface.ownerId })
     .from(member)
     .innerJoin(surface, eq(surface.id, member.surfaceId))
-    .where(eq(member.userId, guestId));
-  for (const { surfaceId, role, ownerId } of joined) {
+    .where(and(eq(member.userId, guestId), liveMember()));
+  for (const { surfaceId, role, expiresAt, ownerId } of joined) {
     if (ownerId === accountId) continue;
     const [had] = await db
-      .select({ role: member.role })
+      .select({ role: member.role, expiresAt: member.expiresAt })
       .from(member)
-      .where(and(eq(member.surfaceId, surfaceId), eq(member.userId, accountId)))
+      .where(and(eq(member.surfaceId, surfaceId), eq(member.userId, accountId), liveMember()))
       .limit(1);
     const kept = strongerRole(had?.role, role);
+    // Access for a call stays access for that call; either one lasting makes it last.
+    const until = had?.expiresAt === null || expiresAt === null ? null : new Date(Math.max(expiresAt.getTime(), had?.expiresAt?.getTime() ?? 0));
     await db
       .insert(member)
-      .values({ surfaceId, userId: accountId, role: kept })
-      .onConflictDoUpdate({ target: [member.surfaceId, member.userId], set: { role: kept } });
+      .values({ surfaceId, userId: accountId, role: kept, expiresAt: until })
+      .onConflictDoUpdate({ target: [member.surfaceId, member.userId], set: { role: kept, expiresAt: until } });
   }
   await db.update(comment).set({ authorId: accountId }).where(eq(comment.authorId, guestId));
   await db.update(surface).set({ ownerId: accountId }).where(eq(surface.ownerId, guestId));

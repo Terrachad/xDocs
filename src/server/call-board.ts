@@ -1,5 +1,5 @@
 import 'server-only';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { readCallPass } from '@/lib/call-pass';
 import { strongerRole } from '@/lib/roles';
 import { readSurfaceLink } from '@/lib/surface-link';
@@ -17,6 +17,13 @@ export const callOrigins = () =>
     .filter(Boolean);
 
 export const callBoardEnabled = () => Boolean(process.env.CALL_BOARD_SECRET && callOrigins().length);
+
+/**
+ * How long access given by a call lasts after the person's latest pass, for any board but the meeting's own: 12
+ * hours unless CALL_ACCESS_SECONDS says otherwise (the browser tests). The call renews it each time the board is
+ * opened for them; once the call is over it runs out, and with it the access.
+ */
+const callAccessMs = () => (Number(process.env.CALL_ACCESS_SECONDS) || 12 * 60 * 60) * 1000;
 
 /**
  * What the board in a call needs next. A pass names the meeting and the person. Whoever opens something for
@@ -78,11 +85,9 @@ export async function openCallBoard(pass: string, link: string | null = null): P
   if (!viewer) return { needs: 'guest', name: claims.n };
   const db = await getDb();
 
-  let current: { surfaceId: string; role: Role } | undefined;
   if (claims.o) {
     const picked = await pick(viewer, claims.m, claims.t, link);
     if ('needs' in picked) return picked;
-    current = picked;
     const own = link ? undefined : picked.surfaceId;
     await db
       .insert(meetingBoard)
@@ -91,21 +96,29 @@ export async function openCallBoard(pass: string, link: string | null = null): P
         target: meetingBoard.meetingCode,
         set: { surfaceId: picked.surfaceId, role: picked.role, ...(own ? { ownSurfaceId: own } : {}) },
       });
-  } else {
-    [current] = await db
-      .select({ surfaceId: meetingBoard.surfaceId, role: meetingBoard.role })
-      .from(meetingBoard)
-      .where(eq(meetingBoard.meetingCode, claims.m))
-      .limit(1);
-    if (!current) return { needs: 'opener' };
   }
+  const [current] = await db
+    .select({ surfaceId: meetingBoard.surfaceId, role: meetingBoard.role, own: meetingBoard.ownSurfaceId })
+    .from(meetingBoard)
+    .where(eq(meetingBoard.meetingCode, claims.m))
+    .limit(1);
+  if (!current) return { needs: 'opener' };
 
   const access = (await accessTo(current.surfaceId, viewer.id))?.access ?? null;
   if (access === 'owner') return { open: current.surfaceId, role: 'owner' };
+  const [had] = await db
+    .select({ role: member.role, expiresAt: member.expiresAt })
+    .from(member)
+    .where(and(eq(member.surfaceId, current.surfaceId), eq(member.userId, viewer.id)))
+    .limit(1);
+  // Someone let in for good keeps what they had: a call never widens lasting access to a board it did not make.
+  if (had && had.expiresAt === null && current.surfaceId !== current.own) return { open: current.surfaceId, role: had.role };
+  // The meeting's own board stays with the people of the meeting; any other board, only for the call.
   const role = strongerRole(access, current.role);
+  const expiresAt = current.surfaceId === current.own ? null : new Date(Date.now() + callAccessMs());
   await db
     .insert(member)
-    .values({ surfaceId: current.surfaceId, userId: viewer.id, role })
-    .onConflictDoUpdate({ target: [member.surfaceId, member.userId], set: { role } });
+    .values({ surfaceId: current.surfaceId, userId: viewer.id, role, expiresAt })
+    .onConflictDoUpdate({ target: [member.surfaceId, member.userId], set: { role, expiresAt } });
   return { open: current.surfaceId, role };
 }

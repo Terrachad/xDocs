@@ -4,6 +4,7 @@ import { randomId } from '@/lib/ids';
 import { strongerRole } from '@/lib/roles';
 import { getDb } from './db';
 import { member, shareLink, surface, user, type Role } from './db/schema';
+import { liveMember } from './surfaces';
 import { recheckAccess } from './sync';
 
 export type Person = { id: string; name: string; email: string | null; role: Role | 'owner' };
@@ -24,7 +25,7 @@ export async function sharingState(surfaceId: string, ownerId: string): Promise<
     .select({ id: user.id, name: user.name, email: user.email, guest: user.isAnonymous, role: member.role })
     .from(member)
     .innerJoin(user, eq(user.id, member.userId))
-    .where(eq(member.surfaceId, surfaceId))
+    .where(and(eq(member.surfaceId, surfaceId), liveMember()))
     .orderBy(asc(member.createdAt));
   const links = await db.select({ token: shareLink.token, role: shareLink.role }).from(shareLink).where(eq(shareLink.surfaceId, surfaceId));
   return {
@@ -73,7 +74,7 @@ export async function inviteByEmail(surfaceId: string, ownerId: string, email: s
   await db
     .insert(member)
     .values({ surfaceId, userId: person.id, role })
-    .onConflictDoUpdate({ target: [member.surfaceId, member.userId], set: { role } });
+    .onConflictDoUpdate({ target: [member.surfaceId, member.userId], set: { role, expiresAt: null } });
   // They may have it open already, with the role they had before.
   await recheckAccess(surfaceId, person.id);
   return 'added';
@@ -83,7 +84,8 @@ export async function setRole(surfaceId: string, ownerId: string, userId: string
   if (!(await ownedBy(surfaceId, ownerId))) return;
   const db = await getDb();
   const where = and(eq(member.surfaceId, surfaceId), eq(member.userId, userId));
-  if (role) await db.update(member).set({ role }).where(where);
+  // A role the owner gives lasts, call access included.
+  if (role) await db.update(member).set({ role, expiresAt: null }).where(where);
   else await db.delete(member).where(where);
   await recheckAccess(surfaceId, userId);
 }
@@ -115,12 +117,13 @@ export async function join(token: string, userId: string): Promise<string | null
   const [current] = await db
     .select({ role: member.role })
     .from(member)
-    .where(and(eq(member.surfaceId, link.surfaceId), eq(member.userId, userId)))
+    .where(and(eq(member.surfaceId, link.surfaceId), eq(member.userId, userId), liveMember()))
     .limit(1);
   const role = strongerRole(current?.role, link.role);
+  // A link opened by the person themselves lets them in for good, as it would anyone holding it.
   await db
     .insert(member)
     .values({ surfaceId: link.surfaceId, userId, role })
-    .onConflictDoUpdate({ target: [member.surfaceId, member.userId], set: { role } });
+    .onConflictDoUpdate({ target: [member.surfaceId, member.userId], set: { role, expiresAt: null } });
   return link.surfaceId;
 }

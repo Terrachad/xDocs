@@ -203,3 +203,40 @@ test('a board in a call on older code reloads its own frame once, the call page 
   expect(await page.evaluate(() => (window as Window & { callPage?: boolean }).callPage)).toBe(true);
   expect(loads).toBe(2);
 });
+
+test("a surface opened by its address in a call is open to the call only, and the meeting's own board stays", async ({ page, browser }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await expect(page).toHaveURL(/\/s\/\w+$/);
+  const shown = new URL(page.url()).pathname;
+  const byAddress = `call-${Date.now().toString(36)}`;
+  const ownBoard = `own-${Date.now().toString(36)}`;
+  const host = async (code: string, link?: string) =>
+    (await page.request.post('/api/call-board', { data: { pass: await passFor(code, true), ...(link ? { link } : {}) } })).json();
+  expect(await host(byAddress, page.url())).toMatchObject({ role: 'owner' });
+  const own = (await host(ownBoard)).open as string;
+
+  const other = await (await browser.newContext()).newPage();
+  await signUp(other);
+  for (const code of [byAddress, ownBoard]) {
+    const joined = await (await other.request.post('/api/call-board', { data: { pass: await passFor(code, false) } })).json();
+    expect(joined.role).toBe('edit');
+  }
+  await other.goto('/surfaces');
+  await expect(other.locator(`a[href="${shown}"]`)).toHaveCount(1);
+  await expect(other.locator(`a[href="/s/${own}"]`)).toHaveCount(1);
+
+  // The call is over (its access lasts 6 seconds in these tests, 12 hours on the site): the surface opened by its
+  // address is closed to them again, everywhere; the meeting's own board stays theirs.
+  await other.waitForTimeout(7000);
+  await other.goto('/surfaces');
+  await expect(other.locator(`a[href="${shown}"]`)).toHaveCount(0);
+  await expect(other.locator(`a[href="/s/${own}"]`)).toHaveCount(1);
+  expect((await other.goto(shown))?.status()).toBe(404);
+  await other.goto(`/meeting/${byAddress}`);
+  await expect(other.getByRole('heading', { name: 'No board to open here' })).toBeVisible();
+  await other.goto(`/meeting/${ownBoard}`);
+  await expect(other).toHaveURL(`/s/${own}`);
+  await other.context().close();
+});

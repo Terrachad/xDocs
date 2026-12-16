@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, desc, eq, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import type { Preview } from '@/lib/preview';
 import { randomId } from '@/lib/ids';
 import { getDb } from './db';
@@ -18,6 +18,9 @@ export type SurfaceSummary = {
   preview: Preview | null;
 };
 
+/** A membership that holds now: one that lasts, or one given for a call whose time has not run out. */
+export const liveMember = () => or(isNull(member.expiresAt), gt(member.expiresAt, new Date()));
+
 /** Every surface the person owns or was let into, most recently changed first. */
 export async function listSurfaces(userId: string): Promise<SurfaceSummary[]> {
   const db = await getDb();
@@ -34,7 +37,7 @@ export async function listSurfaces(userId: string): Promise<SurfaceSummary[]> {
       preview: surface.preview,
     })
     .from(surface)
-    .leftJoin(member, and(eq(member.surfaceId, surface.id), eq(member.userId, userId)))
+    .leftJoin(member, and(eq(member.surfaceId, surface.id), eq(member.userId, userId), liveMember()))
     .where(or(eq(surface.ownerId, userId), eq(member.userId, userId)))
     .orderBy(desc(surface.updatedAt));
   return rows.map((row) => {
@@ -67,7 +70,7 @@ export async function accessTo(
   const [row] = await db
     .select({ title: surface.title, template: surface.template, ownerId: surface.ownerId, role: member.role })
     .from(surface)
-    .leftJoin(member, and(eq(member.surfaceId, surface.id), eq(member.userId, userId)))
+    .leftJoin(member, and(eq(member.surfaceId, surface.id), eq(member.userId, userId), liveMember()))
     .where(eq(surface.id, surfaceId))
     .limit(1);
   if (!row) return null;
