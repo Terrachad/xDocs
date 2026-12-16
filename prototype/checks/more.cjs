@@ -208,7 +208,8 @@ async function sticky(page, x, y, text) {
     const { ctx, page } = await fresh(browser);
     await page.click('.card[data-index="2"]');
     await page.waitForTimeout(1100);
-    await page.keyboard.press('b');
+    // On a page a tool's letter takes Alt.
+    await page.keyboard.press('Alt+KeyB');
     await page.keyboard.type('Тимчасова');
     await page.keyboard.press('Escape');
     const caption = await center(page, '.card.is-open .board-block-title');
