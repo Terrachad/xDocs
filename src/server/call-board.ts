@@ -54,6 +54,22 @@ async function pick(viewer: { id: string; isGuest: boolean }, meetingCode: strin
   return { surfaceId: await createSurface(viewer.id, title.trim().slice(0, 120) || 'Meeting board'), role: 'edit' };
 }
 
+/**
+ * The board a meeting's link opens after the call: the one last shown in it, or else the meeting's own board,
+ * whichever this person may already open. Nobody gains access here.
+ */
+export async function meetingBoardFor(meetingCode: string, userId: string): Promise<string | null> {
+  const db = await getDb();
+  const [row] = await db
+    .select({ shown: meetingBoard.surfaceId, own: meetingBoard.ownSurfaceId })
+    .from(meetingBoard)
+    .where(eq(meetingBoard.meetingCode, meetingCode))
+    .limit(1);
+  if (!row) return null;
+  for (const id of [row.shown, row.own]) if (id && (await accessTo(id, userId))) return id;
+  return null;
+}
+
 export async function openCallBoard(pass: string, link: string | null = null): Promise<CallBoardAnswer> {
   const secret = process.env.CALL_BOARD_SECRET;
   const claims = secret ? await readCallPass(pass, secret) : null;

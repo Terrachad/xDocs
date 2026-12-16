@@ -15,6 +15,9 @@ const fromBase64url = (value: string) => Uint8Array.from(atob(value.replace(/-/g
 
 const MEETING_CODE = /^[a-z0-9-]{3,40}$/;
 
+/** A meeting's code as MeetSphere writes it: lower-case letters, digits and dashes. */
+export const isMeetingCode = (code: string) => MEETING_CODE.test(code);
+
 export async function signCallPass(pass: CallPass, secret: string): Promise<string> {
   const body = toBase64url(text.encode(JSON.stringify(pass)));
   const signature = new Uint8Array(await crypto.subtle.sign('HMAC', await key(secret), text.encode(body)));
@@ -31,7 +34,7 @@ export async function readCallPass(pass: string, secret: string, now = Date.now(
     const claims = JSON.parse(new TextDecoder().decode(fromBase64url(body))) as CallPass;
     const wellFormed =
       typeof claims.m === 'string' &&
-      MEETING_CODE.test(claims.m) &&
+      isMeetingCode(claims.m) &&
       typeof claims.t === 'string' &&
       typeof claims.u === 'string' &&
       claims.u.length > 0 &&

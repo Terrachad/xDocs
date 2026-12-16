@@ -79,6 +79,7 @@ Live at **[xdocs.vo.digital](https://xdocs.vo.digital)**.
 - Anyone live in the call shows on the board as MeetSphere's point, the mark that means live there, where their pointer is, with their voice bar; a moment after the call stops naming them, the pointer is an ordinary one again.
 - Everyone in the call sees the same board in one look. Whoever opens it first gives it their look, and the Colour switch in the call changes it for everyone; in black and white the board takes the call's tile colour.
 - A press anywhere on the board brings the keys to it, so every shortcut (select all, delete, undo, the tools' letters) works inside the call's frame as it does on xDocs; until its pass arrives, the frame tells the call it is ready every few seconds, so one lost message never leaves the board opening.
+- After the call, `/meeting/<code>` (linked from MeetSphere's past meetings) opens the board last shown in that meeting, for whoever xDocs already lets in: its owner, anyone it was shared with, anyone who was in the call. Anyone else hears the same thing whether the meeting had a board or not, so a code gives nothing away.
 - The board fits whatever frame the call gives it, down to a small phone: the board sits between its own header and dock, undo and redo move behind More when the frame is narrow, and the board's name leaves a frame held sideways.
 
 **Throughout**
@@ -196,7 +197,7 @@ The `--app` run gives each suite a sample surface of its own, and expects the te
 
 ```
 src/
-  app/                 routes: home, sign-in, /s/[id] for a surface, /join/[token] for shared links, the auth and room APIs
+  app/                 routes: home, sign-in, /s/[id] for a surface, /join/[token] for shared links, /meeting/[code] for a call's board afterwards, the auth and room APIs
   features/
     auth/              the sign-in sheet
     home/              the list of surfaces

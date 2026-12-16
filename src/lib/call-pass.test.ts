@@ -1,4 +1,4 @@
-import { readCallPass, signCallPass, type CallPass } from './call-pass';
+import { isMeetingCode, readCallPass, signCallPass, type CallPass } from './call-pass';
 
 const SECRET = 'a-secret-only-for-these-checks-0123456789';
 const pass = (change: Partial<CallPass> = {}): CallPass => ({
@@ -33,5 +33,10 @@ describe('call passes', () => {
     expect(await readCallPass(forged, SECRET)).toBeNull();
     expect(await readCallPass(await signCallPass(pass({ m: '../../etc' }), SECRET), SECRET)).toBeNull();
     expect(await readCallPass('not.a.pass', SECRET)).toBeNull();
+  });
+
+  it("takes MeetSphere's meeting codes and nothing that could leave the meeting's address", () => {
+    expect(isMeetingCode('abc-defg-hjk')).toBe(true);
+    for (const code of ['ab', 'ABC-DEFG', '../../etc', 'abc defg', 'abc%2Fdef', 'a'.repeat(41)]) expect(isMeetingCode(code)).toBe(false);
   });
 });

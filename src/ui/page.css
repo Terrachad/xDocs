@@ -95,6 +95,7 @@
   font: 500 var(--t-h1) / 1.05 var(--display);
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .page-sub {

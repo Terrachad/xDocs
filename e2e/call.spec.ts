@@ -1,4 +1,5 @@
 import { expect, test, type Frame, type Page } from '@playwright/test';
+import { signCallPass } from '../src/lib/call-pass';
 
 // A surface as a MeetSphere call shows it: in a frame, in call mode. The test server lets the app's own pages
 // stand in for the call.
@@ -134,4 +135,39 @@ test('a board in a call follows the speaker when chosen, to what they have in vi
   await expect(frame.getByRole('status')).toHaveText('Stopped following the speaker');
   await frame.getByRole('button', { name: 'More', exact: true }).click();
   await expect(frame.getByRole('menuitemcheckbox', { name: 'Follow the speaker' })).toHaveAttribute('aria-checked', 'false');
+});
+
+// The secret playwright.config.ts gives the test server, standing in for the one MeetSphere shares.
+const CALL_SECRET = 'call-board-secret-for-local-runs-0123456789';
+const passFor = (code: string, opener: boolean) =>
+  signCallPass(
+    { m: code, t: 'Weekly review', u: opener ? 'call-host' : 'call-guest', n: 'Call Tester', o: opener, e: Math.floor(Date.now() / 1000) + 600 },
+    CALL_SECRET,
+  );
+
+test("a meeting's link opens its board for whoever was let in, asks the signed-out to sign in, and tells anyone else nothing", async ({ page, browser }) => {
+  await signUp(page);
+  const code = `rev-${Date.now().toString(36)}`;
+  const opened = await (await page.request.post('/api/call-board', { data: { pass: await passFor(code, true) } })).json();
+  expect(opened.role).toBe('owner');
+  await page.goto(`/meeting/${code}`);
+  await expect(page).toHaveURL(`/s/${opened.open}`);
+
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(`/meeting/${code}`);
+  await expect(other).toHaveURL(/\/sign-in\?next=%2Fmeeting%2Frev-/);
+  await signUp(other);
+  const notice = other.getByRole('heading', { name: 'No board to open here' });
+  await other.goto(`/meeting/${code}`);
+  await expect(notice).toBeVisible();
+  await other.goto(`/meeting/none-${Date.now().toString(36)}`);
+  await expect(notice).toBeVisible();
+  expect((await other.goto('/meeting/Not-A-Code'))?.status()).toBe(404);
+
+  // Someone in the call is let in as the board opens for them, and from then on the link opens it for them too.
+  const joined = await (await other.request.post('/api/call-board', { data: { pass: await passFor(code, false) } })).json();
+  expect(joined).toEqual({ open: opened.open, role: 'edit' });
+  await other.goto(`/meeting/${code}`);
+  await expect(other).toHaveURL(`/s/${opened.open}`);
+  await other.context().close();
 });
