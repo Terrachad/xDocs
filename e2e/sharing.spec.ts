@@ -113,3 +113,38 @@ test('choosing what a link lets people do makes no link; Copy link makes it, and
   await roles.getByRole('radio', { name: 'Can edit' }).click();
   await expect(field).toHaveValue(edit);
 });
+
+test('a guest who makes an account keeps the surfaces they joined and the comments they left', async ({ browser }) => {
+  const owner = await account(browser, 'Owner');
+  const surface = await ownSurface(owner.page);
+  const id = surface.split('/').pop()!;
+  const link = await linkFor(owner.page, 'Can edit');
+
+  const guest = await (await browser.newContext()).newPage();
+  await guest.goto(link);
+  await guest.getByLabel('Name').fill('Ada Guest');
+  await guest.keyboard.press('Enter');
+  await expect(guest).toHaveURL(surface);
+  await ready(guest);
+  const left = await guest.request.post(`/api/surfaces/${id}/comments`, {
+    data: { action: 'start', anchor: { kind: 'board', space: 'root', x: 40, y: 40 }, body: 'Left as a guest' },
+  });
+  const commentId = (await left.json()).threads[0].comments[0].id as string;
+
+  // Make an account from the top row, still signed in as the guest.
+  await guest.goto('/surfaces');
+  await guest.getByRole('link', { name: 'Make an account' }).click();
+  await guest.getByLabel('Name').fill('Ada Member');
+  await guest.getByLabel('Email').fill(unique('ada'));
+  await guest.getByLabel(/^Password/).fill(`pw-${Math.random().toString(36).slice(2, 12)}`);
+  await guest.keyboard.press('Enter');
+  await expect(guest).toHaveURL('/surfaces');
+  await expect(guest.getByRole('link', { name: 'Make an account' })).toHaveCount(0);
+  await expect(guest.locator(`a[href="${surface}"]`)).toContainText('Can edit');
+
+  const now = await (await guest.request.get(`/api/surfaces/${id}/comments`)).json();
+  const kept = now.threads[0].comments[0];
+  expect(kept).toMatchObject({ id: commentId, authorId: now.me, author: 'Ada Member' });
+  const edited = await guest.request.post(`/api/surfaces/${id}/comments`, { data: { action: 'edit', commentId, body: 'Kept with the account' } });
+  expect(edited.ok()).toBe(true);
+});

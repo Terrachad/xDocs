@@ -3,7 +3,7 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { anonymous } from 'better-auth/plugins';
 import { MIN_PASSWORD_LENGTH } from '@/lib/auth-rules';
-import { removeOwnedRooms } from './accounts';
+import { handOverGuest, removeOwnedRooms } from './accounts';
 import { getDb } from './db';
 import { schema } from './db/schema';
 
@@ -34,8 +34,16 @@ async function createAuth() {
         '/sign-in/anonymous': { window: 60, max: 5 },
       },
     },
-    // People who open a shared link can join with just a name. Signing up later replaces the guest account.
-    plugins: [anonymous({ emailDomainName: 'guest.xdocs.invalid' })],
+    // People who open a shared link can join with just a name. Making an account, or signing in to one, later
+    // replaces the guest account, and what the guest joined and wrote moves to the account first.
+    plugins: [
+      anonymous({
+        emailDomainName: 'guest.xdocs.invalid',
+        onLinkAccount: async ({ anonymousUser, newUser }) => {
+          if (!newUser.user.isAnonymous) await handOverGuest(anonymousUser.user.id, newUser.user.id);
+        },
+      }),
+    ],
     socialProviders: {
       ...(googleSignInEnabled() ? { google: { clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET! } } : {}),
       ...(githubSignInEnabled() ? { github: { clientId: process.env.GITHUB_CLIENT_ID!, clientSecret: process.env.GITHUB_CLIENT_SECRET! } } : {}),

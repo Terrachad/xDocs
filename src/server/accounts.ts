@@ -1,7 +1,8 @@
 import 'server-only';
 import { and, eq } from 'drizzle-orm';
+import { strongerRole } from '@/lib/roles';
 import { getDb } from './db';
-import { account, surface } from './db/schema';
+import { account, comment, member, surface } from './db/schema';
 import { deleteRoom, syncEnabled } from './sync';
 
 /** Whether the person signs in with a password here, rather than only through GitHub or Google. */
@@ -24,4 +25,34 @@ export async function removeOwnedRooms(userId: string): Promise<void> {
   const db = await getDb();
   const owned = await db.select({ id: surface.id }).from(surface).where(eq(surface.ownerId, userId));
   await Promise.all(owned.map(({ id }) => deleteRoom(id)));
+}
+
+/**
+ * A guest who makes an account, or signs in to one, keeps what they did as a guest: the surfaces they joined
+ * (with the stronger role where the account already had one, and nothing where the account owns the surface),
+ * the comments they left, and anything they owned. Runs before the guest account is deleted.
+ */
+export async function handOverGuest(guestId: string, accountId: string): Promise<void> {
+  if (guestId === accountId) return;
+  const db = await getDb();
+  const joined = await db
+    .select({ surfaceId: member.surfaceId, role: member.role, ownerId: surface.ownerId })
+    .from(member)
+    .innerJoin(surface, eq(surface.id, member.surfaceId))
+    .where(eq(member.userId, guestId));
+  for (const { surfaceId, role, ownerId } of joined) {
+    if (ownerId === accountId) continue;
+    const [had] = await db
+      .select({ role: member.role })
+      .from(member)
+      .where(and(eq(member.surfaceId, surfaceId), eq(member.userId, accountId)))
+      .limit(1);
+    const kept = strongerRole(had?.role, role);
+    await db
+      .insert(member)
+      .values({ surfaceId, userId: accountId, role: kept })
+      .onConflictDoUpdate({ target: [member.surfaceId, member.userId], set: { role: kept } });
+  }
+  await db.update(comment).set({ authorId: accountId }).where(eq(comment.authorId, guestId));
+  await db.update(surface).set({ ownerId: accountId }).where(eq(surface.ownerId, guestId));
 }
