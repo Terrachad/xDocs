@@ -3141,6 +3141,9 @@ html:not(.is-vivid) .label .t[contenteditable] {
   left: 50%;
   bottom: 88px;
   z-index: 21;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-4);
   margin: 0;
   padding: var(--gap-3) var(--gap-4);
   border-radius: 12px;
@@ -4008,4 +4011,21 @@ html.tool-select .embed {
 .embed.is-selected {
   outline: calc(1.5px / var(--z)) solid var(--board-fg);
   outline-offset: calc(4px / var(--z));
+}
+
+/* A note's one action (Undo after a delete): plain words in the note's own ink, underlined. */
+.toast-action {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Undo and redo with nothing to take: still there, quiet. */
+[data-history][aria-disabled="true"] {
+  opacity: 0.32;
 }

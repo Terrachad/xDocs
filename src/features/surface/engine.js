@@ -50,6 +50,9 @@ const MARK = {
 };
 
 const MOTION = {
+  // A note's time on screen; one that offers an action stays long enough to reach it.
+  toastMs: 2600,
+  toastActionMs: 6000,
   // Following the speaker: each frame the view closes this share of the way to theirs, so it eases in and settles.
   followEase: 0.16,
   pushInMs: 760,
@@ -2574,6 +2577,7 @@ function buildToolbar(set) {
   requestAnimationFrame(() => {
     markToolbarEdges();
     placeBesideZoom();
+    markHistory();
     const chosen = toolbar.querySelector('button[aria-pressed="true"]');
     if (chosen && toolbar.scrollWidth > toolbar.clientWidth) {
       const left = chosen.offsetLeft - toolbar.scrollLeft;
@@ -2875,7 +2879,7 @@ function currentTools() {
 // A choice, or the way back, brings the tools again. The row never grows a second row above it.
 let dockStrip = null;
 const DOCK_PRIORITY = {
-  board: ['sticky', 'pen', 'history', 'shape', 'text'],
+  board: ['sticky', 'page', 'pen', 'history', 'shape', 'text'],
   page: ['insert', 'blocks', 'history'],
 };
 const OPTION_TOOLS = new Set(['sticky', 'pen', 'marker', 'tape', 'shape', 'section', 'connector', 'sticker']);
@@ -3324,9 +3328,11 @@ function deleteItem(spaceId, id) {
   deleteItems(spaceId, [id]);
 }
 
-function deleteSelection() {
+function deleteSelection(word = 'Deleted') {
   if (!selection) return;
   const previous = selection;
+  const count = previous.ids.length;
+  say(count === 1 ? word : `${count} ${word.toLowerCase()}`, { label: 'Undo', run: () => undo() });
   selection = null;
   buildToolbar(currentTools());
   if (previous.page !== undefined) {
@@ -4869,6 +4875,18 @@ function fitView() {
   letGoOfSpeaker();
   animateCamera(activeId === ROOT ? fitCamera(spaceBounds(ROOT)) : boardCamera(activeId));
 }
+
+// Undo and redo show whether there is a step to take: dimmed, they still answer, and do nothing.
+let canStep = { undo: false, redo: false };
+function markHistory() {
+  for (const button of host.querySelectorAll('[data-history]')) button.setAttribute('aria-disabled', String(!canStep[button.dataset.history]));
+}
+cleanups.push(
+  store.onHistory((can) => {
+    canStep = can;
+    markHistory();
+  }),
+);
 
 function undo() {
   if (gliding) stepAfterGlide = 'undo';
@@ -7860,13 +7878,23 @@ toast.hidden = true;
 host.append(pageMenu, toast);
 let toastTimer = 0;
 
-function say(message) {
-  toast.textContent = message;
+/** A short note at the foot of the board; with an action (Undo after a delete), it offers it and stays longer. */
+function say(message, action = null) {
+  toast.replaceChildren(element('span', '', message));
+  if (action) {
+    const button = element('button', 'toast-action', action.label);
+    button.type = 'button';
+    button.addEventListener('click', () => {
+      toast.hidden = true;
+      action.run();
+    });
+    toast.append(button);
+  }
   toast.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     toast.hidden = true;
-  }, 2600);
+  }, action ? MOTION.toastActionMs : MOTION.toastMs);
 }
 
 /** Every text a page holds: its title, its blocks and its table cells. */
@@ -9066,7 +9094,7 @@ listen(window, 'keydown', (event) => {
         // Cut takes away only what it copied. Pages are never in a copy, so picked pages stay, unpicked.
         if (selection && selection.page === undefined && selectedCards().length)
           select(selection.space, selection.ids.filter((id) => !id.startsWith('card:')));
-        deleteSelection();
+        deleteSelection('Cut');
       }
     } else if (key === 'v') {
       pastePending = true;

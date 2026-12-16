@@ -54,6 +54,8 @@ export interface SurfaceStore {
   group(edit: () => void): void;
   undo(): void;
   redo(): void;
+  /** Whether there is a step of one's own to undo, and one to redo, now and whenever that changes. */
+  onHistory(listener: (can: { undo: boolean; redo: boolean }) => void): () => void;
   /** Changes that did not come from apply(): someone else, another tab, or undo and redo. */
   subscribe(listener: (changes: Change[]) => void): () => void;
   /** The words of a page title, block or table cell, by `page/block`. */
@@ -153,10 +155,13 @@ export function localStore(surfaceId: string): SurfaceStore {
     typing = null;
   };
   // A step is pushed before its edits land in it, so an empty step only ever comes from an empty group.
+  const historyListeners = new Set<(can: { undo: boolean; redo: boolean }) => void>();
+  const tellHistory = () => historyListeners.forEach((listener) => listener({ undo: undoStack.length > 0, redo: redoStack.length > 0 }));
   const push = (step: Step) => {
     undoStack.push(step);
     if (undoStack.length > HISTORY_DEPTH) undoStack.shift();
     redoStack.length = 0;
+    tellHistory();
   };
   /** Where an edit's undo goes: the open group, the run of typing, or a step of its own. */
   const stepFor = (keepTyping: boolean): Step => {
@@ -247,6 +252,7 @@ export function localStore(surfaceId: string): SurfaceStore {
       if (!step) return;
       replay(step, 'back');
       redoStack.push(step);
+      tellHistory();
     },
     redo() {
       endTyping();
@@ -254,6 +260,12 @@ export function localStore(surfaceId: string): SurfaceStore {
       if (!step) return;
       replay(step, 'forward');
       undoStack.push(step);
+      tellHistory();
+    },
+    onHistory(listener) {
+      historyListeners.add(listener);
+      listener({ undo: undoStack.length > 0, redo: redoStack.length > 0 });
+      return () => historyListeners.delete(listener);
     },
     subscribe(listener) {
       listeners.add(listener);
@@ -327,6 +339,8 @@ const LOCAL = Symbol('local');
 const SEED = Symbol('seed');
 /** Pointers move often; the room hears about them at most this often. */
 const CURSOR_EVERY_MS = 60;
+/** The undo manager's own news of its steps coming and going. */
+const HISTORY_EVENTS = ['stack-item-added', 'stack-item-popped', 'stack-cleared'] as const;
 /** A view moves with every frame of a pan; the others need it only a few times a second. */
 const VIEW_EVERY_MS = 200;
 
@@ -452,6 +466,14 @@ export function yjsStore(doc: Y.Doc, awareness: Awareness): SurfaceStore {
     },
     redo: () => {
       undoManager.redo();
+    },
+    onHistory(listener) {
+      const send = () => listener({ undo: undoManager.undoStack.length > 0, redo: undoManager.redoStack.length > 0 });
+      send();
+      for (const name of HISTORY_EVENTS) undoManager.on(name, send);
+      return () => {
+        for (const name of HISTORY_EVENTS) undoManager.off(name, send);
+      };
     },
     subscribe(listener) {
       listeners.add(listener);

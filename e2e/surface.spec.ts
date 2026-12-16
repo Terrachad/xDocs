@@ -487,3 +487,30 @@ test("a pick's actions fit a phone's row at 280 px and on a phone held sideways,
     await bar.locator('[data-action="done"]').click();
   }
 });
+
+test('a delete offers Undo, Undo and Redo show when there is nothing to take, and a phone dock has New page at hand', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(page);
+  await page.setViewportSize({ width: 393, height: 873 });
+  await page.waitForTimeout(600);
+  const undoButton = page.locator('.toolbar [data-history="undo"]');
+  await expect(undoButton).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.locator('.toolbar [data-tool="page"]')).toBeVisible();
+
+  await page.locator('.toolbar [data-tool="sticky"]').click();
+  await page.mouse.click(200, 400);
+  await page.keyboard.type('Keep me');
+  await page.keyboard.press('Escape');
+  await expect(stickies(page)).toHaveText(['Keep me']);
+  await expect(undoButton).toHaveAttribute('aria-disabled', 'false');
+
+  await stickies(page).first().click();
+  await page.locator('.selection-bar [data-action="remove"]').click();
+  await expect(stickies(page)).toHaveCount(0);
+  const note = page.getByRole('status');
+  await expect(note).toContainText('Deleted');
+  await note.getByRole('button', { name: 'Undo' }).click();
+  await expect(stickies(page)).toHaveText(['Keep me']);
+});
