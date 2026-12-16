@@ -65,18 +65,19 @@ export async function createSurface(ownerId: string, title: string, template: Te
 export async function accessTo(
   surfaceId: string,
   userId: string,
-): Promise<{ title: string; template: Template | null; access: Access } | null> {
+): Promise<{ title: string; template: Template | null; access: Access; until: Date | null } | null> {
   const db = await getDb();
   const [row] = await db
-    .select({ title: surface.title, template: surface.template, ownerId: surface.ownerId, role: member.role })
+    .select({ title: surface.title, template: surface.template, ownerId: surface.ownerId, role: member.role, expiresAt: member.expiresAt })
     .from(surface)
     .leftJoin(member, and(eq(member.surfaceId, surface.id), eq(member.userId, userId), liveMember()))
     .where(eq(surface.id, surfaceId))
     .limit(1);
   if (!row) return null;
   const { title, template } = row;
-  if (row.ownerId === userId) return { title, template, access: 'owner' };
-  return row.role ? { title, template, access: row.role } : null;
+  // until: when access given for a call runs out; null when it is theirs for good.
+  if (row.ownerId === userId) return { title, template, access: 'owner', until: null };
+  return row.role ? { title, template, access: row.role, until: row.expiresAt ?? null } : null;
 }
 
 const MAX_PREVIEW_BYTES = 24_000;

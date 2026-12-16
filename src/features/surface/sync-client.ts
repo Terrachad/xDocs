@@ -44,7 +44,7 @@ const COPY_WAIT_MS = 1500;
 /** Why a room is given up: the surface was deleted, access was taken away or changed, the person was signed out, or the code is old. */
 export type Lost = 'deleted' | 'no-access' | 'changed' | 'signed-out' | 'outdated';
 
-type Note = { url: string; token: string; access: string; user: string };
+type Note = { url: string; token: string; access: string; user: string; until: string | null };
 
 const writes = (access: string) => access === 'owner' || access === 'edit';
 
@@ -96,6 +96,8 @@ export type Room = {
   leave: () => void;
   /** Whether edits are kept in this browser while cut off, so leaving the tab loses none. */
   keepsCopy: boolean;
+  /** When this person's access, given for a call, runs out, as an ISO time; null when it is theirs for good. */
+  until: string | null;
   /** Hears whether the connection to the sync server is up; edits made meanwhile wait in this tab. */
   onConnection: (listener: (connected: boolean) => void) => () => void;
 };
@@ -271,6 +273,7 @@ export async function openRoom(surfaceId: string, onLost: (why: Lost) => void = 
     store: yjsStore(doc, provider.awareness),
     leave,
     keepsCopy: Boolean(copy),
+    until: first.until ?? null,
     onConnection: (listener) => {
       connectionListeners.add(listener);
       return () => connectionListeners.delete(listener);

@@ -132,7 +132,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
     (async () => {
       // keep: this browser keeps a copy, for edits made while cut off; not for an original read once to copy it.
       const open = async (surfaceId: string, keep = true) => {
-        if (!live) return { store: localStore(surfaceId), leave: () => {}, onConnection: () => () => {}, keepsCopy: false };
+        if (!live) return { store: localStore(surfaceId), leave: () => {}, onConnection: () => () => {}, keepsCopy: false, until: null };
         return openRoom(
           surfaceId,
           (why) => {
@@ -209,6 +209,12 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
       host.current.querySelector('.share-button')?.addEventListener('click', () => setSharing(true));
       // A copy starts clean of comments (they belong to the conversation on the original), and says so.
       if (copied) (host.current as HTMLElement & { say?: (message: string) => void }).say?.('This is your copy. Comments stay with the original.');
+      // The call is told the board is open here: it then shows it to everyone in the call and keeps a link to it for
+      // this person. until is when their access, given for the call, runs out; null when the board is theirs for good.
+      if (callOrigins) {
+        const message = live ? { type: 'xdocs:board-open', until: opened.until } : { type: 'xdocs:board-open' };
+        for (const origin of callOrigins.split(',')) window.parent.postMessage(message, origin);
+      }
     })().catch((error: { lost?: Lost }) => {
       if (cancelled) return;
       if (reloadsItself(error.lost, Boolean(callOrigins))) window.location.reload();

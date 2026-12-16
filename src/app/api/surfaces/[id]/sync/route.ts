@@ -15,6 +15,7 @@ export async function GET(_request: Request, { params }: Params) {
   if (!access) return NextResponse.json({ error: 'No access to this surface.' }, { status: 403 });
   const token = await roomNote(id, viewer, access.access);
   // The access goes along too, so an open tab can tell when it has changed since the page was made, and the
-  // person's id names the copy their browser keeps.
-  return NextResponse.json({ url: syncUrl(), token, access: access.access, user: viewer.id }, { headers: { 'cache-control': 'no-store' } });
+  // person's id names the copy their browser keeps. until is when access given for a call runs out (null: for good).
+  const until = access.until ? access.until.toISOString() : null;
+  return NextResponse.json({ url: syncUrl(), token, access: access.access, user: viewer.id, until }, { headers: { 'cache-control': 'no-store' } });
 }

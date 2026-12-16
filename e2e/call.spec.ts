@@ -22,6 +22,10 @@ async function inCall(page: Page): Promise<Frame> {
   await page.goto('/manifest.webmanifest');
   await page.evaluate((src) => {
     document.body.replaceChildren();
+    // What the board tells the page around it, as MeetSphere hears it.
+    const heard: unknown[] = [];
+    Object.assign(window, { heard });
+    window.addEventListener('message', (event) => heard.push(event.data));
     const frame = document.createElement('iframe');
     frame.src = src;
     frame.style.cssText = 'position:fixed;inset:0;width:1100px;height:640px;border:0';
@@ -39,6 +43,12 @@ const places = (frame: Frame) =>
     const host = document.querySelector('.surface-host') as HTMLElement & { surfaceDoc: () => { spaces: { root: { items: { id: string; type: string; x: number; y: number }[] } } } };
     return Object.fromEntries(host.surfaceDoc().spaces.root.items.filter((item) => item.type === 'sticky').map((item) => [item.id, item.x]));
   });
+
+test('a board in a call tells the call page it is open, once it is, and that it is theirs for good', async ({ page }) => {
+  await inCall(page);
+  const opened = () => page.evaluate(() => (window as unknown as { heard: { type?: string }[] }).heard.filter((data) => data?.type === 'xdocs:board-open'));
+  await expect.poll(opened).toEqual([{ type: 'xdocs:board-open', until: null }]);
+});
 
 test('a board in a call takes the keys once pressed: everything picked moves together, and a small move stays', async ({ page }) => {
   const frame = await inCall(page);
@@ -226,6 +236,12 @@ test("a surface opened by its address in a call is open to the call only, and th
   await other.goto('/surfaces');
   await expect(other.locator(`a[href="${shown}"]`)).toHaveCount(1);
   await expect(other.locator(`a[href="/s/${own}"]`)).toHaveCount(1);
+  // The board opened in the call says until when (what the call is told when it opens); the meeting's own, never.
+  const until = async (path: string) => (await (await other.request.get(`/api/surfaces/${path.split('/').pop()}/sync`)).json()).until as string | null;
+  const ends = Date.parse((await until(shown))!) - Date.now();
+  expect(ends).toBeGreaterThan(0);
+  expect(ends).toBeLessThanOrEqual(6000);
+  expect(await until(own)).toBeNull();
 
   // The call is over (its access lasts 6 seconds in these tests, 12 hours on the site): the surface opened by its
   // address is closed to them again, everywhere; the meeting's own board stays theirs.
