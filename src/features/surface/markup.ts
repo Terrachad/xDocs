@@ -59,6 +59,7 @@ export function surfaceMarkup(options: { title: string; intro?: string; canShare
   <h2 id="keys-title">Keyboard</h2>
   <dl>
     <div><dt>V H S R L T F P M E W K I B C</dt><dd>Select, hand, sticky, shape, connector, text, section, pen, highlighter, eraser, tape, sticker, image, board, comment</dd></div>
+    <div><dt>N</dt><dd>A new page on the surface's own board</dd></div>
     <div><dt>Ctrl+Z, Ctrl+Shift+Z</dt><dd>Undo, redo</dd></div>
     <div><dt>Ctrl+C, X, V, D</dt><dd>Copy, cut, paste at the pointer, duplicate</dd></div>
     <div><dt>Ctrl+A</dt><dd>Select everything</dd></div>

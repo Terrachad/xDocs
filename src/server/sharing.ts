@@ -74,7 +74,7 @@ export async function inviteByEmail(surfaceId: string, ownerId: string, email: s
   await db
     .insert(member)
     .values({ surfaceId, userId: person.id, role })
-    .onConflictDoUpdate({ target: [member.surfaceId, member.userId], set: { role, expiresAt: null } });
+    .onConflictDoUpdate({ target: [member.surfaceId, member.userId], set: { role, expiresAt: null, meetingCode: null } });
   // They may have it open already, with the role they had before.
   await recheckAccess(surfaceId, person.id);
   return 'added';
@@ -84,8 +84,8 @@ export async function setRole(surfaceId: string, ownerId: string, userId: string
   if (!(await ownedBy(surfaceId, ownerId))) return;
   const db = await getDb();
   const where = and(eq(member.surfaceId, surfaceId), eq(member.userId, userId));
-  // A role the owner gives lasts, call access included.
-  if (role) await db.update(member).set({ role, expiresAt: null }).where(where);
+  // A role the owner gives lasts, call access included, past the meeting too.
+  if (role) await db.update(member).set({ role, expiresAt: null, meetingCode: null }).where(where);
   else await db.delete(member).where(where);
   await recheckAccess(surfaceId, userId);
 }
@@ -124,6 +124,6 @@ export async function join(token: string, userId: string): Promise<string | null
   await db
     .insert(member)
     .values({ surfaceId: link.surfaceId, userId, role })
-    .onConflictDoUpdate({ target: [member.surfaceId, member.userId], set: { role, expiresAt: null } });
+    .onConflictDoUpdate({ target: [member.surfaceId, member.userId], set: { role, expiresAt: null, meetingCode: null } });
   return link.surfaceId;
 }

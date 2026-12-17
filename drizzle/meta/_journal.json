@@ -64,6 +64,13 @@
       "when": 1797441237545,
       "tag": "0008_member_expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797468956523,
+      "tag": "0009_member_meeting",
+      "breakpoints": true
     }
   ]
 }

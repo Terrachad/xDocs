@@ -894,6 +894,37 @@ html.tool-select .page-sticky {
   margin: var(--gap-8) 0 var(--gap-8);
 }
 
+/* A board carried to another place on the page: lifted, following the pointer, over a line where it lands. */
+.board-block.is-dragging {
+  z-index: 4;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.board-block.is-dragging .thumb {
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.18);
+}
+
+html.tool-select .board-block:not(.is-dragging) .board-block-title {
+  cursor: grab;
+}
+
+.sheet > .board-drop {
+  position: absolute;
+  left: var(--pad-x);
+  right: var(--pad-x);
+  z-index: 5;
+  height: 3px;
+  margin-top: calc(var(--gap-8) / 2 - 1.5px);
+  border-radius: 2px;
+  background: var(--ink);
+  pointer-events: none;
+}
+
+.sheet > .board-drop[hidden] {
+  display: none;
+}
+
 /* A picture between paragraphs: its own shape, as wide as the words at most and never past its own size, with the
    board's rounded corners. */
 .image-block {

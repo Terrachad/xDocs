@@ -702,7 +702,7 @@ test('someone reading a page still gets ticks while another person adds a page, 
   await expect(owner.locator('.card')).toHaveCount(2);
 });
 
-test('a page deleted while someone writes in it sends them to the board, and Restore brings it back with their words', async ({ browser }) => {
+test('a page deleted while someone writes in it sends them to the board, and Restore brings it back with their words and its boards', async ({ browser }) => {
   const owner = await account(browser, 'Ada');
   await owner.getByRole('button', { name: 'New surface' }).click();
   await owner.getByRole('button', { name: /^Project plan/ }).click();
@@ -717,10 +717,16 @@ test('a page deleted while someone writes in it sends them to the board, and Res
   await line(owner).click();
   await owner.keyboard.press('End');
   await owner.keyboard.type(', kept by Ada');
+  await owner.keyboard.press('Escape');
+  await owner.keyboard.press('Alt+KeyB');
+  await owner.keyboard.type('Sketch board');
+  await owner.keyboard.press('Escape');
+  const boards = (page: Page) => page.locator('.card.is-open .board-block-title');
 
   await other.locator('.card').click();
   await reading(other);
   await expect(line(other)).toContainText('kept by Ada');
+  await expect(boards(other)).toHaveText(['Sketch board']);
   await other.getByRole('button', { name: 'More', exact: true }).click();
   await other.getByRole('menu', { name: 'Page' }).getByRole('menuitem', { name: 'Delete page' }).click();
   await other.getByRole('dialog').getByRole('button', { name: 'Delete page' }).click();
@@ -734,9 +740,11 @@ test('a page deleted while someone writes in it sends them to the board, and Res
   await owner.locator('.card').click();
   await reading(owner);
   await expect(line(owner)).toHaveText('March to April, kept by Ada');
+  await expect(boards(owner)).toHaveText(['Sketch board']);
   await other.locator('.card').click();
   await reading(other);
   await expect(line(other)).toHaveText('March to April, kept by Ada');
+  await expect(boards(other)).toHaveText(['Sketch board']);
 });
 
 test("Delete row from a table menu opened before someone else's change takes the whole row, words and all, for both", async ({ browser }) => {

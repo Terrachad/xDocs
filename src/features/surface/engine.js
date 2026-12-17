@@ -1352,12 +1352,21 @@ function pageSnapshot(i) {
   }
   const saved = recordsDoc(doc);
   const marks = saved.pageMarks[page.slug];
+  // Boards placed between its paragraphs went with the page, and every board inside them: they come back too.
+  const spaces = {};
+  const keep = (id) => {
+    const space = saved.spaces[id];
+    if (!space || spaces[id]) return;
+    spaces[id] = space;
+    for (const item of space.items) if (item.type === 'board' && item.space) keep(item.space);
+  };
+  for (const block of marks?.blocks ?? []) keep(block.space);
   return {
     at: i,
     page: { id: page.slug, title: page.title, meta: page.meta || '', blocks: JSON.parse(JSON.stringify(page.blocks)) },
     card: saved.cards[page.slug],
-    // Boards placed between its paragraphs went with the page; the rest of its marks come back.
-    marks: marks && { ...marks, blocks: marks.blocks.filter((block) => saved.spaces[block.space]) },
+    marks: marks && { ...marks, blocks: marks.blocks.filter((block) => spaces[block.space]) },
+    spaces,
     texts,
   };
 }
@@ -1370,6 +1379,7 @@ function restorePage(kept) {
       next.pages.splice(Math.min(kept.at, next.pages.length), 0, kept.page);
       if (kept.card) next.cards[kept.page.id] = kept.card;
       if (kept.marks) next.pageMarks[kept.page.id] = kept.marks;
+      for (const [id, space] of Object.entries(kept.spaces)) next.spaces[id] ||= space;
     });
     for (const [key, words] of Object.entries(kept.texts)) {
       const length = richLength(store.readRich(key));
@@ -6043,6 +6053,7 @@ viewport.addEventListener('pointercancel', (event) => {
     if (gesture.moved) undoGroupMove(gesture);
   }
   if (event.pointerType === 'touch' && event.pointerId === drawingPointer) drawingPointer = null;
+  if (gesture && gesture.type === 'board-drag') clearBoardDrag();
   gesture = null;
   hideGuides();
   viewport.classList.remove('is-panning');
@@ -9633,6 +9644,74 @@ function boardStep(i, board, dir) {
   return before ? { to: before.para } : null;
 }
 
+/**
+ * Where a board between paragraphs can be dropped: after each paragraph (before the boards already after it),
+ * and after each of those boards. y is where the drop line shows, in the sheet. Nothing goes between a page's
+ * title and the line under it.
+ */
+function boardSlots(i, id) {
+  const marks = pageMarks(i);
+  const sheet = sheetEls[i];
+  const slots = [];
+  const below = (el) => el.offsetTop + el.offsetHeight;
+  for (const el of contentBlocks(i)) {
+    const para = el.dataset.block;
+    const after = marks.blocks.filter((b) => b.id !== id && String(b.after) === para);
+    if (para !== 'title' || after.length) slots.push({ after: para, before: after[0] || null, y: below(el) });
+    after.forEach((b, k) => {
+      const figure = sheet.querySelector(`.board-block[data-id="${b.id}"]`);
+      if (figure) slots.push({ after: para, before: after[k + 1] || null, y: below(figure) });
+    });
+  }
+  return slots;
+}
+
+/** A board carried by the mouse: it follows the pointer, and a line shows the nearest place it would land. */
+function dragBoardBlock(i, g, event) {
+  const sheet = sheetEls[i];
+  const figure = sheet.querySelector(`.board-block[data-id="${g.id}"]`);
+  if (!figure) return;
+  g.slots ||= boardSlots(i, g.id);
+  figure.classList.add('is-dragging');
+  figure.style.transform = `translateY(${Math.round(event.clientY - g.start.y)}px)`;
+  const y = sheetPoint(i, event).y;
+  g.slot = g.slots.reduce((best, slot) => (!best || Math.abs(slot.y - y) < Math.abs(best.y - y) ? slot : best), null);
+  let line = sheet.querySelector(':scope > .board-drop');
+  if (!line) {
+    line = element('div', 'board-drop');
+    line.setAttribute('aria-hidden', 'true');
+    sheet.append(line);
+  }
+  line.hidden = !g.slot;
+  if (g.slot) line.style.top = `${Math.round(g.slot.y)}px`;
+}
+
+function clearBoardDrag() {
+  for (const line of host.querySelectorAll('.sheet > .board-drop')) line.remove();
+  for (const figure of host.querySelectorAll('.board-block.is-dragging')) {
+    figure.classList.remove('is-dragging');
+    figure.style.transform = '';
+  }
+}
+
+/** Puts a board between paragraphs where it was dropped; one step of undo, none when it lands where it was. */
+function placeBoardBlock(i, id, slot) {
+  const marks = pageMarks(i);
+  const board = marks.blocks.find((b) => b.id === id);
+  if (viewOnly || !board || !slot) return false;
+  const was = JSON.stringify(marks.blocks.map((b) => [b.id, String(b.after)]));
+  const rest = marks.blocks.filter((b) => b !== board);
+  const group = rest.filter((b) => String(b.after) === slot.after);
+  const index = slot.before ? rest.indexOf(slot.before) : group.length ? rest.indexOf(group[group.length - 1]) + 1 : rest.length;
+  board.after = slot.after;
+  rest.splice(index, 0, board);
+  if (JSON.stringify(rest.map((b) => [b.id, String(b.after)])) === was) return false;
+  marks.blocks = rest;
+  renderPageMarks(i);
+  commit();
+  return true;
+}
+
 function pickedBoardBlock() {
   if (mode !== 'reading' || viewOnly || !selection || selection.page !== focus || selection.ids.length !== 1) return null;
   return pageMarks(focus).blocks.find((b) => b.id === selection.ids[0]) || null;
@@ -9816,12 +9895,14 @@ function onPagePointerDown(event) {
   if (tool === 'select') {
     if (block && event.target.closest('.thumb')) {
       const data = pageMarks(i).blocks.find((b) => b.id === block.dataset.id);
-      gesture = { type: 'open-block', data, start: { x: event.clientX, y: event.clientY }, moved: false };
+      // A mouse that moves before letting go carries the board to another place on the page instead.
+      gesture = { type: 'open-block', data, start: { x: event.clientX, y: event.clientY }, moved: false, carries: event.pointerType === 'mouse' };
     } else if (block && event.pointerType === 'touch') {
       gesture = { type: 'page-pick', id: block.dataset.id, start: { x: event.clientX, y: event.clientY }, moved: false };
     } else if (block) {
       selectPageMark(i, block.dataset.id, { add: event.shiftKey });
-      return;
+      if (event.shiftKey) return;
+      gesture = { type: 'board-drag', id: block.dataset.id, start: { x: event.clientX, y: event.clientY }, moved: false };
     } else if (stickyEl) {
       const sticky = pageMarks(i).stickies.find((s) => s.id === stickyEl.dataset.id);
       gesture = { type: 'page-sticky', sticky, start: { x: event.clientX, y: event.clientY }, origin: { dx: sticky.dx, dy: sticky.dy }, shift: event.shiftKey, moved: false };
@@ -9863,7 +9944,14 @@ function onPagePointerMove(event) {
   if (!gesture.moved && Math.hypot(dx, dy) < MOTION.dragThresholdPx) return;
   if (!gesture.moved) capture(gesture);
   gesture.moved = true;
-  if (gesture.type === 'page-sticky') {
+  if (gesture.type === 'open-block' && gesture.carries && gesture.data) {
+    gesture.type = 'board-drag';
+    gesture.id = gesture.data.id;
+    selectPageMark(i, gesture.id);
+  }
+  if (gesture.type === 'board-drag') {
+    dragBoardBlock(i, gesture, event);
+  } else if (gesture.type === 'page-sticky') {
     gesture.sticky.dx = gesture.origin.dx + dx;
     gesture.sticky.dy = gesture.origin.dy + dy;
     renderPageMarks(i);
@@ -9900,6 +9988,9 @@ function onPagePointerUp(event) {
   const marks = pageMarks(i);
   if (g.type === 'open-block') {
     if (!g.moved && g.data) openBoard({ space: g.data.space, block: g.data, page: i });
+  } else if (g.type === 'board-drag') {
+    clearBoardDrag();
+    if (g.moved) placeBoardBlock(i, g.id, g.slot);
   } else if (g.type === 'page-pick') {
     if (!g.moved) selectPageMark(i, g.id);
   } else if (g.type === 'page-sticky') {

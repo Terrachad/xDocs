@@ -5,7 +5,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { authClient } from '@/lib/auth-client';
 import { confirmAction } from '@/lib/confirm';
 import { forgetCopies } from '@/lib/device-copies';
-import { authErrorMessage, MIN_PASSWORD_LENGTH } from '@/lib/auth-rules';
+import { authErrorMessage, MAX_NAME_LENGTH, MIN_PASSWORD_LENGTH } from '@/lib/auth-rules';
 import { Band } from '@/ui/Band';
 import { PageFoot } from '@/ui/PageFoot';
 import { SignOutLink } from '@/ui/SignOutLink';
@@ -72,7 +72,7 @@ export function Settings({ name, email, hasPassword }: { name: string; email: st
         >
           <label className="field">
             <span className="field-label">Name</span>
-            <input className="field-input" value={newName} onChange={(e) => setNewName(e.target.value)} autoComplete="name" required maxLength={60} />
+            <input className="field-input" value={newName} onChange={(e) => setNewName(e.target.value)} autoComplete="name" required maxLength={MAX_NAME_LENGTH} />
           </label>
         </Part>
 

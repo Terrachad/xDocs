@@ -1,4 +1,4 @@
-import { isMeetingCode, readCallPass, signCallPass, type CallPass } from './call-pass';
+import { isMeetingCode, readCallPass, readMeetingDeleted, signCallPass, signMeetingDeleted, type CallPass } from './call-pass';
 
 const SECRET = 'a-secret-only-for-these-checks-0123456789';
 const pass = (change: Partial<CallPass> = {}): CallPass => ({
@@ -40,5 +40,26 @@ describe('call passes', () => {
   it("takes MeetSphere's meeting codes and nothing that could leave the meeting's address", () => {
     expect(isMeetingCode('abc-defg-hjk')).toBe(true);
     for (const code of ['ab', 'ABC-DEFG', '../../etc', 'abc defg', 'abc%2Fdef', 'a'.repeat(41)]) expect(isMeetingCode(code)).toBe(false);
+  });
+});
+
+describe("MeetSphere's word that a meeting is deleted", () => {
+  const soon = () => Math.floor(Date.now() / 1000) + 60;
+
+  it('names the meeting when signed with the secret, and nothing once it has ended or with another secret', async () => {
+    expect(await readMeetingDeleted(await signMeetingDeleted({ k: 'meeting-deleted', m: 'abc-defg-hjk', e: soon() }, SECRET), SECRET)).toBe(
+      'abc-defg-hjk',
+    );
+    const ended = await signMeetingDeleted({ k: 'meeting-deleted', m: 'abc-defg-hjk', e: Math.floor(Date.now() / 1000) - 1 }, SECRET);
+    expect(await readMeetingDeleted(ended, SECRET)).toBeNull();
+    const other = await signMeetingDeleted({ k: 'meeting-deleted', m: 'abc-defg-hjk', e: soon() }, 'another-secret-entirely-0123456789');
+    expect(await readMeetingDeleted(other, SECRET)).toBeNull();
+    expect(await readMeetingDeleted(await signMeetingDeleted({ k: 'meeting-deleted', m: '../x', e: soon() }, SECRET), SECRET)).toBeNull();
+  });
+
+  it('is never taken for a call pass, nor a call pass for it', async () => {
+    const note = await signMeetingDeleted({ k: 'meeting-deleted', m: 'abc-defg-hjk', e: soon() }, SECRET);
+    expect(await readCallPass(note, SECRET)).toBeNull();
+    expect(await readMeetingDeleted(await signCallPass(pass({ o: true }), SECRET), SECRET)).toBeNull();
   });
 });

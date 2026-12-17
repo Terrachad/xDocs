@@ -1,5 +1,5 @@
 import { expect, test, type Frame, type Page } from '@playwright/test';
-import { signCallPass } from '../src/lib/call-pass';
+import { signCallPass, signMeetingDeleted } from '../src/lib/call-pass';
 
 // A surface as a MeetSphere call shows it: in a frame, in call mode. The test server lets the app's own pages
 // stand in for the call.
@@ -256,4 +256,59 @@ test("a surface opened by its address in a call is open to the call only, and th
   await other.goto(`/meeting/${ownBoard}`);
   await expect(other).toHaveURL(`/s/${own}`);
   await other.context().close();
+});
+
+test('a meeting MeetSphere deletes lets out everyone its calls let in, open tabs included; its owner and anyone let in otherwise stay', async ({ page, browser }) => {
+  const ready = (person: Page) =>
+    person.waitForFunction(() => document.querySelector('.surface-host .viewport') && !document.documentElement.classList.contains('is-loading'));
+  await signUp(page);
+  const code = `del-${Date.now().toString(36)}`;
+  const own = (await (await page.request.post('/api/call-board', { data: { pass: await passFor(code, true) } })).json()).open as string;
+
+  // Two people let in by the call: one only that way, with the board open; one who then opens a share link too.
+  const caller = await (await browser.newContext()).newPage();
+  const linked = await (await browser.newContext()).newPage();
+  for (const person of [caller, linked]) {
+    await signUp(person);
+    const joined = await (await person.request.post('/api/call-board', { data: { pass: await passFor(code, false) } })).json();
+    expect(joined).toEqual({ open: own, role: 'edit' });
+  }
+  await page.goto(`/s/${own}`);
+  await ready(page);
+  await page.locator('.share-button').click();
+  const dialog = page.getByRole('dialog', { name: 'Share' });
+  await dialog.getByRole('button', { name: /^Copy link$|^Copied$/ }).click();
+  await expect(dialog.getByLabel('Share link')).toHaveValue(/\/join\/\w+$/);
+  const link = await dialog.getByLabel('Share link').inputValue();
+  await linked.goto(link);
+  await expect(linked).toHaveURL(`/s/${own}`);
+  await caller.goto(`/s/${own}`);
+  await ready(caller);
+
+  const deleted = async (secret: string) =>
+    page.request.post('/api/call-board/meeting-deleted', {
+      data: { note: await signMeetingDeleted({ k: 'meeting-deleted', m: code, e: Math.floor(Date.now() / 1000) + 60 }, secret) },
+    });
+  // Only MeetSphere, holding the shared secret, can say so; a call pass is not such a note.
+  expect((await deleted('not-the-shared-secret-0123456789abcdef')).status()).toBe(403);
+  const pass = await passFor(code, true);
+  expect((await page.request.post('/api/call-board/meeting-deleted', { data: { note: pass } })).status()).toBe(403);
+  await expect(caller.locator('.surface-failed')).toHaveCount(0);
+
+  expect(await (await deleted(CALL_SECRET)).json()).toEqual({ ended: true, removed: 1 });
+  await expect(caller.locator('.surface-failed')).toContainText('You no longer have access to this surface.');
+  expect((await caller.goto(`/s/${own}`))?.status()).toBe(404);
+  // Said again, there is nothing more to end.
+  expect(await (await deleted(CALL_SECRET)).json()).toEqual({ ended: true, removed: 0 });
+
+  // The link they opened themselves keeps them in; the owner keeps the board; the meeting's link leads nowhere.
+  await linked.goto(`/s/${own}`);
+  await ready(linked);
+  await expect(linked.locator('.toolbar')).toBeVisible();
+  await page.goto(`/meeting/${code}`);
+  await expect(page.getByRole('heading', { name: 'No board to open here' })).toBeVisible();
+  await page.goto('/surfaces');
+  await expect(page.locator(`a[href="/s/${own}"]`)).toHaveCount(1);
+  await caller.context().close();
+  await linked.context().close();
 });

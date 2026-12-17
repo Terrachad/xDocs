@@ -296,3 +296,61 @@ test("on a wide screen a page's tools stand in a column at the side, and ⋯ bri
   await page.getByRole('button', { name: 'Page tools at the side' }).click();
   await expect(page.locator('html')).toHaveClass(/page-bar-side/);
 });
+
+test('a board between paragraphs is carried by the mouse to another place on the page, one undo puts it back, and a click still opens it', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(page);
+  await page.keyboard.press('n');
+  await page.locator('.card').click();
+  await reading(page);
+  await page.waitForTimeout(900);
+  await page.keyboard.type('Carry');
+  for (const words of ['First', 'Second', 'Third']) {
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(words);
+  }
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Alt+KeyB');
+  await page.keyboard.type('Sketches');
+  await page.keyboard.press('Escape');
+  const order = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.card.is-open .sheet > [data-block]:not([data-block="title"]):not([data-block="meta"]), .card.is-open .sheet > .board-block')].map((el) =>
+        el.matches('.board-block') ? 'Board' : el.textContent,
+      ),
+    );
+  await expect.poll(async () => (await order()).length).toBe(4);
+  const placed = await order();
+  const carry = async (from: 'title' | 'picture', below: string) => {
+    const handle = page.locator(from === 'title' ? '.card.is-open .board-block-title' : '.card.is-open .board-block .thumb');
+    const box = (await handle.boundingBox())!;
+    const target = (await page.locator('.card.is-open .sheet > p').filter({ hasText: below }).boundingBox())!;
+    await page.mouse.move(box.x + 20, box.y + Math.min(20, box.height / 2));
+    await page.mouse.down();
+    await page.mouse.move(box.x + 20, target.y + target.height + 6, { steps: 14 });
+    await expect(page.locator('.card.is-open .sheet > .board-drop')).toBeVisible();
+    await page.mouse.up();
+    await expect(page.locator('.card.is-open .sheet > .board-drop')).toHaveCount(0);
+  };
+
+  // By its name, to the end of the page.
+  await carry('title', 'Third');
+  await expect.poll(order).toEqual(['First', 'Second', 'Third', 'Board']);
+  await page.keyboard.press('Control+z');
+  await expect.poll(order).toEqual(placed);
+  await page.keyboard.press('Control+Shift+z');
+  await expect.poll(order).toEqual(['First', 'Second', 'Third', 'Board']);
+
+  await page.waitForTimeout(800);
+  await page.reload();
+  await ready(page);
+  await reading(page);
+  await expect.poll(order).toEqual(['First', 'Second', 'Third', 'Board']);
+  // By its picture, up after the first paragraph; and a click on the picture, without a move, opens the board.
+  await carry('picture', 'First');
+  await expect.poll(order).toEqual(['First', 'Board', 'Second', 'Third']);
+  await page.locator('.card.is-open .board-block .thumb').click();
+  await page.waitForFunction(() => !document.documentElement.classList.contains('is-reading-page'));
+});

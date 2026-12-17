@@ -105,9 +105,18 @@ const noteText = (step: Step, key: string, before: Rich, after: Rich) => {
   else step.texts.push({ key, before, after });
 };
 
-/** Records and words in this browser's localStorage. Other tabs of the same surface follow along. */
-export function localStore(surfaceId: string): SurfaceStore {
+/**
+ * Records and words in this browser's localStorage. Other tabs of the same surface follow along. onFull hears
+ * when the browser refuses to keep a change (storage full, or none in a private window) and when it keeps one again.
+ */
+export function localStore(surfaceId: string, onFull?: (full: boolean) => void): SurfaceStore {
   const key = `xdocs-surface-${surfaceId}`;
+  let full = false;
+  const kept = (ok: boolean) => {
+    if (full === !ok) return;
+    full = !ok;
+    onFull?.(full);
+  };
   const read = (): Records => {
     try {
       return new Map(JSON.parse(localStorage.getItem(key) ?? '[]') as [string, Json][]);
@@ -130,8 +139,10 @@ export function localStore(surfaceId: string): SurfaceStore {
   const saveTexts = () => {
     try {
       localStorage.setItem(textKey, JSON.stringify(Object.fromEntries(texts)));
+      kept(true);
     } catch {
       // As with the records: the words then last for this visit.
+      kept(false);
     }
   };
   const undoStack: Step[] = [];
@@ -144,8 +155,10 @@ export function localStore(surfaceId: string): SurfaceStore {
   const save = () => {
     try {
       localStorage.setItem(key, JSON.stringify([...records]));
+      kept(true);
     } catch {
-      // Storage can be full or unavailable in a private window; the surface then lasts for this visit.
+      // Storage can be full or unavailable in a private window; the surface then lasts for this visit, and says so.
+      kept(false);
     }
   };
   const emit = (changes: Change[]) => changes.length && listeners.forEach((listener) => listener(changes));

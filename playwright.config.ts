@@ -29,8 +29,8 @@ export default defineConfig({
     launchOptions: { executablePath: executablePath() },
   },
   projects: [
-    { name: 'desktop', testIgnore: /phone\.spec/ },
-    { name: 'phone', testMatch: /phone\.spec/, use: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } },
+    { name: 'desktop', testIgnore: /phone[\w-]*\.spec/ },
+    { name: 'phone', testMatch: /phone[\w-]*\.spec/, use: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } },
   ],
   webServer: [
     {

@@ -273,4 +273,6 @@ async function run(browser, size, options, look, report) {
   fs.writeFileSync(path.join(OUT, 'findings.txt'), `${summary}\n${lines.join('\n')}\n`);
   console.log(summary);
   console.log(`${Object.keys(report).length} screens, ${lines.length} with findings: ${path.join(OUT, 'findings.txt')}`);
+  // A gate before each release: any finding fails the run.
+  if (lines.length) process.exitCode = 1;
 })();

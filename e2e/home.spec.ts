@@ -142,3 +142,70 @@ test('your surfaces show as a list or as tiles, kept for next time, with Colour 
   await expect(page.locator('footer.page-foot')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'About xDocs' })).toHaveCount(0);
 });
+
+test('a new list says how to start; names sort as people count, and someone it is shared with shows, pins and leaves it on their own list', async ({ page, browser }) => {
+  await signUp(page);
+  await expect(page.getByText('Nothing here yet. Start with a blank surface, or one of the templates.')).toBeVisible();
+  const named = async (who: Page, name: string) => {
+    await who.goto('/surfaces');
+    await who.getByRole('button', { name: 'New surface' }).click();
+    await who.getByRole('button', { name: 'Blank surface' }).click();
+    await expect(who).toHaveURL(/\/s\//);
+    await ready(who);
+    await who.getByRole('heading', { name: 'Untitled surface', level: 1 }).click();
+    await who.keyboard.press('Control+a');
+    await who.keyboard.type(name);
+    await who.keyboard.press('Enter');
+    await expect(who.getByRole('heading', { name, level: 1 })).toBeVisible();
+    return new URL(who.url()).pathname;
+  };
+  for (const name of ['Plan 10', 'Plan 1']) await named(page, name);
+  const shared = await named(page, 'Plan 2');
+  await page.locator('.share-button').click();
+  const dialog = page.getByRole('dialog', { name: 'Share' });
+  await dialog.getByRole('button', { name: /^Copy link$|^Copied$/ }).click();
+  await expect(dialog.getByLabel('Share link')).toHaveValue(/\/join\/\w+$/);
+  const link = await dialog.getByLabel('Share link').inputValue();
+
+  await page.goto('/surfaces');
+  // Chosen again until the list has come to life in the browser.
+  await expect(async () => {
+    await page.getByLabel('Sort by').selectOption('name');
+    await expect(page.locator('a[href^="/s/"]')).toContainText(['Plan 1', 'Plan 2', 'Plan 10'], { timeout: 1000 });
+  }).toPass();
+
+  const member = await (await browser.newContext()).newPage();
+  await signUp(member);
+  await member.goto(link);
+  await expect(member).toHaveURL(shared);
+  const mine = await named(member, 'Mine');
+  await member.goto('/surfaces');
+  const cards = member.locator('a[href^="/s/"]');
+  await expect(cards).toHaveCount(2);
+  await expect(async () => {
+    await member.getByLabel('Show', { exact: true }).selectOption('shared');
+    await expect(cards).toHaveCount(1, { timeout: 1000 });
+  }).toPass();
+  await expect(member.locator(`a[href="${shared}"]`)).toContainText('Can view');
+  await member.getByLabel('Show', { exact: true }).selectOption('mine');
+  await expect(cards).toHaveCount(1);
+  await expect(member.locator(`a[href="${mine}"]`)).toBeVisible();
+  await member.getByLabel('Show', { exact: true }).selectOption('all');
+
+  // Their pin is theirs: the owner's list does not move.
+  await member.getByRole('button', { name: 'Options for Plan 2' }).click();
+  await member.getByRole('menuitem', { name: 'Pin to the top' }).click();
+  await expect(member.getByRole('heading', { name: 'Pinned' })).toBeVisible();
+  await expect(cards.first()).toHaveAttribute('href', shared);
+  await member.reload();
+  await expect(cards.first()).toHaveAttribute('href', shared);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Pinned' })).toHaveCount(0);
+
+  await member.getByRole('button', { name: 'Options for Plan 2' }).click();
+  await member.getByRole('menuitem', { name: 'Leave' }).click();
+  await member.getByRole('dialog', { name: 'Leave “Plan 2”?' }).getByRole('button', { name: 'Leave surface' }).click();
+  await expect(member.locator(`a[href="${shared}"]`)).toHaveCount(0);
+  expect((await member.goto(shared))?.status()).toBe(404);
+  await member.context().close();
+});

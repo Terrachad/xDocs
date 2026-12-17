@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { authClient } from '@/lib/auth-client';
 import { forgetCopies } from '@/lib/device-copies';
-import { authErrorMessage, MIN_PASSWORD_LENGTH } from '@/lib/auth-rules';
+import { authErrorMessage, MAX_NAME_LENGTH, MIN_PASSWORD_LENGTH } from '@/lib/auth-rules';
 import { Band } from '@/ui/Band';
 import { PageFoot } from '@/ui/PageFoot';
 import styles from './AuthForm.module.css';
@@ -92,7 +92,7 @@ export function AuthForm({ mode, returnTo, providers, guestAllowed = false }: Au
             {(creating || guest) && (
               <label className="field">
                 <span className="field-label">Name</span>
-                <input className="field-input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required maxLength={60} />
+                <input className="field-input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required maxLength={MAX_NAME_LENGTH} />
               </label>
             )}
             {!guest && (

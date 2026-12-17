@@ -1,6 +1,6 @@
 import 'server-only';
 import { and, eq } from 'drizzle-orm';
-import { readCallPass } from '@/lib/call-pass';
+import { readCallPass, readMeetingDeleted } from '@/lib/call-pass';
 import { strongerRole } from '@/lib/roles';
 import { readSurfaceLink } from '@/lib/surface-link';
 import { getDb } from './db';
@@ -8,6 +8,7 @@ import { meetingBoard, member, shareLink, type Role } from './db/schema';
 import { getViewer } from './session';
 import { join } from './sharing';
 import { accessTo, createSurface } from './surfaces';
+import { recheckAccess } from './sync';
 
 /** The MeetSphere addresses allowed to show a board in a call, comma-separated. */
 export const callOrigins = () =>
@@ -107,18 +108,40 @@ export async function openCallBoard(pass: string, link: string | null = null): P
   const access = (await accessTo(current.surfaceId, viewer.id))?.access ?? null;
   if (access === 'owner') return { open: current.surfaceId, role: 'owner' };
   const [had] = await db
-    .select({ role: member.role, expiresAt: member.expiresAt })
+    .select({ role: member.role, expiresAt: member.expiresAt, meetingCode: member.meetingCode })
     .from(member)
     .where(and(eq(member.surfaceId, current.surfaceId), eq(member.userId, viewer.id)))
     .limit(1);
+  // Let in for good some other way (an invite, a link, the owner's word), which the meeting's end must not undo.
+  const theirOwn = had?.expiresAt === null && had.meetingCode === null;
   // Someone let in for good keeps what they had: a call never widens lasting access to a board it did not make.
   if (had && had.expiresAt === null && current.surfaceId !== current.own) return { open: current.surfaceId, role: had.role };
-  // The meeting's own board stays with the people of the meeting; any other board, only for the call.
+  // The meeting's own board stays with the people of the meeting while it exists; any other board, only for the call.
   const role = strongerRole(access, current.role);
   const expiresAt = current.surfaceId === current.own ? null : new Date(Date.now() + callAccessMs());
+  const meetingCode = theirOwn ? null : claims.m;
   await db
     .insert(member)
-    .values({ surfaceId: current.surfaceId, userId: viewer.id, role, expiresAt })
-    .onConflictDoUpdate({ target: [member.surfaceId, member.userId], set: { role, expiresAt } });
+    .values({ surfaceId: current.surfaceId, userId: viewer.id, role, expiresAt, meetingCode })
+    .onConflictDoUpdate({ target: [member.surfaceId, member.userId], set: { role, expiresAt, meetingCode } });
   return { open: current.surfaceId, role };
+}
+
+/**
+ * MeetSphere says a meeting is deleted: everyone a call of it let in, and only for that, is let out of its boards,
+ * open tabs included, and its link no longer leads anywhere. Whoever owns the meeting's own board keeps it. The
+ * number of memberships ended, or null when the note is not one MeetSphere signed.
+ */
+export async function endMeeting(note: string): Promise<number | null> {
+  const secret = process.env.CALL_BOARD_SECRET;
+  const code = secret ? await readMeetingDeleted(note, secret) : null;
+  if (!code) return null;
+  const db = await getDb();
+  const ended = await db
+    .delete(member)
+    .where(eq(member.meetingCode, code))
+    .returning({ surfaceId: member.surfaceId, userId: member.userId });
+  await db.delete(meetingBoard).where(eq(meetingBoard.meetingCode, code));
+  await Promise.all(ended.map(({ surfaceId, userId }) => recheckAccess(surfaceId, userId)));
+  return ended.length;
 }

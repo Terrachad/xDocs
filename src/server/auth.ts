@@ -2,7 +2,7 @@ import 'server-only';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { anonymous } from 'better-auth/plugins';
-import { MIN_PASSWORD_LENGTH } from '@/lib/auth-rules';
+import { cleanName, MIN_PASSWORD_LENGTH } from '@/lib/auth-rules';
 import { handOverGuest, removeOwnedRooms } from './accounts';
 import { getDb } from './db';
 import { schema } from './db/schema';
@@ -23,6 +23,13 @@ async function createAuth() {
     emailAndPassword: { enabled: true, minPasswordLength: MIN_PASSWORD_LENGTH, autoSignIn: true },
     // Deleting an account takes the password (or a fresh sign-in) and the rooms of the surfaces it owns.
     user: { deleteUser: { enabled: true, beforeDelete: async (user) => removeOwnedRooms(user.id) } },
+    // A name comes in through the form, a guest's join, a renaming or a script: each is kept to what the form allows.
+    databaseHooks: {
+      user: {
+        create: { before: async (user) => ({ data: { ...user, name: cleanName(user.name ?? '') } }) },
+        update: { before: async (user) => ({ data: typeof user.name === 'string' ? { ...user, name: cleanName(user.name) } : user }) },
+      },
+    },
     // Per address, in the database so every server instance shares the count. Better Auth applies it in production.
     rateLimit: {
       storage: 'database',

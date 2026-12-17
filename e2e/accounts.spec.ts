@@ -73,3 +73,47 @@ test('nobody else can open your surface', async ({ browser, page }) => {
   const response = await other.goto(surface);
   expect(response?.status()).toBe(404);
 });
+
+test('an email already taken, a short password, a name too long for the form and a return address off the site are each turned away', async ({ page, browser }) => {
+  const address = email('edges');
+  const secret = password();
+  // A link that would send someone elsewhere once signed in lands on their surfaces instead.
+  await page.goto(`/sign-in?mode=create&next=${encodeURIComponent('/\t/evil.test/x')}`);
+  await page.getByLabel('Name').fill('Ōta 🌻 Юлія');
+  await page.getByLabel('Email').fill(address);
+  await page.getByLabel(/^Password/).fill(secret);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/surfaces');
+  await expect(page.getByText('Ōta 🌻 Юлія')).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/sign-in/);
+
+  await page.goto(`/sign-in?next=${encodeURIComponent('https://evil.test/')}`);
+  await page.getByLabel('Email').fill(address);
+  await page.getByLabel(/^Password/).fill(secret);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/surfaces');
+
+  const other = await (await browser.newContext()).newPage();
+  await other.goto('/sign-in?mode=create');
+  await other.getByLabel('Name').fill('Someone Else');
+  await other.getByLabel('Email').fill(address);
+  await other.getByLabel(/^Password/).fill(password());
+  await other.keyboard.press('Enter');
+  await expect(other.locator('form').getByRole('alert')).toHaveText('There’s already an account with that email. Sign in instead.');
+  // The browser holds a password under eight characters back; asked directly, the server says no too.
+  await other.getByLabel('Email').fill(email('short'));
+  await other.getByLabel(/^Password/).fill('seven77');
+  await other.keyboard.press('Enter');
+  await expect(other).toHaveURL(/mode=create/);
+  const short = await other.request.post('/api/auth/sign-up/email', { data: { name: 'Short', email: email('short'), password: 'seven77' } });
+  expect(short.status()).toBe(400);
+
+  // A name sent past the form is kept to its length, a character never cut in half.
+  const long = await other.request.post('/api/auth/sign-up/email', { data: { name: `${'🌻'.repeat(30)}${'x'.repeat(170)}`, email: email('long'), password: password() } });
+  expect(long.status()).toBe(200);
+  const session = await (await other.request.get('/api/auth/get-session')).json();
+  expect(Array.from(session.user.name as string)).toHaveLength(60);
+  expect(session.user.name).toBe(`${'🌻'.repeat(30)}${'x'.repeat(30)}`);
+  await other.context().close();
+});

@@ -96,6 +96,8 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
   const [failed, setFailed] = useState<false | 'offline' | Lost>(false);
   const [sharing, setSharing] = useState(false);
   const [cutOff, setCutOff] = useState(false);
+  // With no sync server: this browser refused to keep the latest change.
+  const [storageFull, setStorageFull] = useState(false);
   const [keepsCopy, setKeepsCopy] = useState(false);
 
   useEffect(() => {
@@ -132,7 +134,7 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
     (async () => {
       // keep: this browser keeps a copy, for edits made while cut off; not for an original read once to copy it.
       const open = async (surfaceId: string, keep = true) => {
-        if (!live) return { store: localStore(surfaceId), leave: () => {}, onConnection: () => () => {}, keepsCopy: false, until: null };
+        if (!live) return { store: localStore(surfaceId, keep ? setStorageFull : undefined), leave: () => {}, onConnection: () => () => {}, keepsCopy: false, until: null };
         return openRoom(
           surfaceId,
           (why) => {
@@ -275,13 +277,13 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
   }, [callOrigins]);
 
   // Edits made while cut off live only in this tab until the connection is back, unless this browser keeps a
-  // copy of the surface: without one, leaving would lose them.
+  // copy of the surface: without one, leaving would lose them. So do edits a full browser storage refused.
   useEffect(() => {
-    if (!cutOff || keepsCopy) return;
+    if (!storageFull && (!cutOff || keepsCopy)) return;
     const hold = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener('beforeunload', hold);
     return () => window.removeEventListener('beforeunload', hold);
-  }, [cutOff, keepsCopy]);
+  }, [cutOff, keepsCopy, storageFull]);
 
   if (failed) {
     return (
@@ -306,6 +308,11 @@ export function Surface({ id, title, template, live, readOnly, canShare, canComm
           {keepsCopy
             ? 'Connection lost. Your changes are kept on this device and go through once it is back.'
             : 'Connection lost. Keep this tab open: your changes go through when it is back.'}
+        </p>
+      )}
+      {storageFull && (
+        <p className="surface-offline" role="status">
+          This browser has no room left to keep this surface. Keep this tab open: your latest changes last until it is closed.
         </p>
       )}
       {canShare && <ShareDialog surfaceId={id} open={sharing} onClose={() => setSharing(false)} callStart={callStart} />}

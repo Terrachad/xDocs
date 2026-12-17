@@ -122,9 +122,19 @@ export const member = pgTable(
      * no longer a member, everywhere at once.
      */
     expiresAt: timestamp('expires_at'),
+    /**
+     * The MeetSphere meeting whose call let this person in, while that is the only reason they are here. Access
+     * given any other way (an invite, a link they opened, a role the owner set) clears it. When MeetSphere says
+     * the meeting is deleted, every membership it gave goes (call-board.ts › endMeeting).
+     */
+    meetingCode: text('meeting_code'),
     createdAt: createdAt(),
   },
-  (table) => [primaryKey({ columns: [table.surfaceId, table.userId] }), index('member_user_idx').on(table.userId)],
+  (table) => [
+    primaryKey({ columns: [table.surfaceId, table.userId] }),
+    index('member_user_idx').on(table.userId),
+    index('member_meeting_idx').on(table.meetingCode),
+  ],
 );
 
 /** A link that lets whoever opens it join a surface with the given role. */

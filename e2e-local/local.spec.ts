@@ -52,3 +52,43 @@ test('with no sync server a page, its words and a sticky are kept in the browser
   await reading(page);
   await expect(page.locator('.card.is-open .sheet > p').filter({ hasText: 'Written with no server.' })).toHaveCount(1);
 });
+
+test('two tabs of one surface follow each other through the browser, with no server between them', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(page);
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await ready(other);
+
+  await page.keyboard.press('s');
+  await page.mouse.click(1300, 500);
+  await page.keyboard.type('From the first tab');
+  await page.keyboard.press('Escape');
+  await expect(other.locator('.world > .sticky')).toHaveText(['From the first tab']);
+  await other.bringToFront();
+  await other.keyboard.press('n');
+  await expect(other.locator('.world > .card')).toHaveCount(1);
+  await expect(page.locator('.world > .card')).toHaveCount(1);
+});
+
+test('a browser with no room left to keep the surface says so, and keeps working for the visit', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: 'New surface' }).click();
+  await page.getByRole('button', { name: 'Blank surface' }).click();
+  await ready(page);
+  await expect(page.locator('.surface-offline')).toHaveCount(0);
+  // Storage fills up: every write from now on is refused, as a full browser refuses it.
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    };
+  });
+  await page.keyboard.press('s');
+  await page.mouse.click(1300, 500);
+  await page.keyboard.type('Only for now');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.surface-offline')).toHaveText(/no room left to keep this surface/);
+  await expect(page.locator('.world > .sticky')).toHaveText(['Only for now']);
+});
