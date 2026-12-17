@@ -9672,10 +9672,13 @@ function dragBoardBlock(i, g, event) {
   const figure = sheet.querySelector(`.board-block[data-id="${g.id}"]`);
   if (!figure) return;
   g.slots ||= boardSlots(i, g.id);
+  // Where it stands now: let go anywhere over that, it stays, so a click that wobbles moves nothing.
+  g.home ||= { top: figure.offsetTop, bottom: figure.offsetTop + figure.offsetHeight };
   figure.classList.add('is-dragging');
   figure.style.transform = `translateY(${Math.round(event.clientY - g.start.y)}px)`;
   const y = sheetPoint(i, event).y;
-  g.slot = g.slots.reduce((best, slot) => (!best || Math.abs(slot.y - y) < Math.abs(best.y - y) ? slot : best), null);
+  const home = y >= g.home.top && y <= g.home.bottom;
+  g.slot = home ? null : g.slots.reduce((best, slot) => (!best || Math.abs(slot.y - y) < Math.abs(best.y - y) ? slot : best), null);
   let line = sheet.querySelector(':scope > .board-drop');
   if (!line) {
     line = element('div', 'board-drop');

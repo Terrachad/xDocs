@@ -84,7 +84,8 @@ test('six people on a surface: four names and +1 in the row, pointers only on th
   await cat.keyboard.press('n');
   await expect(eve.locator('.world .card')).toHaveCount(cards + 1);
   await eve.waitForTimeout(2000);
-  expect(sent).toEqual([]);
+  // Only the connection check every 30 seconds, which the server's host answers without waking the room.
+  expect(sent.filter((frame) => frame !== 'ping')).toEqual([]);
 
   // Someone leaves: the row says so.
   await dan.context().close();

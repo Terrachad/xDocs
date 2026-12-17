@@ -142,6 +142,7 @@ export async function endMeeting(note: string): Promise<number | null> {
     .where(eq(member.meetingCode, code))
     .returning({ surfaceId: member.surfaceId, userId: member.userId });
   await db.delete(meetingBoard).where(eq(meetingBoard.meetingCode, code));
-  await Promise.all(ended.map(({ surfaceId, userId }) => recheckAccess(surfaceId, userId)));
+  // Every open tab is told, even if one room does not answer; the memberships are gone either way.
+  await Promise.allSettled(ended.map(({ surfaceId, userId }) => recheckAccess(surfaceId, userId)));
   return ended.length;
 }

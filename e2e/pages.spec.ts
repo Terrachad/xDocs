@@ -323,6 +323,15 @@ test('a board between paragraphs is carried by the mouse to another place on the
     );
   await expect.poll(async () => (await order()).length).toBe(4);
   const placed = await order();
+  // A press low on the picture that wobbles before letting go moves nothing, and opens nothing.
+  const picture = (await page.locator('.card.is-open .board-block .thumb').boundingBox())!;
+  await page.mouse.move(picture.x + picture.width / 2, picture.y + picture.height - 12);
+  await page.mouse.down();
+  await page.mouse.move(picture.x + picture.width / 2, picture.y + picture.height - 2, { steps: 4 });
+  await expect(page.locator('.card.is-open .sheet > .board-drop')).toBeHidden();
+  await page.mouse.up();
+  await expect.poll(order).toEqual(placed);
+  await expect(page.locator('html')).toHaveClass(/is-reading-page/);
   const carry = async (from: 'title' | 'picture', below: string) => {
     const handle = page.locator(from === 'title' ? '.card.is-open .board-block-title' : '.card.is-open .board-block .thumb');
     const box = (await handle.boundingBox())!;
